@@ -1,3 +1,12 @@
+# MZ-Movement 1.3.5
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Needs the server's MinecraftZombies 1.6.0.
+
+## New
+
+- **Power-up icons:** Insta-Kill, Double Points and Fire Sale show as icons in the bottom-right corner while they run,
+  with a bar under each that empties. They blink as they run out, faster in the last two seconds.
+
 # MZ-Movement 1.3.4
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Needs the server's MinecraftZombies 1.4.8.
