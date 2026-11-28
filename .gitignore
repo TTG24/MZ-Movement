@@ -56,3 +56,6 @@ __pycache__/
 *.pyc
 tools/models/zombie.png
 tools/models/*.bbmodel
+
+# logs written when the game is run from this folder
+/logs/
