@@ -7,3 +7,13 @@
 # These are Windows script files and should use crlf
 *.bat           text eol=crlf
 
+# Everything else: stored as LF in the repository, whatever the editor writes (Windows editors write CRLF, which made
+# files show as changed with no real change). Checked out as each machine prefers.
+* text=auto
+*.jar binary
+*.png binary
+*.jpg binary
+*.ogg binary
+*.wav binary
+*.zip binary
+*.bbmodel text
