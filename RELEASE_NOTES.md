@@ -1,3 +1,11 @@
+# MZ-Movement 1.3.6
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Needs the server's MinecraftZombies 1.6.0.
+
+## Changed
+
+- **Power-up icons** sit in a row in the middle, just above the stamina bar, instead of the bottom-right corner.
+
 # MZ-Movement 1.3.5
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Needs the server's MinecraftZombies 1.6.0.
