@@ -52,6 +52,8 @@ public final class TacticalMovement implements ModInitializer {
 			com.mzcod.tacticalmovement.network.ShockPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(com.mzcod.tacticalmovement.network.TriggerPayload.TYPE,
 			com.mzcod.tacticalmovement.network.TriggerPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(com.mzcod.tacticalmovement.network.AimPayload.TYPE,
+			com.mzcod.tacticalmovement.network.AimPayload.STREAM_CODEC);
 
 		ServerPlayNetworking.registerGlobalReceiver(MovementRequestPayload.TYPE,
 			(payload, context) -> ServerMovementController.handleRequest(context.player(), payload.action()));

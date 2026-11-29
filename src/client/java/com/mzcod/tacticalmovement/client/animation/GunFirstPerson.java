@@ -253,6 +253,8 @@ public final class GunFirstPerson {
 	// ---- aiming down the sights while sneaking
 	private static float aim;
 	private static long aimNanos;
+	/** Whether it was being aimed (the key held), to hear it brought up and lowered. */
+	private static boolean aimWanted;
 	private static final java.util.EnumMap<GunAnim.Style, Vector3f> DBG_ADS = new java.util.EnumMap<>(GunAnim.Style.class);
 
 	/** How far into aiming (0..1); the field of view narrows with it. */
@@ -265,6 +267,35 @@ public final class GunFirstPerson {
 	private static final java.util.Map<String, Float> SIGHT = new java.util.HashMap<>();
 	/** Guns held lower from the hip (blocks), so a tall one (the Wunderwaffe's bulbs) doesn't block the view. */
 	private static final java.util.Map<String, Float> HIP_DROP = java.util.Map.of("wunderwaffe", 0.1F);
+	/** From the hip, a gun's top (its hold's height plus its SIGHT) goes no higher than this: as high as a usual rifle's.
+	 *  (Scoped rifles' scopes stood up to 0.25 above it, and filled the side of the screen.) */
+	private static final float HIP_TOP = 0.04F;
+
+	/** How much lower than its hold a gun is held from the hip. */
+	private static float hipDrop(Hold h, String gunId) {
+		float top = h.y + SIGHT.getOrDefault(gunId, 0.2F);
+		return Math.max(HIP_DROP.getOrDefault(gunId, 0F), top - HIP_TOP);
+	}
+
+	/** Guns with a scope, and how much further it zooms when looked through (a share of the field of view taken off). */
+	private static final java.util.Map<String, Float> SCOPES = java.util.Map.of("barrett", 0.6F, "dsr50", 0.6F, "svu", 0.45F, "smr", 0.4F);
+	/** The gun in hand, while one is drawn in first person (null otherwise). */
+	private static String heldGun;
+
+	/** How far into looking through a scope (0..1): the last part of aiming a scoped gun. The scope overlay (ScopeHud)
+	 *  fades in with it, and once it's full the gun and arms aren't drawn. */
+	public static float scope() {
+		if (heldGun == null || !SCOPES.containsKey(heldGun)) {
+			return 0;
+		}
+		return Mth.clamp((aim - 0.7F) / 0.3F, 0, 1);
+	}
+
+	/** The share of the field of view a scope takes off now (0 when not looking through one). */
+	public static float scopeZoom() {
+		float s = scope();
+		return s <= 0 ? 0 : SCOPES.get(heldGun) * s;
+	}
 
 	static {
 		SIGHT.put("m1911", 0.124F);
@@ -338,6 +369,13 @@ public final class GunFirstPerson {
 		int id = mc.player.getId();
 		boolean key = mc.options.keyShift.isDown() || mc.options.keyUse.isDown();
 		float want = key && reload < 0 && sprint < 0.3F && mc.gui.screen() == null && GunAnim.look(id) < 0 && GunAnim.drink(id) < 0 ? 1 : 0;
+		// the gun brought up to the eye, or lowered: a rustle of gear (mzguns:handling.ads_in / ads_out)
+		boolean wanted = want > 0;
+		if (wanted != aimWanted) {
+			aimWanted = wanted;
+			GunSounds.now(mc, wanted ? "ads_in" : "ads_out");
+			tellServer(wanted);
+		}
 		// about a fifth of a second in or out
 		aim += (want - aim) * (1 - (float) Math.exp(-dt * 14));
 		if (Math.abs(want - aim) < 0.002F) aim = want;
@@ -346,6 +384,20 @@ public final class GunFirstPerson {
 	private static void stopAim() {
 		aim = 0;
 		aimNanos = 0;
+		if (aimWanted) {
+			tellServer(false); // (put away, not lowered: no sound)
+		}
+		aimWanted = false;
+		heldGun = null;
+	}
+
+	/** Tells the server whether we aim down the sights (its hip fire: shots from the hip spread, aimed ones don't). */
+	private static void tellServer(boolean aiming) {
+		// (not gated on canSend: a Paper server doesn't always advertise its plugin channels to Fabric clients)
+		try {
+			net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new com.mzcod.tacticalmovement.network.AimPayload(aiming));
+		} catch (RuntimeException ignored) {
+		}
 	}
 
 	// ---- debug (/gundbg): live hold tuning; markers where each hand should be and where it was drawn
@@ -483,10 +535,15 @@ public final class GunFirstPerson {
 		// ---- the gun: its grip at the hold's place, moved by the animations (recoil back and up; sprinting low and in;
 		// a reload lowers it; working a bolt or pump nods it), pointed at the crosshair and tilted
 		// aiming (sneaking): the gun comes in to the middle, its sights on the crosshair; it kicks less there
+		heldGun = GunAnim.gunId(stack);
 		updateAim(mc, p, sprint);
+		// Looking through a scope: only the scope's picture (ScopeHud), no gun or arms in the way
+		if (scope() >= 1) {
+			return true;
+		}
 		float k = GunAnim.kick(style) * (1 - 0.45F * aim), b = GunAnim.bob(id) * GunAnim.kick(style);
 		Vector3f ads = ads(style, GunAnim.gunId(stack));
-		float hx = Mth.lerp(aim, h.x, ads.x), hy = Mth.lerp(aim, h.y, ads.y) - HIP_DROP.getOrDefault(String.valueOf(GunAnim.gunId(stack)), 0F) * (1 - aim),
+		float hx = Mth.lerp(aim, h.x, ads.x), hy = Mth.lerp(aim, h.y, ads.y) - hipDrop(h, String.valueOf(GunAnim.gunId(stack))) * (1 - aim),
 			hz = Mth.lerp(aim, h.z, ads.z);
 		// (firing brings a sprinting gun back up)
 		float run = sprint * (1 - aim) * (1 - GunAnim.firing(id));

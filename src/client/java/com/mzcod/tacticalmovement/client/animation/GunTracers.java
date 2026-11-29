@@ -12,8 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -106,11 +104,9 @@ public final class GunTracers {
 			TRACERS.add(new Tracer(from, to, ((c >> 16) & 255) / 255F, ((c >> 8) & 255) / 255F, (c & 255) / 255F, System.nanoTime(), 2));
 			return;
 		}
-		HitResult wall = mc.level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
-			shooter != null ? shooter : mc.player));
-		if (wall.getType() != HitResult.Type.MISS) {
-			to = wall.getLocation();
-		}
+		// (To where the server says it stopped: the server traces each shot against the blocks' real shapes and already ends
+		// it at the first wall or the zombie hit. Clipping it again here stopped it on what only this client sees as solid,
+		// such as BlockBlocker's barriers and barrier blocks, which shots go through.)
 		// Seen coming out of the gun's muzzle: in first person just below and right of the view (the middle when aiming),
 		// otherwise out in front of the shooter's chest at the right
 		Vec3 look = to.subtract(from);

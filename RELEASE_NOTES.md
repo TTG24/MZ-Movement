@@ -1,3 +1,29 @@
+# MZ-Movement 1.3.7
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Needs the server's MinecraftZombies 1.6.2.
+
+## New
+
+- **Aiming sounds:** bringing a gun up to aim plays a short rustle of gear (`mzguns:handling.ads_in`), and lowering it
+  another (`ads_out`). Only you hear your own. The sounds come from the server's guns pack.
+- **Scopes:** aiming the Barrett, DSR-50, SVU or SMR ends looking through its scope: a clear lens with a reticle and a
+  soft edge, the rest of the screen a see-through dark, zoomed further in. The gun and arms are hidden while you look
+  through it, and so is the crosshair.
+
+- **Hip fire:** the mod tells the server when you aim down the sights (`tacticalmovement:aim`). With MinecraftZombies
+  1.6.2 shots from the hip spread out and aimed ones go where you look.
+
+## Changed
+
+- **Round end:** the tally blinks for five seconds instead of three, and the last blink fades away instead of vanishing.
+
+## Fixed
+
+- **Reload sounds stay with you.** Your own reload and handling sounds play in your hands. They were placed in the world
+  at your body and swung from one ear to the other as you turned while reloading.
+- **Tall guns sit lower from the hip.** A gun's top is held no higher than a usual rifle's, so the scoped rifles (and other
+  tall ones) no longer fill the side of the screen.
+
 # MZ-Movement 1.3.6
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Needs the server's MinecraftZombies 1.6.0.

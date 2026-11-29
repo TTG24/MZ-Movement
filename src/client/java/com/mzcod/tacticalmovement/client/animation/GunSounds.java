@@ -106,6 +106,27 @@ public final class GunSounds {
 		at(entity, GunAnim.INSPECT_TICKS * 0.5F, "inspect");
 	}
 
+	/** Right now, at this player (aiming down the sights: only they hear it). */
+	static void now(Minecraft mc, String sound) {
+		if (mc.level != null && mc.player != null) {
+			play(mc, mc.player, sound);
+		}
+	}
+
+	private static void play(Minecraft mc, Entity e, String sound) {
+		SoundEvent ev = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("mzguns", "handling." + sound));
+		float pitch = 0.95F + java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 0.1F;
+		if (e == mc.player) {
+			// Your own gun: in your hands, so it stays with you. (Placed in the world at your body it was a point you turned
+			// past while reloading, and it swung from one ear to the other.)
+			mc.getSoundManager().play(new net.minecraft.client.resources.sounds.SimpleSoundInstance(ev.location(), SoundSource.PLAYERS, 0.8F,
+				pitch, net.minecraft.client.resources.sounds.SoundInstance.createUnseededRandom(), false, 0,
+				net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE, 0, 0, 0, true));
+			return;
+		}
+		mc.level.playLocalSound(e.getX(), e.getY() + 1.2, e.getZ(), ev, SoundSource.PLAYERS, 0.8F, pitch, false);
+	}
+
 	private static void at(int entity, float ticks, String sound) {
 		if (QUEUE.size() > 256) {
 			QUEUE.clear();
@@ -128,9 +149,7 @@ public final class GunSounds {
 			}
 			Entity e = mc.level.getEntity(d.entity);
 			if (e != null) {
-				SoundEvent ev = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("mzguns", "handling." + d.sound));
-				mc.level.playLocalSound(e.getX(), e.getY() + 1.2, e.getZ(), ev, SoundSource.PLAYERS, 0.8F,
-					0.95F + java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 0.1F, false);
+				play(mc, e, d.sound);
 			}
 			return true;
 		});

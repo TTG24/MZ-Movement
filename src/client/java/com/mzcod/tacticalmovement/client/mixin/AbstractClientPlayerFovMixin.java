@@ -23,7 +23,8 @@ public abstract class AbstractClientPlayerFovMixin {
 	private void tacticalMovement$gunZoom(boolean firstPerson, float effectScale, CallbackInfoReturnable<Float> cir) {
 		float aim = com.mzcod.tacticalmovement.client.animation.GunFirstPerson.aim();
 		if (aim > 0 && firstPerson) {
-			cir.setReturnValue(cir.getReturnValue() * (1 - 0.2F * aim));
+			// (and a scope further: GunFirstPerson.SCOPES)
+			cir.setReturnValue(cir.getReturnValue() * (1 - 0.2F * aim) * (1 - com.mzcod.tacticalmovement.client.animation.GunFirstPerson.scopeZoom()));
 		}
 	}
 

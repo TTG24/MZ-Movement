@@ -126,6 +126,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		com.mzcod.tacticalmovement.client.wounds.Corpses.register();
 		RoundHud.register();
 		PowerUpHud.register();
+		ScopeHud.register();
 		NoclipClient.register();
 		com.mzcod.tacticalmovement.client.cutscene.GameOverCutscene.register();
 

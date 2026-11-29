@@ -13,7 +13,8 @@ import net.minecraft.util.Mth;
 import java.util.Random;
 
 // The zombies round, bottom-left, as red tally marks (four strokes and a slash across them for every five).
-//  * A round ending (the server sends minus the round): the tally blinks on and off for a few seconds, then goes away.
+//  * A round ending (the server sends minus the round): the tally blinks on and off for five seconds, and the last blink
+//    fades away.
 //  * The next round starting: it comes back with the new mark, white at first, settling back to red.
 //  * Past round 10 it is a number instead of marks, in the same place and colours.
 //  * Round 1 (the game starting): the first mark appears big in the middle of the screen, then moves down into the corner.
@@ -24,7 +25,9 @@ public final class RoundHud {
 	private static final float INTRO_HOLD = 2.5F, INTRO_MOVE = 1.2F, INTRO_SCALE = 4.0F;
 	/** Above this round the tally is drawn as a number; the number is this many times the font size. */
 	private static final int TALLY_MAX = 10, NUM_SCALE = 2;
-	private static final float BLINK_TIME = 3.0F, RETURN_FADE = 0.5F, WHITE_TIME = 2.5F;
+	/** A round ending: it blinks (on and off every quarter second) for BLINK_TIME, a whole number of half seconds so the
+	 *  last blink is an "on", which then stays and fades out over FADE_OUT. */
+	private static final float BLINK_TIME = 5.0F, FADE_OUT = 1.0F, RETURN_FADE = 0.5F, WHITE_TIME = 2.5F;
 
 	private static int round;
 	private static int previous;
@@ -79,8 +82,8 @@ public final class RoundHud {
 			return;
 		}
 		float since = (System.nanoTime() - changedAt) / 1.0E9F;
-		if (ended && (changedAt == 0 || since >= BLINK_TIME || ((int) (since * 4.0F)) % 2 == 1)) {
-			return; // round over: blinking, then gone until the next round
+		if (ended && (changedAt == 0 || since >= BLINK_TIME + FADE_OUT || (since < BLINK_TIME && ((int) (since * 4.0F)) % 2 == 1))) {
+			return; // round over: blinking, the last blink fading out, then gone until the next round
 		}
 		int groups = (round + 4) / 5;
 		int rows = (groups + GROUPS_PER_ROW - 1) / GROUPS_PER_ROW;
@@ -117,7 +120,8 @@ public final class RoundHud {
 		float age = since - (intro ? INTRO_HOLD + INTRO_MOVE : 0);
 		float fresh = ended ? 0 : introPhase ? 1 : Mth.clamp(1 - (age - WHITE_TIME * 0.5F) / (WHITE_TIME * 0.5F), 0, 1);
 		int alpha = introPhase ? (since < 0.4F ? Math.round(255 * since / 0.4F) : 255)
-			: ended || intro ? 255 : Math.round(255 * Mth.clamp(since / RETURN_FADE, 0, 1));
+			: ended ? Math.round(255 * Mth.clamp(1 - (since - BLINK_TIME) / FADE_OUT, 0, 1))
+			: intro ? 255 : Math.round(255 * Mth.clamp(since / RETURN_FADE, 0, 1));
 
 		if (number) {
 			// A new round's number is white at first and turns red, like a new mark
