@@ -26,7 +26,8 @@ import java.util.Map;
  * does (ZombieModelHook.variant), so everyone sees it move the same way. Which one plays follows how fast its legs move
  * (vanilla's walk animation speed), cross-faded, played faster or slower to match; the claw plays over the upper body
  * when it swings; the head turns with its look. A crawler (ZombieCrawlers) falls when its legs blow off, then crawls.
- * A rising zombie plays "rise".
+ * A rising zombie plays "rise". One ducking under something (the server shrinks it to {@link #DUCK_SCALE}) is drawn full
+ * size, scuttling low (duck_idle / duck_walk).
  *
  * Each zombie wears one of five looks (zombie_1..5.png, tools/models/zombie_skins.py), picked from its id like its
  * animation styles; the server gives players without the mod the matching mz_zombie_N model.
@@ -46,10 +47,16 @@ public final class ZombieModel {
 	private static final Identifier[] SKINS = new Identifier[LOOKS];
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("tacticalmovement");
 	private static final float FADE = 0.25F;
+	/** The size MinecraftZombies shrinks a ducking zombie to (ZombieDuck.SCALE on the server: keep the two in step). */
+	private static final float DUCK_SCALE = 0.49F;
 	private static final int B = 9; // floats per bone in a pose: rotation, position, scale
 
 	private static BbModel model;
 	private static boolean failed;
+	/** The special zombies' models (mz_screamer / mz_giant / mz_soldier.bbmodel), by kind; and their skins. */
+	private static final Map<String, BbModel> KIND_MODELS = new HashMap<>();
+	private static final java.util.Set<String> KIND_FAILED = new java.util.HashSet<>();
+	private static final Map<String, Identifier> KIND_SKINS = new HashMap<>();
 
 	/** One zombie's animation: what plays now, what it is fading out of, and how far into each. */
 	private static final class Anim {
@@ -71,6 +78,7 @@ public final class ZombieModel {
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			if (mc.level == null) {
 				ANIMS.clear();
+				ZombieKinds.clear();
 				return;
 			}
 			if (mc.level.getGameTime() % 100 != 0) {
@@ -95,6 +103,34 @@ public final class ZombieModel {
 		return model;
 	}
 
+	/** A special zombie's model (ZombieKinds), read once; the ordinary one if it is missing or broken. */
+	static BbModel model(String kind) {
+		if (kind == null) {
+			return model();
+		}
+		BbModel m = KIND_MODELS.get(kind);
+		if (m == null && !KIND_FAILED.contains(kind)) {
+			Identifier id = TacticalMovement.id("models/mz_" + kind + ".bbmodel");
+			try (var in = Minecraft.getInstance().getResourceManager().getResourceOrThrow(id).open()) {
+				m = BbModel.read(new InputStreamReader(in, StandardCharsets.UTF_8));
+				KIND_MODELS.put(kind, m);
+				LOG.info("[ZombieModel] loaded {}: {} bones, {} animations", id, m.bones.size(), m.animations.size());
+			} catch (Exception e) {
+				KIND_FAILED.add(kind);
+				LOG.error("[ZombieModel] could not load {}; that zombie is drawn as an ordinary one", id, e);
+			}
+		}
+		return m != null ? m : model();
+	}
+
+	/** The skin of the zombie with this entity id: its kind's own, or one of the five ordinary looks. */
+	static Identifier skinFor(int entityId, String kind) {
+		if (kind == null || KIND_FAILED.contains(kind)) {
+			return skin(entityId);
+		}
+		return KIND_SKINS.computeIfAbsent(kind, k -> TacticalMovement.id("textures/entity/zombie_" + k + ".png"));
+	}
+
 	/** The look (skin) of the zombie with this (server) entity id. */
 	public static Identifier skin(int entityId) {
 		int v = variant(entityId, LOOKS, 7) - 1;
@@ -107,6 +143,11 @@ public final class ZombieModel {
 	/** Which of an animation's styles a zombie uses (1..count). Must match ZombieModelHook.variant on the server. */
 	static int variant(int entityId, int count, int salt) {
 		return Math.floorMod(entityId * 31 + salt * 17, count) + 1;
+	}
+
+	/** Is this zombie ducking? The server tells every client by its size. */
+	public static boolean isDucking(float scale, boolean baby) {
+		return !baby && Math.abs(scale - DUCK_SCALE) < 0.001F;
 	}
 
 	// ------------------------------------------------------------------------------------------------------- animating
@@ -127,6 +168,7 @@ public final class ZombieModel {
 		float spd = state.walkAnimationSpeed;
 		float crawlTime = ZombieCrawlers.secondsSince(id);
 		boolean crawler = crawlTime >= 0;
+		boolean ducking = !crawler && isDucking(state.scale, state.isBaby) && m.animations.containsKey("duck_walk");
 		BbModel.Animation fall = m.animations.get("crawl_fall");
 		String wanted;
 		float rate;
@@ -149,6 +191,9 @@ public final class ZombieModel {
 				wanted = "crawl_fast_" + variant(id, 3, 6);
 				rate = clamp(spd / 0.28F, 0.6F, 2.0F);
 			}
+		} else if (ducking) {
+			wanted = spd < 0.06F ? "duck_idle" : "duck_walk";
+			rate = spd < 0.06F ? 1 : clamp(spd / 0.28F, 0.5F, 2.0F);
 		} else if (spd < 0.1F) {
 			wanted = "idle_" + variant(id, 3, 1);
 			rate = 1;
@@ -199,7 +244,8 @@ public final class ZombieModel {
 		// The claw, over the upper body (the bones the attack keys); the legs keep walking
 		float swing = state instanceof net.minecraft.client.renderer.entity.state.HumanoidRenderState h ? h.swingAnimation : 0;
 		BbModel.Animation attack = m.animations.get(crawler ? "crawl_attack" : "attack");
-		if (swing > 0 && attack != null && !wanted.equals("crawl_fall")) {
+		// (not while ducking: the standing claw would rear it up through the ceiling)
+		if (swing > 0 && attack != null && !wanted.equals("crawl_fall") && !ducking) {
 			float w = Math.min(1, (float) Math.sin(swing * Math.PI) * 3);
 			float[] tmp = new float[B];
 			for (int b = 0; b < n; b++) {
@@ -212,10 +258,31 @@ public final class ZombieModel {
 			}
 		}
 
+		// A special zombie's own act (the screamer's scream or spit, ZombieKinds): over the bones it keys, faded in and out
+		ZombieKinds.Playing act = crawler || ducking ? null : ZombieKinds.act(id);
+		BbModel.Animation actAnim = act == null ? null : m.animations.get(act.name());
+		if (act != null && (actAnim == null || act.seconds() > actAnim.length)) {
+			ZombieKinds.done(id);
+			actAnim = null;
+		}
+		if (actAnim != null) {
+			float w = Math.min(1, Math.min(act.seconds() / 0.12F, (actAnim.length - act.seconds()) / 0.2F));
+			w = smooth(w);
+			float[] tmp = new float[B];
+			for (int b = 0; b < n; b++) {
+				if (actAnim.keys(b)) {
+					actAnim.sample(b, act.seconds(), tmp, 0);
+					for (int i = 0; i < B; i++) {
+						out[b * B + i] += (tmp[i] - out[b * B + i]) * w;
+					}
+				}
+			}
+		}
+
 		// The head follows its look (less when lying down: the neck is already bent back)
 		Integer head = m.boneIndex.get("hi_head");
 		if (head != null && !wanted.equals("crawl_fall")) {
-			float k = crawler ? 0.5F : 1.0F;
+			float k = crawler || ducking ? 0.5F : 1.0F;
 			out[head * B] += -state.xRot * k;
 			out[head * B + 1] += -clamp(state.yRot, -70, 70) * k;
 		}
@@ -242,7 +309,8 @@ public final class ZombieModel {
 	 */
 	public static boolean submit(LivingEntityRenderState state, int id, Identifier skin, Identifier wounds, Float riseTime,
 		PoseStack poseStack, SubmitNodeCollector collector) {
-		BbModel m = model();
+		String kind = ZombieKinds.of(id);
+		BbModel m = model(kind);
 		if (m == null) {
 			return false;
 		}
@@ -250,10 +318,11 @@ public final class ZombieModel {
 		Matrix4f[] bones = matrices(m, pose);
 		poseStack.pushPose();
 		// Like vanilla's living renderer: turned to the body's facing, sized, then from pixels to blocks (the model's front
-		// is -z, its right +x, y up: Blockbench's own axes)
+		// is -z, its right +x, y up: Blockbench's own axes). A giant is drawn bigger than it is (its body is a zombie's).
 		poseStack.mulPose(new Matrix4f().rotationY((float) Math.toRadians(180.0F - state.bodyRot)));
-		poseStack.scale(state.scale, state.scale, state.scale);
-		emit(m, bones, state, id, wounds, poseStack, collector);
+		float size = (isDucking(state.scale, state.isBaby) ? 1 : state.scale) * ZombieKinds.scale(kind);
+		poseStack.scale(size, size, size);
+		emit(m, bones, state, id, skinFor(id, kind), wounds, poseStack, collector);
 		poseStack.popPose();
 		return true;
 	}
@@ -265,24 +334,25 @@ public final class ZombieModel {
 	 */
 	public static boolean submitCorpse(LivingEntityRenderState state, com.mzcod.tacticalmovement.client.wounds.Corpses.Pose corpse,
 		Identifier wounds, PoseStack poseStack, SubmitNodeCollector collector) {
-		BbModel m = model();
+		String kind = ZombieKinds.of(corpse.source());
+		BbModel m = model(kind);
 		if (m == null || corpse.points() == null) {
 			return false;
 		}
 		Matrix4f[] bones = corpseMatrices(m, corpse);
 		poseStack.pushPose();
-		emit(m, bones, state, corpse.source(), wounds, poseStack, collector);
+		emit(m, bones, state, corpse.source(), skinFor(corpse.source(), kind), wounds, poseStack, collector);
 		poseStack.popPose();
 		return true;
 	}
 
 	/** Emits the model's faces with the given bone matrices (pixels), from the pose stack's origin. */
-	private static void emit(BbModel m, Matrix4f[] bones, LivingEntityRenderState state, int id, Identifier wounds,
+	private static void emit(BbModel m, Matrix4f[] bones, LivingEntityRenderState state, int id, Identifier skin, Identifier wounds,
 		PoseStack poseStack, SubmitNodeCollector collector) {
 		int overlay = OverlayTexture.pack(OverlayTexture.u(0.0F), OverlayTexture.v(state.hasRedOverlay));
 		int light = state.lightCoords;
 		poseStack.scale(1 / 16.0F, 1 / 16.0F, 1 / 16.0F);
-		collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(skin(id)),
+		collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(skin),
 			(p, vc) -> draw(m, bones, p, vc, 0, false, light, overlay));
 		collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(GORE),
 			(p, vc) -> draw(m, bones, p, vc, 2, false, light, overlay));

@@ -162,31 +162,54 @@ class Model:
             return None
         return tuple(sum(c[i] for c in cs) // len(cs) for i in range(3))
 
-    def quads(self, anim, t):
+    # Each face's corners seen from outside: top-left, top-right, bottom-right, bottom-left, as (x0|x1, y0|y1, z0|z1)
+    # picks (the same table as the mod's ZombieModel.CORNERS): the face's UV runs from top-left (u0, v0) to (u1, v1)
+    CORNERS = {
+        'north': ((1, 1, 0), (0, 1, 0), (0, 0, 0), (1, 0, 0)),
+        'east': ((1, 1, 1), (1, 1, 0), (1, 0, 0), (1, 0, 1)),
+        'south': ((0, 1, 1), (1, 1, 1), (1, 0, 1), (0, 0, 1)),
+        'west': ((0, 1, 0), (0, 1, 1), (0, 0, 1), (0, 0, 0)),
+        'up': ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)),
+        'down': ((0, 0, 1), (1, 0, 1), (1, 0, 0), (0, 0, 0)),
+    }
+
+    def quads(self, anim, t, textured=True):
+        """The faces as (corners, colour): one per texture pixel (textured), or one per face in its average colour."""
         mats = self.matrices(anim, t)
         out = []
         for g, cubes in self.cubes.items():
+            m = mats[g]
             for e in cubes:
                 inf = e.get('inflate', 0)
-                (x0, y0, z0), (x1, y1, z1) = [a - inf for a in e['from']], [a + inf for a in e['to']]
-                corners = {
-                    'north': [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)],
-                    'south': [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)],
-                    'east': [(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)],
-                    'west': [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)],
-                    'up': [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],
-                    'down': [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],
-                }
+                lo, hi = [a - inf for a in e['from']], [a + inf for a in e['to']]
                 for side, face in e['faces'].items():
                     if face.get('texture') is None:
                         continue
-                    colour = self.face_colour(face)
-                    if colour is None:
+                    tl, tr, br, bl = [tuple((lo, hi)[c[i]][i] for i in range(3)) for c in self.CORNERS[side]]
+                    if not textured or e.get('light_emission'):
+                        colour = (255, 150, 30) if e.get('light_emission') else self.face_colour(face)
+                        if colour is not None:
+                            out.append(([apply(m, p) for p in (tl, tr, br, bl)], colour))
                         continue
-                    pts = [apply(mats[g], p) for p in corners[side]]
-                    if e.get('light_emission'):
-                        colour = (255, 150, 30)
-                    out.append((pts, colour))
+                    w, h, pix, uvw = self.textures[face['texture']]
+                    k = w / uvw
+                    u0, v0, u1, v1 = face['uv']
+                    nu = max(1, int(math.ceil(abs(u1 - u0) * k - 1e-6)))
+                    nv = max(1, int(math.ceil(abs(v1 - v0) * k - 1e-6)))
+                    du = tuple((tr[i] - tl[i]) / nu for i in range(3))
+                    dv = tuple((bl[i] - tl[i]) / nv for i in range(3))
+                    for j in range(nv):
+                        for i in range(nu):
+                            u = u0 + (i + 0.5) / nu * (u1 - u0)
+                            v = v0 + (j + 0.5) / nv * (v1 - v0)
+                            px, py = min(w - 1, max(0, int(u * k))), min(h - 1, max(0, int(v * k)))
+                            c = pix[py][px]
+                            if c[3] == 0:
+                                continue
+                            p0 = tuple(tl[a] + du[a] * i + dv[a] * j for a in range(3))
+                            pts = [p0, tuple(p0[a] + du[a] for a in range(3)),
+                                   tuple(p0[a] + du[a] + dv[a] for a in range(3)), tuple(p0[a] + dv[a] for a in range(3))]
+                            out.append(([apply(m, p) for p in pts], c[:3]))
         return out
 
 
@@ -239,6 +262,9 @@ def fill(img, poly, c):
                 img[y][x] = c
 
 
+SIZE = 1.0  # how much bigger the renderers draw this model (the giant: 1.2)
+
+
 def sheet(model, name, out_dir):
     anim = model.animations[name]
     length = anim['length']
@@ -248,7 +274,7 @@ def sheet(model, name, out_dir):
     img = [[(46, 46, 52)] * W for _ in range(H)]
     for i in range(n):
         t = length * i / (n if loop else n - 1)
-        quads = model.quads(anim, t)
+        quads = [([tuple(c * SIZE for c in p) for p in pts], col) for pts, col in model.quads(anim, t)]
         for row, view in enumerate((view_side, view_three_quarter)):
             ox, oy = CELL * i + CELL // 2, CELL * row + CELL - 22
             for x in range(CELL * i + 6, CELL * (i + 1) - 6):  # ground
@@ -267,8 +293,18 @@ def sheet(model, name, out_dir):
 
 
 if __name__ == '__main__':
-    model = Model(sys.argv[1])
-    os.makedirs(sys.argv[2], exist_ok=True)
-    names = sys.argv[3:] or list(model.animations)
+    args = sys.argv[1:]
+    while args and args[0].startswith('--'):
+        # --size 1.2: drawn that much bigger; --cell 220: bigger frames (pixels; the model is scaled to fit)
+        flag, val = args[0], float(args[1])
+        args = args[2:]
+        if flag == '--size':
+            SIZE = val
+        elif flag == '--cell':
+            SCALE = SCALE * val / CELL
+            CELL = int(val)
+    model = Model(args[0])
+    os.makedirs(args[1], exist_ok=True)
+    names = args[2:] or list(model.animations)
     for nm in names:
-        print(sheet(model, nm, sys.argv[2]))
+        print(sheet(model, nm, args[1]))

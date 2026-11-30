@@ -198,7 +198,9 @@ public final class WoundFx {
 		if (dir.lengthSqr() < 1.0E-6) {
 			dir = d.scale(-1); // no direction given: as if it came from outside towards where it hit
 		}
-		double scale = zombie.getBbHeight() / 1.95; // for bigger or smaller zombies
+		// for bigger or smaller zombies (a ducking one is drawn full size)
+		double scale = com.mzcod.tacticalmovement.client.zombie.ZombieModel.isDucking(zombie.getScale(), zombie.isBaby()) ? 1
+			: zombie.getBbHeight() / 1.95;
 		double mx = -d.dot(right) * 16 / scale; // model x: + is the zombie's left
 		double my = 24 - d.y * 16 / scale; // model y: down from the neck
 		double mz = -d.dot(fwd) * 16 / scale; // model z: - is its front

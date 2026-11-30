@@ -120,12 +120,14 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		com.mzcod.tacticalmovement.client.animation.GunFirstPerson.registerDebug();
 		com.mzcod.tacticalmovement.client.animation.GunTracers.register();
 		com.mzcod.tacticalmovement.client.zombie.ZombieShock.register();
+		com.mzcod.tacticalmovement.client.zombie.ZombieKinds.register();
 		com.mzcod.tacticalmovement.client.animation.GunSounds.register();
 		com.mzcod.tacticalmovement.client.wounds.GoreChunks.register();
 		com.mzcod.tacticalmovement.client.wounds.WoundFx.register();
 		com.mzcod.tacticalmovement.client.wounds.Corpses.register();
 		RoundHud.register();
 		PowerUpHud.register();
+		ScreenFx.register();
 		ScopeHud.register();
 		NoclipClient.register();
 		com.mzcod.tacticalmovement.client.cutscene.GameOverCutscene.register();
@@ -134,7 +136,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(com.mzcod.tacticalmovement.network.DownedPayload.TYPE, (payload, context) -> {
 			if (context.client().player != null) {
 				int level = Math.max(0, Math.min(9, payload.level()));
-				context.client().player.setActivePostEffects(level == 0
+				ScreenFx.base(level == 0
 					? java.util.List.of()
 					: java.util.List.of(TacticalMovement.id("grayscale_" + level)));
 			}
@@ -149,6 +151,30 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(com.mzcod.tacticalmovement.client.animation.AvatarStances::tick);
 		registerDebugCommands();
 		registerPoseCommands();
+	}
+
+	/** /tacticaledbg screenfx on|off, or preview one: screenfx &lt;effect&gt; [strength] [seconds]. */
+	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<FabricClientCommandSource> screenFxCommand() {
+		var command = ClientCommands.literal("screenfx")
+			.then(ClientCommands.literal("on").executes(ctx -> { ScreenFx.setEnabled(true); send(ctx, "screen effects on"); return 1; }))
+			.then(ClientCommands.literal("off").executes(ctx -> { ScreenFx.setEnabled(false); send(ctx, "screen effects off"); return 1; }));
+		for (ScreenFx.Fx fx : ScreenFx.Fx.values()) {
+			command.then(ClientCommands.literal(fx.name().toLowerCase(java.util.Locale.ROOT))
+				.executes(ctx -> previewFx(ctx, fx, 1.0F, 8.0F))
+				.then(ClientCommands.argument("strength", FloatArgumentType.floatArg(0.0F, 1.0F))
+					.executes(ctx -> previewFx(ctx, fx, FloatArgumentType.getFloat(ctx, "strength"), 8.0F))
+					.then(ClientCommands.argument("seconds", FloatArgumentType.floatArg(0.5F, 120.0F))
+						.executes(ctx -> previewFx(ctx, fx, FloatArgumentType.getFloat(ctx, "strength"),
+							FloatArgumentType.getFloat(ctx, "seconds"))))));
+		}
+		return command;
+	}
+
+	private static int previewFx(com.mojang.brigadier.context.CommandContext<FabricClientCommandSource> ctx, ScreenFx.Fx fx,
+		float strength, float seconds) {
+		ScreenFx.force(fx, strength, seconds);
+		send(ctx, "screen effect " + fx.name().toLowerCase(java.util.Locale.ROOT) + " at " + strength + " for " + seconds + "s");
+		return 1;
 	}
 
 	// Ease the per-entity prone blend toward 1 while low-profile, toward 0 otherwise.
@@ -524,6 +550,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 						send(ctx, n + " zombie(s) rising over " + FloatArgumentType.getFloat(ctx, "seconds") + " s");
 						return 1;
 					})))
+				.then(screenFxCommand())
 				.then(ClientCommands.literal("zombie")
 					.executes(ctx -> {
 						send(ctx, "zombie anim " + (com.mzcod.tacticalmovement.client.animation.ZombieAnim.enabled ? "on" : "off")

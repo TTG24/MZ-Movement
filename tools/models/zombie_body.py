@@ -16,7 +16,7 @@ lower back and chest, head with a jaw, upper arm / forearm / hand, thigh / shin 
 
 Animations (zombie_anims.py): idle_1..3, walk_1..4, sprint_1..4, attack, rise, death_back / death_forward /
 death_headshot, shock_1..3 (the Wunderwaffe); crawlers: crawl_fall (legs blown off), crawl_idle_1..2, crawl_1..3, crawl_fast_1..3, crawl_attack,
-crawl_death. Variant 1 of idle / walk / sprint is the original zombie (tools/models/reference).
+crawl_death; ducking: duck_idle, duck_walk. Variant 1 of idle / walk / sprint is the original zombie (tools/models/reference).
 
 Conventions: the poses are worked out in Blockbench angles (zombie_anims.py); BetterModel turns X and Y the other way
 round, so those two are negated when written (what lands in the file is the vanilla ModelPart angle in degrees).
@@ -99,9 +99,13 @@ GORE = 2  # texture index of the wound colour
 JAW_OPEN = 10  # degrees the jaw always hangs open, on top of what the animations do
 
 
-def build_geometry():
+def build_geometry(kind=None):
+    import zombie_specials
+    bone_tree = dict(BONES)
+    if kind:
+        bone_tree.update(zombie_specials.bones(kind))
     elements, groups = [], {}
-    for name, (pivot, _) in BONES.items():
+    for name, (pivot, _) in bone_tree.items():
         groups[name] = {'name': name, 'origin': list(pivot), 'rotation': [0, 0, 0], 'color': 0, 'uuid': uid(),
                         'export': True, 'mirror_uv': False, 'isOpen': True, 'locked': False, 'visibility': True,
                         'autouv': 0, 'children': []}
@@ -143,8 +147,12 @@ def build_geometry():
     for name, x, u in (('eye_r', 1, 10), ('eye_l', -2, 13)):
         add('hi_head', cube(name, [x, 29, -4.06], [x + 1, 30, -4.01], solid_faces(1, (u, 10, u + 1, 11)), light=15))
 
+    if kind:
+        # The special zombies' own shape and parts (zombie_specials.py), in texture 0's spare bottom half
+        zombie_specials.geometry(kind, elements, add, cube, lambda uv: solid_faces(0, uv))
+
     def node(name):
-        kids = [node(n) for n, (_, parent) in BONES.items() if parent == name]
+        kids = [node(n) for n, (_, parent) in bone_tree.items() if parent == name]
         g = groups[name]
         return {'uuid': g['uuid'], 'isOpen': True, 'children': list(g['children']) + kids}
 
@@ -260,8 +268,9 @@ def keys_rise():
     return k
 
 
-def all_animations():
-    """(name, length, loop, keys, interpolation) for every animation in the model."""
+def all_animations(special=None):
+    """(name, length, loop, keys, interpolation) for every animation in the model (a special zombie's own ones in place
+    of, or as well as, the ordinary ones: zombie_specials.animations)."""
     out = []
     for name, st in A.IDLES.items():
         out.append((name, A.IDLE_LEN, 'loop', sample(A.idle_fn(st), A.IDLE_LEN, 0.25), 'catmullrom'))
@@ -284,6 +293,15 @@ def all_animations():
     out.append(('crawl_attack', A.CRAWL_ATTACK_LEN, 'once',
                 sample(A.crawl_attack_fn, A.CRAWL_ATTACK_LEN, A.CRAWL_ATTACK_LEN / 8), 'catmullrom'))
     out.append(('crawl_death', 0.8, 'hold', A.keys_crawl_death(), 'linear'))
+    # Ducking under something low
+    out.append(('duck_idle', A.DUCK_IDLE_LEN, 'loop', sample(A.duck_idle_fn, A.DUCK_IDLE_LEN, 0.2), 'catmullrom'))
+    out.append(('duck_walk', A.DUCK_WALK_LEN, 'loop', sample(A.duck_walk_fn, A.DUCK_WALK_LEN, A.DUCK_WALK_LEN / 16),
+                'catmullrom'))
+    if special:
+        import zombie_specials
+        own = zombie_specials.animations(special)
+        out = [(n,) + tuple(own.pop(n)) if n in own else (n, l, lp, k, i) for n, l, lp, k, i in out]
+        out += [(n,) + tuple(v) for n, v in own.items()]
     # The mouth always hangs open: every animation's jaw opened a little more (one with no jaw keys gets just that)
     for name, _, _, keys, _ in out:
         frames = keys.get(('jaw', 'rot')) or [(0, (0, 0, 0))]
@@ -353,10 +371,11 @@ def texture(data, name, idx, size):
             'source': 'data:image/png;base64,' + base64.b64encode(data).decode()}
 
 
-def build(path, skin=None):
-    """Writes the model; skin = the PNG bytes of its texture (zombie_skins.py), default the mod's zombie.png."""
-    elements, groups, outliner = build_geometry()
-    anims = [animation(n, l, loop, k, groups, i) for n, l, loop, k, i in all_animations()]
+def build(path, skin=None, kind=None):
+    """Writes the model; skin = the PNG bytes of its texture (zombie_skins.py), default the mod's zombie.png; kind = a
+    special zombie (zombie_specials.py), its shape, parts and animations."""
+    elements, groups, outliner = build_geometry(kind)
+    anims = [animation(n, l, loop, k, groups, i) for n, l, loop, k, i in all_animations(kind)]
     textures = [texture(skin or open(TEX, 'rb').read(), 'zombie.png', 0, 64),
                 texture(open(EYES_TEX, 'rb').read(), 'zombie_eyes.png', 1, 64),
                 texture(gore_png(), 'gore.png', 2, 16)]
@@ -371,6 +390,22 @@ def build(path, skin=None):
 
 
 if __name__ == '__main__':
+    if sys.argv[1] == '--specials':
+        # The special zombies: mz_screamer / mz_giant / mz_soldier.bbmodel into <model dir> (the server's BetterModel models,
+        # and the mod's assets/tacticalmovement/models), and their skins zombie_<kind>.png into [<texture dir>] (the mod's
+        # assets/tacticalmovement/textures/entity: the mod draws the model with the skin file, not the copy inside it)
+        import zombie_specials
+        for kind in zombie_specials.KINDS:
+            data = zombie_specials.skin(kind)
+            out = os.path.join(sys.argv[2], 'mz_%s.bbmodel' % kind)
+            build(out, data, kind)
+            m = json.load(open(out))
+            m['name'] = 'mz_' + kind
+            json.dump(m, open(out, 'w'))
+            if len(sys.argv) > 3:
+                with open(os.path.join(sys.argv[3], 'zombie_%s.png' % kind), 'wb') as f:
+                    f.write(data)
+        sys.exit(0)
     if sys.argv[1] == '--looks':
         # The server's five looks: mz_zombie_1..5.bbmodel, each with its skin from zombie_skins.py
         # and the same three more times with weather on it (zombie_fx.py): mz_zombie_N_snow / _wet / _dust, which the server

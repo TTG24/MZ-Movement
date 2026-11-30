@@ -1,0 +1,227 @@
+package com.mzcod.tacticalmovement.client;
+
+import com.mzcod.tacticalmovement.TacticalMovement;
+import com.mzcod.tacticalmovement.network.AmbiencePayload;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The screen effects: post-processing shaders (assets/tacticalmovement/shaders/post/fx_*.fsh) over the world, under the
+ * HUD.
+ *
+ * <ul>
+ * <li>bile: while you are nauseous (the screamer's spit);</li>
+ * <li>scream: a screamer screaming near you, stronger the nearer it is;</li>
+ * <li>snow, fire, water, dust, mist: standing in one of the Ambience plugin's areas (AmbiencePayload).</li>
+ * </ul>
+ *
+ * This is also the one place that sets the player's post effects, so these and the black-and-white of being downed
+ * ({@link #base}) don't overwrite each other.
+ */
+public final class ScreenFx {
+	public enum Fx {
+		BILE, SCREAM, SNOW, FIRE, WATER, DUST, MIST;
+
+		private final Identifier[] files = new Identifier[STEPS];
+
+		Fx() {
+		}
+
+		/** The post effect file for this strength step (1..STEPS). */
+		private Identifier file(int step) {
+			if (files[step - 1] == null) {
+				files[step - 1] = TacticalMovement.id("screenfx/" + name().toLowerCase(java.util.Locale.ROOT) + "_" + step);
+			}
+			return files[step - 1];
+		}
+	}
+
+	/** Strength steps; tools/screenfx.py writes a file for each. */
+	private static final int STEPS = 8;
+	/** The Ambience areas, in the order the message lists them. */
+	private static final Fx[] AREAS = {Fx.SNOW, Fx.FIRE, Fx.WATER, Fx.DUST, Fx.MIST};
+	/** The area message lapses after this long without another (the server sends one a second). */
+	private static final long AREA_LAPSE = 3_000_000_000L;
+	/** The scream reaches full strength this near, and none this far (blocks). */
+	private static final float SCREAM_NEAR = 6, SCREAM_FAR = 22;
+	/** When the sound hits after the scream starts, and how long it lasts (seconds). */
+	private static final float SCREAM_DELAY = 0.35F, SCREAM_LENGTH = 1.7F;
+
+	/** Off when this file is there (/tacticaledbg screenfx off), so the choice is remembered. */
+	private static final java.nio.file.Path OFF_MARK = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()
+		.resolve("mz-movement-screenfx-off");
+	private static boolean enabled = true;
+
+	private static final float[] STRENGTH = new float[Fx.values().length];
+	/** /tacticaledbg screenfx: shown at this strength until the time, whatever the game says. */
+	private static final float[] FORCED = new float[Fx.values().length];
+	private static final long[] FORCED_UNTIL = new long[Fx.values().length];
+
+	private static final byte[] area = new byte[AREAS.length];
+	private static long areaAt;
+	private static long screamAt;
+	private static float screamPower;
+
+	private static List<Identifier> base = List.of();
+	private static List<Identifier> applied = List.of();
+	private static LocalPlayer appliedTo;
+
+	private ScreenFx() {
+	}
+
+	public static void register() {
+		enabled = !java.nio.file.Files.exists(OFF_MARK);
+		ClientPlayNetworking.registerGlobalReceiver(AmbiencePayload.TYPE, (p, context) -> {
+			area[0] = p.snow();
+			area[1] = p.fire();
+			area[2] = p.water();
+			area[3] = p.dust();
+			area[4] = p.mist();
+			areaAt = System.nanoTime();
+		});
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
+		ClientTickEvents.END_CLIENT_TICK.register(ScreenFx::tick);
+	}
+
+	public static void setEnabled(boolean on) {
+		enabled = on;
+		try {
+			if (on) {
+				java.nio.file.Files.deleteIfExists(OFF_MARK);
+			} else if (!java.nio.file.Files.exists(OFF_MARK)) {
+				java.nio.file.Files.createFile(OFF_MARK);
+			}
+		} catch (java.io.IOException e) {
+			TacticalMovement.LOGGER.warn("Could not remember the screen effect setting: {}", e.toString());
+		}
+	}
+
+	/** The post effects wanted besides these ones (the black-and-white of being downed); empty for none. */
+	public static void base(List<Identifier> effects) {
+		sync(Minecraft.getInstance());
+		base = List.copyOf(effects);
+		apply(Minecraft.getInstance());
+	}
+
+	/** A screamer started screaming (ZombieActPayload). */
+	public static void scream(int entityId) {
+		Minecraft mc = Minecraft.getInstance();
+		Entity zombie = mc.level == null ? null : mc.level.getEntity(entityId);
+		if (zombie == null || mc.player == null) {
+			return;
+		}
+		float far = (float) zombie.distanceTo(mc.player);
+		float power = Math.max(0, Math.min(1, (SCREAM_FAR - far) / (SCREAM_FAR - SCREAM_NEAR)));
+		if (power > 0) {
+			screamPower = power;
+			screamAt = System.nanoTime();
+		}
+	}
+
+	/** Shows one effect at a strength for a while (the debug command). */
+	public static void force(Fx fx, float strength, float seconds) {
+		FORCED[fx.ordinal()] = strength;
+		FORCED_UNTIL[fx.ordinal()] = System.nanoTime() + (long) (seconds * 1.0E9);
+	}
+
+	public static void reset() {
+		java.util.Arrays.fill(STRENGTH, 0);
+		java.util.Arrays.fill(FORCED_UNTIL, 0);
+		java.util.Arrays.fill(area, (byte) 0);
+		screamAt = 0;
+	}
+
+	/** A new player (joined, respawned, changed world) starts with no post effects: nothing asked for carries over. */
+	private static void sync(Minecraft mc) {
+		if (mc.player != appliedTo) {
+			appliedTo = mc.player;
+			applied = List.of();
+			base = List.of();
+		}
+	}
+
+	private static void tick(Minecraft mc) {
+		sync(mc);
+		if (mc.player == null) {
+			reset();
+			return;
+		}
+		long now = System.nanoTime();
+		for (Fx fx : Fx.values()) {
+			int i = fx.ordinal();
+			boolean forced = now < FORCED_UNTIL[i];
+			float want = forced ? FORCED[i] : enabled ? wanted(mc.player, fx, now) : 0;
+			// areas drift in and out; the zombie's attacks hit at once and fade
+			boolean attack = fx == Fx.BILE || fx == Fx.SCREAM;
+			float rate = want > STRENGTH[i] ? (attack ? 0.34F : 0.05F) : (attack ? 0.09F : 0.035F);
+			STRENGTH[i] += Math.max(-rate, Math.min(rate, want - STRENGTH[i]));
+		}
+		apply(mc);
+	}
+
+	/** How strong the effect should be right now, 0..1. */
+	private static float wanted(LocalPlayer player, Fx fx, long now) {
+		switch (fx) {
+			case BILE -> {
+				MobEffectInstance sick = player.getEffect(MobEffects.NAUSEA);
+				// fading over its last two seconds
+				return sick == null ? 0 : sick.isInfiniteDuration() ? 1 : Math.min(1, sick.getDuration() / 40.0F);
+			}
+			case SCREAM -> {
+				float t = (now - screamAt) / 1.0E9F - SCREAM_DELAY;
+				if (screamAt == 0 || t < 0 || t > SCREAM_LENGTH) {
+					return 0;
+				}
+				// less for players who turned distortion down (Accessibility settings)
+				float taste = 0.45F + 0.55F * Minecraft.getInstance().options.screenEffectScale().get().floatValue();
+				return screamPower * taste * Math.min(1, (SCREAM_LENGTH - t) / 0.7F);
+			}
+			default -> {
+				if (now - areaAt > AREA_LAPSE) {
+					return 0;
+				}
+				for (int k = 0; k < AREAS.length; k++) {
+					if (AREAS[k] == fx) {
+						return area[k] <= 0 ? 0 : 0.35F + 0.65F * Math.min(10, area[k]) / 10.0F;
+					}
+				}
+				return 0;
+			}
+		}
+	}
+
+	private static void apply(Minecraft mc) {
+		if (mc.player == null) {
+			return;
+		}
+		List<Identifier> want = new ArrayList<>(4);
+		// areas first, then what a zombie did to you, then being downed over all of it
+		for (Fx fx : AREAS) {
+			add(want, fx);
+		}
+		add(want, Fx.SCREAM);
+		add(want, Fx.BILE);
+		want.addAll(base);
+		if (!want.equals(applied)) {
+			applied = want;
+			mc.player.setActivePostEffects(want);
+		}
+	}
+
+	private static void add(List<Identifier> to, Fx fx) {
+		int step = Math.round(Math.max(0, Math.min(1, STRENGTH[fx.ordinal()])) * STEPS);
+		if (step > 0) {
+			to.add(fx.file(step));
+		}
+	}
+}

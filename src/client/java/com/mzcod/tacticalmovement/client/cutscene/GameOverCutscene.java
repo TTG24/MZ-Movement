@@ -2030,7 +2030,7 @@ public final class GameOverCutscene {
 			return;
 		}
 		grey = on;
-		mc.player.setActivePostEffects(on ? List.of(TacticalMovement.id("grayscale_9")) : List.of());
+		com.mzcod.tacticalmovement.client.ScreenFx.base(on ? List.of(TacticalMovement.id("grayscale_9")) : List.of());
 	}
 
 	// ---------------------------------------------------------------- BEATEN: punched down, then beaten in the face

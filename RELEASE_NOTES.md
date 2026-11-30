@@ -1,3 +1,16 @@
+# MZ-Movement 1.3.11
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.7.1; the area
+effects need the Ambience plugin 1.2.0.
+
+## New
+
+- **Ducking zombies:** a zombie getting through a low window crouches and scuttles through on its feet and knuckles.
+- **Screen effects:** bile splattered over your screen when a screamer spits on you, and the view rattling when one
+  screams near you. Standing in a snow, fire, water, dust or mist area frosts, heats, wets, hazes or fogs the screen.
+  The effects sit around the outer parts of the screen and leave the middle clear.
+  `/tacticaledbg screenfx off` turns them off.
+
 # MZ-Movement 1.3.7
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Needs the server's MinecraftZombies 1.6.2.
