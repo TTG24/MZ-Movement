@@ -24,7 +24,7 @@ import zombie_skins as S  # noqa: E402
 import zombie_anims as A  # noqa: E402
 
 KINDS = ('screamer', 'giant', 'soldier')
-# How much bigger each is drawn (the mod's ZombieModel.KIND_SCALE and TacticalMovementPlugin's ZombieModelHook keep these)
+# How much bigger each is drawn (the mod's ZombieModel.KIND_SCALE and MZMovementPlugin's ZombieModelHook keep these)
 SCALE = {'screamer': 1.0, 'giant': 1.2, 'soldier': 1.0}
 
 # ------------------------------------------------------------------------------------------------------------ swatches

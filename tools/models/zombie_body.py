@@ -3,9 +3,9 @@ BetterModel (on the server) draws it for players without it. One file, so both s
 
 Usage: python -I tools/models/zombie_body.py <out .bbmodel> [<out gore .png>]
        python -I tools/models/zombie_body.py --looks <dir>   -> mz_zombie_1..5.bbmodel (the five uniforms, zombie_skins.py), and each with _snow / _wet / _dust (zombie_fx.py)
-  * Server: plugins/BetterModel/models/mz_zombie_1..5.bbmodel (TacticalMovementPlugin gives each arena zombie one, the
+  * Server: plugins/BetterModel/models/mz_zombie_1..5.bbmodel (MZMovementPlugin gives each arena zombie one, the
     same one the mod picks: ZombieModel.skin); mz_zombie.bbmodel is only used when those aren't there.
-  * Server: plugins/BetterModel/models/mz_zombie.bbmodel (TacticalMovementPlugin puts it on every arena zombie).
+  * Server: plugins/BetterModel/models/mz_zombie.bbmodel (MZMovementPlugin puts it on every arena zombie).
   * Mod: src/main/resources/assets/tacticalmovement/models/mz_zombie.bbmodel, and the wound texture (also inside the
     .bbmodel, which BetterModel uses) as src/main/resources/assets/tacticalmovement/textures/entity/zombie_gore.png.
 Open it in Blockbench to look at or tweak the model and every animation.
