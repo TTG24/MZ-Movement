@@ -24,7 +24,7 @@ void main() {
                 float cycle = floor(t * (0.10 + 0.12 * h) + h * 7.0);
                 vec2 at = (c + 0.25 + 0.5 * vec2(hash(c + cycle), hash(c + cycle + 4.0))) * size;
                 vec2 uvAt = vec2(at.x * OutSize.y / OutSize.x, at.y);
-                if (hash(c + cycle * 3.0 + 8.0) > 0.58 * outer(uvAt) * a) {
+                if (hash(c + cycle * 3.0 + 8.0) > 0.58 * areaShown(uvAt) * a) {
                     continue;
                 }
                 float r = size * (0.10 + 0.14 * hash(c + 2.0));
@@ -42,7 +42,7 @@ void main() {
         }
     }
 
-    float shown = outer(texCoord);
+    float shown = areaShown(texCoord);
     a *= shown;
     bend *= shown;
     rim *= shown;

@@ -495,59 +495,71 @@ SHOCK_STEP, SHOCK_LEN = 0.05, 0.6
 
 # ----------------------------------------------------------------------------------------------------------- ducking
 # Getting under something low (MinecraftZombies' ZombieDuck shrinks its body to under a block; both renderers draw it
-# full size playing these): hips dropped almost to the heels, back level, head up, scuttling on its feet and knuckles.
-# The whole model has to stay within a block (16 pixels) of the ground.
-DUCK_HIPS = 4.5                   # hip height (pixels; 12 standing)
-DUCK_BACK = 5.0                   # how far the hips sit behind the entity, so the body is centred over it
+# full size playing these): a crouch on its feet, knees bent, hunched over with its head up and its arms hanging out in
+# front. Nothing but the feet touches the ground, so it doesn't read as a crawler. It stands about 1.35 blocks tall: in a
+# gap only a block high its head and back pass through the block above for the moment it takes.
+DUCK_HIPS = 7.8                   # hip height (pixels; 12 standing)
+DUCK_BACK = 5.5                   # how far the hips sit behind the entity, so the body is centred over it
+DUCK_TORSO, DUCK_CHEST = -42, -30 # how far over it is hunched (degrees, lower back and upper)
+DUCK_HEAD = 60                    # the head tipped back up, looking ahead
 THIGH, SHIN, ANKLE_Y = 6.0, 4.0, 2.0
-DUCK_WALK_LEN, DUCK_IDLE_LEN = 0.8, 3.0
+DUCK_WALK_LEN, DUCK_IDLE_LEN = 0.6, 3.0
 
 
 def place_leg(p, side, sx, ahead_px, lift=0.0):
     """Two-bone IK in the side view: the ankle `ahead_px` in front of the hip and `lift` off the ground, knee forward.
-    (Keep the ankle 1.5 to 4.5 ahead: nearer than that, the knee goes into the ground.)"""
-    down, fwd = DUCK_HIPS - ANKLE_Y - lift, ahead_px
+    (Keep the ankle no further back than 1: beyond that, the knee goes into the ground.)"""
+    down, fwd = p['root']['pos'][1] + 12 - ANKLE_Y - lift, ahead_px
     r = min(THIGH + SHIN - 0.01, max(THIGH - SHIN + 0.01, math.hypot(down, fwd)))
     line = math.degrees(math.atan2(fwd, down))  # 0 = straight down, 90 = straight ahead
     a = math.degrees(math.acos((THIGH ** 2 + r * r - SHIN ** 2) / (2 * THIGH * r)))
     b = math.degrees(math.acos((SHIN ** 2 + r * r - THIGH ** 2) / (2 * SHIN * r)))
     thigh, shin = line + a, line - b
-    p[side + '_leg'] = {'rot': (thigh, 0, 7 * sx)}
+    p[side + '_leg'] = {'rot': (thigh, 0, 5 * sx)}
     p[side + '_shin'] = {'rot': (shin - thigh, 0, 0)}
     p[side + '_foot'] = {'rot': (-shin, 0, 0)}
 
 
-def duck_body(bob=0.0, roll=0.0, sway=0.0):
+def hang_arm(p, side, sx, upper, lower, flare):
+    """An arm held clear of the ground: `upper` and `lower` are how far forward of straight down the upper arm and the
+    forearm point (degrees), whatever the body is doing."""
+    base = p['root']['rot'][0] + p['torso']['rot'][0] + p['chest']['rot'][0]
+    p[side + '_arm'] = {'rot': (upper - base, 0, flare * sx)}
+    p[side + '_forearm'] = {'rot': (lower - upper, 0, 0)}
+    p[side + '_hand'] = {'rot': (14, 0, 0)}  # fingers curled in a little
+
+
+def duck_body(bob=0.0, roll=0.0, sway=0.0, twist=0.0):
     return {'root': {'rot': (0, 0, 0), 'pos': (sway, DUCK_HIPS - 12 + bob, DUCK_BACK)},
-            'torso': {'rot': (-64, 0, roll * 0.5)}, 'chest': {'rot': (-33, 0, roll * 0.5)},
-            'hi_head': {'rot': (84, 0, -roll * 0.6)}, 'jaw': {'rot': (14, 0, 0)}}
+            'torso': {'rot': (DUCK_TORSO, twist, roll * 0.5)}, 'chest': {'rot': (DUCK_CHEST, twist, roll * 0.5)},
+            'hi_head': {'rot': (DUCK_HEAD, -twist * 2, -roll * 0.6)}, 'jaw': {'rot': (14, 0, 0)}}
 
 
 def duck_walk_fn(s):
     ph = s / DUCK_WALK_LEN
     w = ph * TWO_PI
-    p = duck_body(bob=0.35 * abs(math.sin(w)), roll=7 * math.sin(w), sway=0.5 * math.sin(w))
-    p['hi_head']['rot'] = (84 + 4 * math.sin(w * 2), 5 * math.sin(w), -4 * math.sin(w))
+    p = duck_body(bob=0.45 * (abs(math.sin(w)) - 0.5), roll=6 * math.sin(w), sway=0.5 * math.sin(w),
+                  twist=4 * math.cos(w))
+    p['hi_head']['rot'] = (DUCK_HEAD + 3 * math.sin(w * 2), -8 * math.cos(w), -4 * math.sin(w))
     p['jaw']['rot'] = (14 + 8 * max(0.0, math.sin(w * 2)), 0, 0)
-    # Opposite hand and foot go forward together
+    # One arm reaches further than the other, and each swings against the leg on its side
     for side, sx, off in (('right', 1, 0.0), ('left', -1, 0.5)):
-        dz, h, _ = hand_path(ph + off, 0.45, near=1.0, far=5.5, lift=1.6)
-        (sy, sz), _ = shoulder(p)
-        place_arm(p, side, sx, (WRIST_Y + h, sz - dz), 14)
-        foot, up, _ = hand_path(ph + off + 0.5, 0.45, near=1.8, far=4.5, lift=1.2)
+        foot, up, _ = hand_path(ph + off, 0.45, near=-1.0, far=5.4, lift=2.0)
         place_leg(p, side, sx, foot, up)
+        swing = math.cos((ph + off) * TWO_PI) * 14
+        hang_arm(p, side, sx, (66 if sx > 0 else 48) + swing, (98 if sx > 0 else 80) + swing, 12)
     return p
 
 
 def duck_idle_fn(s):
     w = s / DUCK_IDLE_LEN * TWO_PI
-    p = duck_body(bob=0.2 * math.sin(w * 2))
-    p['hi_head']['rot'] = (84 + 3 * math.sin(w * 2), 24 * math.sin(w), 6 * math.sin(w))
+    p = duck_body(bob=0.3 * math.sin(w * 2), roll=3 * math.sin(w))
+    p['hi_head']['rot'] = (DUCK_HEAD + 3 * math.sin(w * 2), 24 * math.sin(w), 6 * math.sin(w))
     p['jaw']['rot'] = (14 + 9 * max(0.0, math.sin(w * 5)), 0, 0)
     for side, sx in (('right', 1), ('left', -1)):
-        (sy, sz), _ = shoulder(p)
-        place_arm(p, side, sx, (WRIST_Y, sz - (3.5 if sx > 0 else 2.0)), 16)
-        place_leg(p, side, sx, 3.4 if sx > 0 else 2.2)
+        place_leg(p, side, sx, 4.2 if sx > 0 else 1.2)
+        sway = 5 * math.sin(w * 2 + sx)
+        hang_arm(p, side, sx, (60 if sx > 0 else 40) + sway, (94 if sx > 0 else 72) + sway, 12)
     return p
 
 

@@ -1,3 +1,22 @@
+# MZ-Movement 1.4.0
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.0; the area
+effects need the Ambience plugin 1.2.0.
+
+## New
+
+- **Hit what you see.** Shots and knife swings land on the zombie as it is drawn on your screen, arms and legs included.
+- **Wounds where you hit.** Bullet holes and slashes appear on the exact arm, leg or part of the face that was hit.
+- **Marks on blocks.** Bullet holes and knife cuts on stone, wood, metal, glass, earth, cloth and snow, and the Ray
+  Gun's scorch.
+
+## Changed
+
+- **Ducking zombies crouch.** Getting through a low window, they stay on their feet, knees bent and hunched over,
+  instead of flattening out like crawlers.
+- **Area effects cover less of the screen.** Snow, fire, water, dust and mist keep to a narrow band round the edges and
+  corners. The screamer's effects are unchanged.
+
 # MZ-Movement 1.3.12
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.7.1; the area

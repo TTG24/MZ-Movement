@@ -27,7 +27,7 @@ import java.util.Map;
  * (vanilla's walk animation speed), cross-faded, played faster or slower to match; the claw plays over the upper body
  * when it swings; the head turns with its look. A crawler (ZombieCrawlers) falls when its legs blow off, then crawls.
  * A rising zombie plays "rise". One ducking under something (the server shrinks it to {@link #DUCK_SCALE}) is drawn full
- * size, scuttling low (duck_idle / duck_walk).
+ * size, hunched over in a crouch (duck_idle / duck_walk).
  *
  * Each zombie wears one of five looks (zombie_1..5.png, tools/models/zombie_skins.py), picked from its id like its
  * animation styles; the server gives players without the mod the matching mz_zombie_N model.
@@ -50,6 +50,8 @@ public final class ZombieModel {
 	/** The size MinecraftZombies shrinks a ducking zombie to (ZombieDuck.SCALE on the server: keep the two in step). */
 	private static final float DUCK_SCALE = 0.49F;
 	private static final int B = 9; // floats per bone in a pose: rotation, position, scale
+	/** Not a texture of the model: the wound atlas, on the faces' own places on it. */
+	private static final int WOUNDS = -1;
 
 	private static BbModel model;
 	private static boolean failed;
@@ -129,6 +131,11 @@ public final class ZombieModel {
 			return skin(entityId);
 		}
 		return KIND_SKINS.computeIfAbsent(kind, k -> TacticalMovement.id("textures/entity/zombie_" + k + ".png"));
+	}
+
+	/** The model the zombie with this (server) entity id is drawn with; null if it can't be read. */
+	public static BbModel modelOf(int entityId) {
+		return model(ZombieKinds.of(entityId));
 	}
 
 	/** The look (skin) of the zombie with this (server) entity id. */
@@ -305,7 +312,7 @@ public final class ZombieModel {
 	 * Draws a living arena zombie with the model, in place of the vanilla one. False when the model isn't available (the
 	 * caller then draws it the old way).
 	 *
-	 * @param wounds the zombie's wound overlay (same UV layout as its skin), or null
+	 * @param wounds the zombie's wound atlas (BbModel.woundUv), or null
 	 */
 	public static boolean submit(LivingEntityRenderState state, int id, Identifier skin, Identifier wounds, Float riseTime,
 		PoseStack poseStack, SubmitNodeCollector collector) {
@@ -322,6 +329,12 @@ public final class ZombieModel {
 		poseStack.mulPose(new Matrix4f().rotationY((float) Math.toRadians(180.0F - state.bodyRot)));
 		float size = (isDucking(state.scale, state.isBaby) ? 1 : state.scale) * ZombieKinds.scale(kind);
 		poseStack.scale(size, size, size);
+		// as drawn, for shots and wounds (DrawnZombies); not a cutscene's or a menu's stand-in
+		var level = Minecraft.getInstance().level;
+		if (level != null && level.getEntity(id) instanceof net.minecraft.world.entity.monster.zombie.Zombie z
+			&& z.distanceToSqr(state.x, state.y, state.z) < 4) {
+			DrawnZombies.record(id, m, skinFor(id, kind), bones, state.x, state.y, state.z, state.bodyRot, size);
+		}
 		emit(m, bones, state, id, skinFor(id, kind), wounds, poseStack, collector);
 		poseStack.popPose();
 		return true;
@@ -367,7 +380,7 @@ public final class ZombieModel {
 		}
 		if (wounds != null) {
 			collector.order(2).submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(wounds),
-				(p, vc) -> draw(m, bones, p, vc, 0, false, light, overlay));
+				(p, vc) -> draw(m, bones, p, vc, WOUNDS, false, light, overlay));
 		}
 		collector.order(3).submitCustomGeometry(poseStack, RenderTypes.entityTranslucentEmissive(EYES),
 			(p, vc) -> draw(m, bones, p, vc, 1, true, 0xF000F0, OverlayTexture.NO_OVERLAY));
@@ -488,7 +501,7 @@ public final class ZombieModel {
 
 	// Corners of each face (FACES order) as seen from outside: top-left, top-right, bottom-right, bottom-left, picked from
 	// (x0|x1, y0|y1, z0|z1) by 0/1; and the face normals.
-	private static final int[][][] CORNERS = {
+	static final int[][][] CORNERS = {
 		{{1, 1, 0}, {0, 1, 0}, {0, 0, 0}, {1, 0, 0}}, // north: seen from -z, +x is on the left
 		{{1, 1, 1}, {1, 1, 0}, {1, 0, 0}, {1, 0, 1}}, // east
 		{{0, 1, 1}, {1, 1, 1}, {1, 0, 1}, {0, 0, 1}}, // south
@@ -508,7 +521,7 @@ public final class ZombieModel {
 
 	private static void draw(BbModel m, Matrix4f[] bones, PoseStack.Pose pose, VertexConsumer vc, int texture, boolean glowing,
 		int light, int overlay, int color) {
-		float size = texture < m.uvSize.length ? m.uvSize[texture] : 64;
+		float size = texture == WOUNDS ? BbModel.WOUND_ATLAS : texture < m.uvSize.length ? m.uvSize[texture] : 64;
 		Vector3f v = new Vector3f(), nrm = new Vector3f();
 		for (int i = 0; i < bones.length; i++) {
 			Matrix4f bm = bones[i];
@@ -521,8 +534,8 @@ public final class ZombieModel {
 				}
 				float[] xs = {c.x0, c.x1}, ys = {c.y0, c.y1}, zs = {c.z0, c.z1};
 				for (int f = 0; f < 6; f++) {
-					float[] uv = c.uv[f];
-					if (uv == null || c.texture[f] != texture) {
+					float[] uv = texture == WOUNDS ? c.woundUv[f] : c.uv[f];
+					if (uv == null || texture != WOUNDS && c.texture[f] != texture) {
 						continue;
 					}
 					bm.transformDirection(NORMALS[f][0], NORMALS[f][1], NORMALS[f][2], nrm).normalize();

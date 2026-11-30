@@ -124,6 +124,8 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		com.mzcod.tacticalmovement.client.animation.GunSounds.register();
 		com.mzcod.tacticalmovement.client.wounds.GoreChunks.register();
 		com.mzcod.tacticalmovement.client.wounds.WoundFx.register();
+		com.mzcod.tacticalmovement.client.zombie.HitAnswers.register();
+		com.mzcod.tacticalmovement.client.wounds.BlockMarks.register();
 		com.mzcod.tacticalmovement.client.wounds.Corpses.register();
 		RoundHud.register();
 		PowerUpHud.register();

@@ -16,7 +16,7 @@ lower back and chest, head with a jaw, upper arm / forearm / hand, thigh / shin 
 
 Animations (zombie_anims.py): idle_1..3, walk_1..4, sprint_1..4, attack, rise, death_back / death_forward /
 death_headshot, shock_1..3 (the Wunderwaffe); crawlers: crawl_fall (legs blown off), crawl_idle_1..2, crawl_1..3, crawl_fast_1..3, crawl_attack,
-crawl_death; ducking: duck_idle, duck_walk. Variant 1 of idle / walk / sprint is the original zombie (tools/models/reference).
+crawl_death; ducking (a hunched crouch): duck_idle, duck_walk. Variant 1 of idle / walk / sprint is the original zombie (tools/models/reference).
 
 Conventions: the poses are worked out in Blockbench angles (zombie_anims.py); BetterModel turns X and Y the other way
 round, so those two are negated when written (what lands in the file is the vanilla ModelPart angle in degrees).

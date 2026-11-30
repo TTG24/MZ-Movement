@@ -68,6 +68,16 @@ float outer(vec2 uv) {
     return smoothstep(CLEAR, 1.10, d);
 }
 
+// The same for the area effects (snow, fire, water, dust, mist), which stay on for as long as you are in one: a narrower
+// band, none inside AREA_CLEAR (nearly out to the middle of each side), all of it only out in the corners
+const float AREA_CLEAR = 0.86;
+const float AREA_FULL = 1.32;
+
+float areaShown(vec2 uv) {
+    float d = length((uv - 0.5) * 2.0);
+    return smoothstep(AREA_CLEAR, AREA_FULL, d);
+}
+
 vec3 scene(vec2 uv) {
     return texture(InSampler, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
 }

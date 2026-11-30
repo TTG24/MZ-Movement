@@ -16,15 +16,19 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Random;
 
-// Bullet holes and knife slashes on zombies, where they were really hit. Each wounded zombie gets its own see-through
-// 64x64 texture laid out like the zombie skin; a wound is painted onto the skin pixels of the body part and side that was
-// hit, and the texture is drawn over the zombie (WoundLayer), so the wounds move with its head, arms and legs.
+// Bullet holes and knife slashes on zombies, where they were really hit. A zombie drawn with the Blockbench model gets a
+// see-through atlas with a patch for every face of the model (BbModel.woundUv): the wound is painted on the very pixel of
+// the face the shot or cut met on the zombie as drawn (DrawnZombies), so it shows on that arm or leg alone and moves with
+// it. A zombie drawn the old way gets a 64x64 texture laid out like the zombie skin, painted by body part and side and
+// drawn over it (WoundLayer).
 public final class WoundFx {
 	/** The entity id of the zombie a render state belongs to (set by EntityRendererIdMixin). */
 	public static final RenderStateDataKey<Integer> ENTITY_ID = RenderStateDataKey.create(() -> "tacticalmovement:entity_id");
 
 	private static final Random RANDOM = new Random();
 	private static final Map<Integer, Wounds> WOUNDS = new HashMap<>();
+	/** The atlases of zombies drawn with the model. */
+	private static final Map<Integer, Wounds> MODEL_WOUNDS = new HashMap<>();
 
 	/** A trickle of blood running down from a wound, a pixel at a time, until it has run its length or reaches the edge. */
 	private static final class Trickle {
@@ -67,14 +71,16 @@ public final class WoundFx {
 				return;
 			}
 			// Zombies that are gone (killed, out of range) give their texture back
-			for (Iterator<Map.Entry<Integer, Wounds>> it = WOUNDS.entrySet().iterator(); it.hasNext();) {
-				var e = it.next();
-				var entity = mc.level.getEntity(e.getKey());
-				if (entity == null || entity.isRemoved()) {
-					mc.getTextureManager().release(e.getValue().id());
-					Wounds gone = e.getValue();
-					TRICKLES.removeIf(t -> t.wounds == gone);
-					it.remove();
+			for (var wounds : java.util.List.of(WOUNDS, MODEL_WOUNDS)) {
+				for (Iterator<Map.Entry<Integer, Wounds>> it = wounds.entrySet().iterator(); it.hasNext();) {
+					var e = it.next();
+					var entity = mc.level.getEntity(e.getKey());
+					if (entity == null || entity.isRemoved()) {
+						mc.getTextureManager().release(e.getValue().id());
+						Wounds gone = e.getValue();
+						TRICKLES.removeIf(t -> t.wounds == gone);
+						it.remove();
+					}
 				}
 			}
 		});
@@ -123,38 +129,51 @@ public final class WoundFx {
 	}
 
 	private static void trickle(Wounds w, int x, int y, int length, int[] rect) {
-		if (TRICKLES.size() < 400) {
+		if (TRICKLES.size() < 400 && x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3]) {
 			TRICKLES.add(new Trickle(w, x, y, length, rect));
 		}
 	}
 
 	private static void clear(Minecraft mc) {
 		TRICKLES.clear();
-		for (Wounds w : WOUNDS.values()) {
-			mc.getTextureManager().release(w.id());
+		for (var wounds : java.util.List.of(WOUNDS, MODEL_WOUNDS)) {
+			for (Wounds w : wounds.values()) {
+				mc.getTextureManager().release(w.id());
+			}
+			wounds.clear();
 		}
-		WOUNDS.clear();
 	}
 
-	/** A head shot off: the neck stump (top of the body) bloody and torn. */
-	public static void paintNeck(Minecraft mc, int entityId) {
-		Wounds w = WOUNDS.computeIfAbsent(entityId, id -> {
-			DynamicTexture texture = new DynamicTexture(() -> "tacticalmovement wounds", 64, 64, true);
+	private static Wounds wounds(Minecraft mc, Map<Integer, Wounds> map, int entityId, int size) {
+		return map.computeIfAbsent(entityId, id -> {
+			DynamicTexture texture = new DynamicTexture(() -> "tacticalmovement wounds", size, size, true);
 			Identifier location = TacticalMovement.id("wounds/" + (counter++));
 			mc.getTextureManager().register(location, texture);
 			return new Wounds(location, texture);
 		});
+	}
+
+	/**
+	 * A head shot off: the neck stump (top of the body) bloody and torn. {@code source}: the zombie the body was.
+	 */
+	public static void paintNeck(Minecraft mc, int entityId, int source) {
+		var model = com.mzcod.tacticalmovement.client.zombie.ZombieModel.modelOf(source);
+		int[] top = model == null ? null : model.woundFace("chest", "up");
+		if (top != null) {
+			Wounds w = wounds(mc, MODEL_WOUNDS, entityId, com.mzcod.tacticalmovement.client.zombie.BbModel.WOUND_ATLAS);
+			NativeImage img = w.texture().getPixels();
+			if (img != null) {
+				stump(img, top[0], top[1], top[2], top[3]);
+				w.texture().upload();
+			}
+		}
+		Wounds w = wounds(mc, WOUNDS, entityId, 64);
 		NativeImage img = w.texture().getPixels();
 		if (img == null) {
 			return;
 		}
 		// Top of the body on the skin: 8 x 4 at (20, 16); the outer ring torn red, the middle dark
-		for (int x = 20; x < 28; x++) {
-			for (int y = 16; y < 20; y++) {
-				boolean edge = x == 20 || x == 27 || y == 16 || y == 19;
-				img.setPixel(x, y, edge ? (RANDOM.nextBoolean() ? BLOOD : WOUND) : (RANDOM.nextInt(3) == 0 ? WOUND : HOLE));
-			}
-		}
+		stump(img, 20, 16, 8, 4);
 		// Blood run down the top of the chest and back
 		for (int i = 0; i < 4; i++) {
 			int x = 21 + RANDOM.nextInt(6);
@@ -167,17 +186,34 @@ public final class WoundFx {
 		w.texture().upload();
 	}
 
-	/** A killed zombie's wounds go to its corpse. */
-	public static void transfer(int fromId, int toId) {
-		Wounds w = WOUNDS.remove(fromId);
-		if (w != null) {
-			WOUNDS.put(toId, w);
+	private static void stump(NativeImage img, int u, int v, int width, int height) {
+		for (int x = u; x < u + width; x++) {
+			for (int y = v; y < v + height; y++) {
+				boolean edge = x == u || x == u + width - 1 || y == v || y == v + height - 1;
+				img.setPixel(x, y, edge ? (RANDOM.nextBoolean() ? BLOOD : WOUND) : (RANDOM.nextInt(3) == 0 ? WOUND : HOLE));
+			}
 		}
 	}
 
-	/** The wound texture to draw over this zombie, or null when it has none. */
+	/** A killed zombie's wounds go to its corpse. */
+	public static void transfer(int fromId, int toId) {
+		for (var wounds : java.util.List.of(WOUNDS, MODEL_WOUNDS)) {
+			Wounds w = wounds.remove(fromId);
+			if (w != null) {
+				wounds.put(toId, w);
+			}
+		}
+	}
+
+	/** The wound texture (skin layout) to draw over this zombie drawn the old way, or null when it has none. */
 	public static Identifier textureFor(int entityId) {
 		Wounds w = WOUNDS.get(entityId);
+		return w == null ? null : w.id();
+	}
+
+	/** The wound atlas to draw over this zombie drawn with the model, or null when it has none. */
+	public static Identifier modelTextureFor(int entityId) {
+		Wounds w = MODEL_WOUNDS.get(entityId);
 		return w == null ? null : w.id();
 	}
 
@@ -187,6 +223,16 @@ public final class WoundFx {
 			return;
 		}
 		if (!(mc.level.getEntity(hit.entityId()) instanceof LivingEntity zombie) || zombie.isBaby()) {
+			return;
+		}
+		// Drawn with the model: on the pixel the shot or cut met
+		var met = com.mzcod.tacticalmovement.client.zombie.DrawnZombies.surface(hit.entityId(), new Vec3(hit.x(), hit.y(), hit.z()),
+			new Vec3(hit.dx(), hit.dy(), hit.dz()));
+		if (met != null) {
+			if (met.face() != null) {
+				Wounds w = wounds(mc, MODEL_WOUNDS, hit.entityId(), com.mzcod.tacticalmovement.client.zombie.BbModel.WOUND_ATLAS);
+				paint(w, hit.kind(), met.u(), met.v(), met.face());
+			}
 			return;
 		}
 		// Into the zombie's own frame: forward, to its right, and up from its feet
@@ -217,27 +263,26 @@ public final class WoundFx {
 		int[] uv = part.uv(face, mx, my, mz);
 		int[] rect = part.faceRect(face);
 
-		Wounds w = WOUNDS.computeIfAbsent(hit.entityId(), id -> {
-			DynamicTexture texture = new DynamicTexture(() -> "tacticalmovement wounds", 64, 64, true);
-			Identifier location = TacticalMovement.id("wounds/" + (counter++));
-			mc.getTextureManager().register(location, texture);
-			return new Wounds(location, texture);
-		});
+		paint(wounds(mc, WOUNDS, hit.entityId(), 64), hit.kind(), uv[0], uv[1], rect);
+	}
+
+	/** Paints a bullet hole or a slash at (u, v) on the face {x, y, width, height}, and sets its blood running. */
+	private static void paint(Wounds w, int kind, int u, int v, int[] rect) {
 		NativeImage img = w.texture().getPixels();
 		if (img == null) {
 			return;
 		}
-		if (hit.kind() == BloodPayload.SLASH) {
-			paintSlash(img, uv[0], uv[1], rect);
+		if (kind == BloodPayload.SLASH) {
+			paintSlash(img, u, v, rect);
 			// A cut bleeds along its length
 			for (int i = 0; i < 2 + RANDOM.nextInt(2); i++) {
-				trickle(w, uv[0] + RANDOM.nextInt(5) - 2, uv[1] + 1, 3 + RANDOM.nextInt(6), rect);
+				trickle(w, u + RANDOM.nextInt(5) - 2, v + 1, 3 + RANDOM.nextInt(6), rect);
 			}
 		} else {
-			paintBullet(img, uv[0], uv[1], rect);
-			trickle(w, uv[0], uv[1] + 2, 3 + RANDOM.nextInt(7), rect);
+			paintBullet(img, u, v, rect);
+			trickle(w, u, v + 2, 3 + RANDOM.nextInt(7), rect);
 			if (RANDOM.nextBoolean()) {
-				trickle(w, uv[0] + (RANDOM.nextBoolean() ? 1 : -1), uv[1] + 1, 2 + RANDOM.nextInt(4), rect);
+				trickle(w, u + (RANDOM.nextBoolean() ? 1 : -1), v + 1, 2 + RANDOM.nextInt(4), rect);
 			}
 		}
 		w.texture().upload();

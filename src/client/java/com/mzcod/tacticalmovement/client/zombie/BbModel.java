@@ -21,6 +21,8 @@ import java.util.Map;
  */
 public final class BbModel {
 	public static final int ROT = 0, POS = 1, SCALE = 2;
+	/** The size of the wound atlas (pixels, square). */
+	public static final int WOUND_ATLAS = 128;
 	/** Face order: north, east, south, west, up, down. */
 	static final String[] FACES = {"north", "east", "south", "west", "up", "down"};
 
@@ -50,6 +52,8 @@ public final class BbModel {
 		final boolean glowing;
 		/** Per face (FACES order): u0, v0, u1, v1; null when the face isn't drawn. */
 		final float[][] uv = new float[6][];
+		/** Per skin face, its own place on the wound atlas (u0, v0, u1, v1), shared with no other face; else null. */
+		final float[][] woundUv = new float[6][];
 		final int[] texture = new int[6];
 
 		Cube(float x0, float y0, float z0, float x1, float y1, float z1, boolean glowing) {
@@ -187,6 +191,58 @@ public final class BbModel {
 			Animation anim = readAnimation(a.getAsJsonObject(), byUuid);
 			animations.put(anim.name, anim);
 		}
+		layWounds();
+	}
+
+	/**
+	 * Gives every face painted with the skin its own patch of the wound atlas, as many pixels as it has of skin, in rows
+	 * from the tallest down. (On the skin itself the left and right limbs share their pixels: a wound there would show on
+	 * both.)
+	 */
+	private void layWounds() {
+		record Face(Cube cube, int face, int w, int h) {
+		}
+		List<Face> faces = new ArrayList<>();
+		for (Bone b : bones) {
+			for (Cube c : b.cubes) {
+				for (int f = 0; f < 6; f++) {
+					if (!c.glowing && c.uv[f] != null && c.texture[f] == 0) {
+						faces.add(new Face(c, f, Math.max(1, Math.round(Math.abs(c.uv[f][2] - c.uv[f][0]))),
+							Math.max(1, Math.round(Math.abs(c.uv[f][3] - c.uv[f][1])))));
+					}
+				}
+			}
+		}
+		faces.sort((a, b) -> Integer.compare(b.h(), a.h()));
+		int x = 0, y = 0, row = 0;
+		for (Face f : faces) {
+			if (x + f.w() > WOUND_ATLAS) {
+				x = 0;
+				y += row;
+				row = 0;
+			}
+			if (y + f.h() > WOUND_ATLAS) {
+				break; // (full: the rest take no wounds)
+			}
+			f.cube().woundUv[f.face()] = new float[] {x, y, x + f.w(), y + f.h()};
+			x += f.w();
+			row = Math.max(row, f.h());
+		}
+	}
+
+	/** The rectangle {x, y, width, height} on the wound atlas of the first face of this kind on the bone, or null. */
+	public int[] woundFace(String bone, String face) {
+		Integer i = boneIndex.get(bone);
+		int f = java.util.Arrays.asList(FACES).indexOf(face);
+		if (i != null) {
+			for (Cube c : bones.get(i).cubes) {
+				float[] r = c.woundUv[f];
+				if (r != null) {
+					return new int[] {(int) r[0], (int) r[1], (int) (r[2] - r[0]), (int) (r[3] - r[1])};
+				}
+			}
+		}
+		return null;
 	}
 
 	private void addBone(JsonObject node, int parent, Map<String, JsonObject> groups, Map<String, JsonObject> elements,

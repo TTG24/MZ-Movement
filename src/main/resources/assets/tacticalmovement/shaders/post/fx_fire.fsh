@@ -7,7 +7,7 @@
 
 void main() {
     float t = seconds();
-    float a = clamp(Strength, 0.0, 1.0) * outer(texCoord);
+    float a = clamp(Strength, 0.0, 1.0) * areaShown(texCoord);
     vec2 p = square(texCoord);
 
     float low = 1.0 - smoothstep(0.0, 0.85, texCoord.y);

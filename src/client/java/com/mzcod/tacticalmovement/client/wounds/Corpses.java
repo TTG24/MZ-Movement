@@ -201,7 +201,7 @@ public final class Corpses {
 		ORDER.addLast(copy.getId());
 		WoundFx.transfer(hit.entityId(), copy.getId());
 		if (headshot) {
-			WoundFx.paintNeck(mc, copy.getId());
+			WoundFx.paintNeck(mc, copy.getId(), hit.entityId());
 		}
 		while (ORDER.size() > MAX) {
 			int old = ORDER.removeFirst();

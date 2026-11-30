@@ -33,7 +33,7 @@ void main() {
     // how far in from the nearest edge, ragged
     float inward = min(min(texCoord.x, 1.0 - texCoord.x) * OutSize.x / OutSize.y, min(texCoord.y, 1.0 - texCoord.y));
     float reach = 0.04 + 0.19 * a;
-    a *= outer(texCoord);
+    a *= areaShown(texCoord);
     float frost = smoothstep(reach, 0.0, inward + (fbm(p * 7.0) - 0.5) * 0.22);
 
     float veins = max(crystals(p * 16.0 + warp * 2.5), 0.7 * crystals(p * 37.0 + warp * 4.0));
