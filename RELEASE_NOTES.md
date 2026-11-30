@@ -5,6 +5,8 @@ effects need the Ambience plugin 1.2.0.
 
 ## New
 
+- **Special zombies:** soldiers, screamers and giants have their own looks, and the screamer its own scream and spit
+  animations.
 - **Ducking zombies:** a zombie getting through a low window crouches and scuttles through on its feet and knuckles.
 - **Screen effects:** bile splattered over your screen when a screamer spits on you, and the view rattling when one
   screams near you. Standing in a snow, fire, water, dust or mist area frosts, heats, wets, hazes or fogs the screen.
