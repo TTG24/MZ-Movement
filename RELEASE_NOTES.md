@@ -1,3 +1,17 @@
+# MZ-Movement 1.5.1
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.2 and Cosmetics
+1.1.0; the area effects need the Ambience plugin 1.2.0.
+
+## New since 1.4.0
+
+- **Cosmetics that fit.** The server's shirts, trousers and boots bend at your elbows and knees and stay close to the
+  body in every pose, and cloaks hang from your back.
+- **Dressing room.** `/cosmetics` opens a screen with your whole character, ready in a tactical stance with a pistol:
+  pick something to try it on, then buy it, wear it or take it off.
+- **Zoom and turn.** Scroll over your character to zoom towards what you are choosing (head, body, legs or feet), and
+  drag to turn it or, zoomed in, to look up and down it. It starts turning by itself again after 5 seconds.
+
 # MZ-Movement 1.4.0
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.0; the area

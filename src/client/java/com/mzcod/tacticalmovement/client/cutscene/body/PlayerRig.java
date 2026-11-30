@@ -96,7 +96,11 @@ public final class PlayerRig {
 		j.neck = headBase;
 		boolean[] show = {m.head.visible, m.body.visible, m.rightArm.visible, m.leftArm.visible, m.rightLeg.visible, m.leftLeg.visible,
 			m.hat.visible, m.jacket.visible, m.rightSleeve.visible, m.leftSleeve.visible, m.rightPants.visible, m.leftPants.visible};
-		BodyRig.drawPlayer(poseStack.last(), vc, j, show, light, overlay, color);
+		if (m instanceof com.mzcod.tacticalmovement.client.cosmetics.ClothingModel clothing) {
+			BodyRig.drawClothing(poseStack.last(), vc, j, show, clothing.piece(), light, overlay, color);
+		} else {
+			BodyRig.drawPlayer(poseStack.last(), vc, j, show, light, overlay, color);
+		}
 		return true;
 	}
 

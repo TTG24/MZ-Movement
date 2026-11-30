@@ -225,6 +225,44 @@ public final class BodyRig {
 			new Look(show[6], show[7], show[8], show[9], show[10], show[11], false));
 	}
 
+	/**
+	 * One piece of clothing over a body with these joints, from a 64x32 texture in the game's armour layout (the left arm
+	 * and leg are the right ones mirrored); show as for {@link #drawPlayer}. Arms are drawn as wide as the body's own.
+	 */
+	public static void drawClothing(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean[] show,
+		com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece piece, int light, int overlay, int color) {
+		Out o = new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32);
+		float inf = piece.inflate;
+		boolean shirt = piece == com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.SHIRT;
+		// (the leggings texture paints the waist on the body part)
+		if (show[1] && piece != com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.SHOES) {
+			box(o, torso(j), 8, 4, 16, 16, inf);
+		}
+		if (shirt) {
+			Section[] armR = limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1));
+			Section[] armL = limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1));
+			if (show[2]) {
+				box(o, armR, j.armWidth, 4, 4, 40, 16, inf);
+			}
+			if (show[3]) {
+				box(o, mirror(armL), j.armWidth, 4, 4, 40, 16, inf);
+			}
+			return;
+		}
+		if (show[4]) {
+			box(o, limb(j.hipR, j.kneeR, j.footR, j.kneePoleR), 4, 4, 0, 16, inf);
+		}
+		if (show[5]) {
+			box(o, mirror(limb(j.hipL, j.kneeL, j.footL, j.kneePoleL)), 4, 4, 0, 16, inf);
+		}
+	}
+
+	/** Torso: neck, the middle of the spine, the pelvis. */
+	private static Section[] torso(Joints j) {
+		return new Section[] {new Section(j.torsoTop != null ? j.torsoTop : j.neck, j.cR, j.cU, j.cF, 0), new Section(j.mid, j.mR, j.mU, j.mF, 6),
+			new Section(j.pelvis, j.pR, j.pU, j.pF, 12)};
+	}
+
 	/** One arm on its own (first person): shoulder, elbow, hand, the way its front faces; its skin and sleeve. */
 	public static void drawArm(PoseStack.Pose pose, VertexConsumer vc, Vec3 shoulder, Vec3 elbow, Vec3 hand, Vec3 front, float width, boolean right,
 		boolean sleeve, int light) {
@@ -271,7 +309,12 @@ public final class BodyRig {
 		}
 	}
 
-	private record Out(PoseStack.Pose pose, VertexConsumer vc, Vec3 origin, int light, int overlay, int color) {
+	/** Where vertices go; textureHeight: 64 for skins, 32 for clothing (both are 64 wide). */
+	private record Out(PoseStack.Pose pose, VertexConsumer vc, Vec3 origin, int light, int overlay, int color, float textureHeight) {
+		Out(PoseStack.Pose pose, VertexConsumer vc, Vec3 origin, int light, int overlay, int color) {
+			this(pose, vc, origin, light, overlay, color, 64);
+		}
+
 		Out(PoseStack.Pose pose, VertexConsumer vc, Vec3 origin, int light, int overlay) {
 			this(pose, vc, origin, light, overlay, 0xFFFFFFFF);
 		}
@@ -283,7 +326,7 @@ public final class BodyRig {
 		void vertex(Vec3 w, float u, float v, Vec3 n) {
 			Vector3f pos = pose.pose().transformPosition((float) (w.x - origin.x), (float) (w.y - origin.y), (float) (w.z - origin.z), new Vector3f());
 			Vector3f nor = pose.transformNormal((float) n.x, (float) n.y, (float) n.z, new Vector3f());
-			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / 64.0F, overlay, light, nor.x, nor.y, nor.z);
+			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
 		}
 	}
 
@@ -301,9 +344,7 @@ public final class BodyRig {
 
 	private static void draw(Out o, Joints j, Pose p, Look s) {
 		float aw = j.armWidth;
-		// Torso: neck, the middle of the spine, the pelvis
-		Section[] torso = {new Section(j.torsoTop != null ? j.torsoTop : j.neck, j.cR, j.cU, j.cF, 0), new Section(j.mid, j.mR, j.mU, j.mF, 6),
-			new Section(j.pelvis, j.pR, j.pU, j.pF, 12)};
+		Section[] torso = torso(j);
 		if (!p.hideBody) {
 			box(o, torso, 8, 4, 16, 16, 0);
 			if (s.jacket()) {
@@ -384,8 +425,13 @@ public final class BodyRig {
 	 * (u0, v0); inflated by `inf` pixels for the outer layer.
 	 */
 	private static void box(Out o, Section[] s, float w, float d, float u0, float v0, float inf) {
+		box(o, s, w, w, d, u0, v0, inf);
+	}
+
+	/** The same, w wide on the body but taking tw pixels of the texture across (a slim arm wearing a 4-wide sleeve). */
+	private static void box(Out o, Section[] s, float geometryWidth, float w, float d, float u0, float v0, float inf) {
 		int last = s.length - 1;
-		float hw = (w / 2 + inf) / 16, hd = (d / 2 + inf) / 16, cap = inf / 16;
+		float hw = (geometryWidth / 2 + inf) / 16, hd = (d / 2 + inf) / 16, cap = inf / 16;
 		Vec3[][] q = new Vec3[s.length][];
 		for (int i = 0; i < s.length; i++) {
 			Section x = s[i];

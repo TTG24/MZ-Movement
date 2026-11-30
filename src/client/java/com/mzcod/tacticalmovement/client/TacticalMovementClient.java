@@ -71,6 +71,10 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		// Zombies: glowing eyes over the reworked dead face (the face itself is a texture override in the mod's assets).
 		net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback.EVENT.register(
 			(entityType, renderer, helper, context) -> {
+				// Players (and mannequins): cosmetic clothing on the bending body
+				if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> avatar) {
+					helper.register(new com.mzcod.tacticalmovement.client.cosmetics.ClothingLayer(avatar, context));
+				}
 				if (entityType == net.minecraft.world.entity.EntityTypes.ZOMBIE) {
 					@SuppressWarnings({"rawtypes", "unchecked"})
 					var layer = new com.mzcod.tacticalmovement.client.animation.ZombieEyesLayer((net.minecraft.client.renderer.entity.RenderLayerParent) renderer);
@@ -126,6 +130,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		com.mzcod.tacticalmovement.client.wounds.WoundFx.register();
 		com.mzcod.tacticalmovement.client.zombie.HitAnswers.register();
 		com.mzcod.tacticalmovement.client.wounds.BlockMarks.register();
+		com.mzcod.tacticalmovement.client.cosmetics.DressingRoom.register();
 		com.mzcod.tacticalmovement.client.wounds.Corpses.register();
 		RoundHud.register();
 		PowerUpHud.register();

@@ -36,6 +36,11 @@ public abstract class PlayerLimbAnimMixin {
 		if (!(state instanceof TacticalRenderStateAccess t) || foreR == null || foreL == null || shinR == null || shinL == null) {
 			return;
 		}
+		// The dressing room's figure holds its own stance
+		if (state.id == com.mzcod.tacticalmovement.client.cosmetics.FigurePose.ID) {
+			com.mzcod.tacticalmovement.client.cosmetics.FigurePose.apply(m, foreR, foreL, shinR, shinL);
+			return;
+		}
 		// Prone (the sculpted prone pose: both arms flat on the ground reaching ahead): an army crawl. The forearms fold in
 		// across in front of the face, flat on the ground, the two elbows working in turn (one arm reaching out straighter
 		// while the other bends, pulling you up to it), and the opposite knee drawing up with each pull. In that pose the

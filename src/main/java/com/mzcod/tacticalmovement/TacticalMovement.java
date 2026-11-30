@@ -58,6 +58,11 @@ public final class TacticalMovement implements ModInitializer {
 			com.mzcod.tacticalmovement.network.HitQueryPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(com.mzcod.tacticalmovement.network.HitReplyPayload.TYPE,
 			com.mzcod.tacticalmovement.network.HitReplyPayload.STREAM_CODEC);
+		// The Cosmetics plugin's dressing room
+		PayloadTypeRegistry.clientboundPlay().register(com.mzcod.tacticalmovement.network.CosmeticRoomPayload.TYPE,
+			com.mzcod.tacticalmovement.network.CosmeticRoomPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(com.mzcod.tacticalmovement.network.CosmeticActionPayload.TYPE,
+			com.mzcod.tacticalmovement.network.CosmeticActionPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(com.mzcod.tacticalmovement.network.ImpactPayload.TYPE,
 			com.mzcod.tacticalmovement.network.ImpactPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(com.mzcod.tacticalmovement.network.TriggerPayload.TYPE,

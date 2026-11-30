@@ -37,7 +37,9 @@
 		"PlayerLimbAnimMixin",
 		"PlayerRigRenderMixin",
 		"AvatarRendererFpArmMixin",
-		"CorpsePickMixin"
+		"CorpsePickMixin",
+		"CosmeticArmorMixin",
+		"CosmeticCloakMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
