@@ -1,3 +1,13 @@
+# MZ-Movement 1.5.2
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.2 and Cosmetics
+1.2.0; the area effects need the Ambience plugin 1.2.0.
+
+## Fixed
+
+- **Moving cosmetics move in the dressing room.** The shirt, trousers, boots and cloak of a moving set, such as the
+  round 100 Void set, beat and creep on your character there, as they do in the world.
+
 # MZ-Movement 1.5.1
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.2 and Cosmetics

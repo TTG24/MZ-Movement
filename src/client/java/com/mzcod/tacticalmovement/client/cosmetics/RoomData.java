@@ -28,10 +28,14 @@ record RoomData(boolean open, String money, String message, boolean worked, List
 	 * @param cost   the price as a number (sent back when buying, so a changed price is noticed), -1 when not for sale
 	 * @param unlock the feat that gives it, or null; {@code have} of {@code need} done (-1: unknown)
 	 * @param icon   a game item to show instead of the cosmetic's own picture, or null
+	 * @param frames the frames its pictures move through (1: still), each shown for {@code frameTicks} ticks
 	 */
 	record Entry(String id, String name, String slot, String price, int cost, boolean owned, boolean affordable, String unlock,
-		long have, int need, String icon) {
+		long have, int need, String icon, int frames, int frameTicks) {
 	}
+
+	/** The most frames a moving cosmetic has. */
+	static final int MOST_FRAMES = 64;
 
 	/** More than this much unpacked is not a dressing room. */
 	private static final int MOST = 4 * 1024 * 1024;
@@ -52,7 +56,7 @@ record RoomData(boolean open, String money, String message, boolean worked, List
 				items.add(new Entry(o.get("id").getAsString(), o.get("name").getAsString(), o.get("slot").getAsString(), text(o, "priceText"),
 					o.has("price") ? o.get("price").getAsInt() : -1, o.get("owned").getAsBoolean(), o.get("affordable").getAsBoolean(),
 					text(o, "unlock"), o.has("have") ? o.get("have").getAsLong() : -1, o.has("need") ? o.get("need").getAsInt() : 0,
-					text(o, "icon")));
+					text(o, "icon"), number(o, "frames", 1, MOST_FRAMES), number(o, "frameTicks", 3, 100)));
 			}
 			Map<String, String> worn = new HashMap<>();
 			for (var e : root.getAsJsonObject("worn").entrySet()) {
@@ -63,6 +67,12 @@ record RoomData(boolean open, String money, String message, boolean worked, List
 		} catch (RuntimeException e) {
 			throw new IOException("not a dressing room message: " + e.getMessage(), e);
 		}
+	}
+
+	/** A whole number from 1 to {@code most}; {@code otherwise} when the message has none. */
+	private static int number(JsonObject o, String key, int otherwise, int most) {
+		JsonElement e = o.get(key);
+		return e == null || e.isJsonNull() ? otherwise : Math.max(1, Math.min(most, e.getAsInt()));
 	}
 
 	private static String text(JsonObject o, String key) {

@@ -350,9 +350,10 @@ public final class DressingRoomScreen extends Screen {
 		stance.tacticalMovement$setLocalPlayer(false);
 		ItemStack head = Outfit.head(chosen);
 		avatar.headEquipment = head;
-		avatar.chestEquipment = Outfit.chest(chosen);
-		avatar.legsEquipment = Outfit.legs(chosen);
-		avatar.feetEquipment = Outfit.feet(chosen);
+		long time = now / 50_000_000L; // in ticks
+		avatar.chestEquipment = Outfit.chest(chosen, this::entry, time);
+		avatar.legsEquipment = Outfit.legs(chosen, this::entry, time);
+		avatar.feetEquipment = Outfit.feet(chosen, this::entry, time);
 		avatar.wornHeadType = null;
 		avatar.wornHeadProfile = null;
 		avatar.headItem.clear();
