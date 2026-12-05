@@ -23,14 +23,14 @@
      {
       "name": "Strength",
       "type": "float",
-      "value": 0.1064
+      "value": 0.025
      }
     ],
     "FogConfig": [
      {
       "name": "Far",
       "type": "float",
-      "value": 314.21
+      "value": 456.497
      }
     ]
    }

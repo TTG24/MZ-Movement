@@ -1,3 +1,14 @@
+# MZ-Movement 1.7.0
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.4 and Cosmetics
+1.2.0; the area effects need the Ambience plugin 1.6.0.
+
+## New
+
+- **Finer smoke and area effects.** Ambience areas can now have densities like 5.5 or 6.3 instead of only whole numbers,
+  and the mod shows each step: the smoke has a view distance for every 0.1 of density, and the snow, heat, water, dust
+  and mist effects come in finer strengths. Walking into or out of smoke is also smoother.
+
 # MZ-Movement 1.6.0
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.4 and Cosmetics

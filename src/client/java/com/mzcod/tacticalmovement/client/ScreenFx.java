@@ -1,7 +1,7 @@
 package com.mzcod.tacticalmovement.client;
 
 import com.mzcod.tacticalmovement.TacticalMovement;
-import com.mzcod.tacticalmovement.network.AmbiencePayload;
+import com.mzcod.tacticalmovement.network.AreasPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -22,7 +22,7 @@ import java.util.List;
  * <ul>
  * <li>bile: while you are nauseous (the screamer's spit);</li>
  * <li>scream: a screamer screaming near you, stronger the nearer it is;</li>
- * <li>snow, fire, water, dust, mist: standing in one of the Ambience plugin's areas (AmbiencePayload);</li>
+ * <li>snow, fire, water, dust, mist: standing in one of the Ambience plugin's areas (AreasPayload);</li>
  * <li>fog: the smoke of a fog area (SmokeFog, which picks its own file and isn't turned off by the off switch).</li>
  * </ul>
  *
@@ -48,7 +48,7 @@ public final class ScreenFx {
 	}
 
 	/** Strength steps; tools/screenfx.py writes a file for each. */
-	private static final int STEPS = 8;
+	private static final int STEPS = 20;
 	/** The Ambience areas, in the order the message lists them. */
 	private static final Fx[] AREAS = {Fx.SNOW, Fx.FIRE, Fx.WATER, Fx.DUST, Fx.MIST};
 	/** The area message lapses after this long without another (the server sends one a second). */
@@ -68,6 +68,7 @@ public final class ScreenFx {
 	private static final float[] FORCED = new float[Fx.values().length];
 	private static final long[] FORCED_UNTIL = new long[Fx.values().length];
 
+	/** Per area effect, 0 or the density in tenths (10 to 100). */
 	private static final byte[] area = new byte[AREAS.length];
 	private static long areaAt;
 	private static long screamAt;
@@ -82,13 +83,14 @@ public final class ScreenFx {
 
 	public static void register() {
 		enabled = !java.nio.file.Files.exists(OFF_MARK);
-		ClientPlayNetworking.registerGlobalReceiver(AmbiencePayload.TYPE, (p, context) -> {
+		ClientPlayNetworking.registerGlobalReceiver(AreasPayload.TYPE, (p, context) -> {
 			area[0] = p.snow();
 			area[1] = p.fire();
 			area[2] = p.water();
 			area[3] = p.dust();
 			area[4] = p.mist();
 			areaAt = System.nanoTime();
+			SmokeFog.area(p.fog());
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
 		ClientTickEvents.END_CLIENT_TICK.register(ScreenFx::tick);
@@ -200,7 +202,7 @@ public final class ScreenFx {
 				}
 				for (int k = 0; k < AREAS.length; k++) {
 					if (AREAS[k] == fx) {
-						return area[k] <= 0 ? 0 : 0.35F + 0.65F * Math.min(10, area[k]) / 10.0F;
+						return area[k] <= 0 ? 0 : 0.35F + 0.65F * Math.min(100, area[k]) / 100.0F;
 					}
 				}
 				return 0;

@@ -10,9 +10,9 @@ import math
 import os
 
 EFFECTS = ('bile', 'scream', 'snow', 'fire', 'water', 'dust', 'mist')
-STEPS = 8  # must match ScreenFx.STEPS
+STEPS = 20  # must match ScreenFx.STEPS
 # must match SmokeFog.RUNGS, LADDER_FAR and LADDER_NEAR
-FOG_RUNGS = 48
+FOG_RUNGS = 201
 FOG_FAR = 512.0
 FOG_NEAR = 5.2
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'main', 'resources', 'assets',

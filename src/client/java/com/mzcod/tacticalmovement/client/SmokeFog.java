@@ -1,16 +1,14 @@
 package com.mzcod.tacticalmovement.client;
 
 import com.mzcod.tacticalmovement.TacticalMovement;
-import com.mzcod.tacticalmovement.network.FogPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 /**
- * Thick smoke in the Ambience plugin's fog areas (FogPayload). It is all one screen effect (shaders/post/fx_fog.fsh), so it
+ * Thick smoke in the Ambience plugin's fog areas (AreasPayload, through ScreenFx). It is all one screen effect (shaders/post/fx_fog.fsh), so it
  * looks the same with or without a shader pack, which would ignore the game's own fog: it reads how far away each pixel
  * is, so you can only see a few blocks, and it rolls drifting smoke over the whole screen.
  *
@@ -26,13 +24,14 @@ public final class SmokeFog {
 	/** How far you can see at density 1 and at density 10 (blocks); the steps between are even ratios. */
 	private static final float FAR_AT_1 = 41.0F, FAR_AT_10 = 5.2F;
 	/** The ladder of fog files, as tools/screenfx.py writes it: RUNGS view distances, evenly spaced as ratios. */
-	private static final int RUNGS = 48;
+	private static final int RUNGS = 201;
 	private static final float LADDER_FAR = 512.0F, LADDER_NEAR = 5.2F;
 	/** Per tick: about 2 seconds to come in or clear. */
 	private static final float FADE = 0.025F;
 
 	private static final Identifier[] FILES = new Identifier[RUNGS];
 
+	/** 0 or the area's density in tenths (10 to 100). */
 	private static byte area;
 	private static long areaAt;
 	private static float forced;
@@ -47,12 +46,14 @@ public final class SmokeFog {
 	}
 
 	static void register() {
-		ClientPlayNetworking.registerGlobalReceiver(FogPayload.TYPE, (p, context) -> {
-			area = p.density();
-			areaAt = System.nanoTime();
-		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
 		ClientTickEvents.END_CLIENT_TICK.register(SmokeFog::tick);
+	}
+
+	/** The fog area the player is in now: 0 or its density in tenths (ScreenFx passes on AreasPayload). */
+	static void area(byte tenths) {
+		area = tenths;
+		areaAt = System.nanoTime();
 	}
 
 	/** Shows the fog at this strength (0..1 for density 0..10) for a while: /tacticaledbg screenfx fog. */
@@ -73,7 +74,7 @@ public final class SmokeFog {
 			return;
 		}
 		long now = System.nanoTime();
-		float want = now < forcedUntil ? forced : now - areaAt > LAPSE ? 0 : Math.min(10, area);
+		float want = now < forcedUntil ? forced : now - areaAt > LAPSE ? 0 : Math.min(10, area / 10.0F);
 		if (want > 0) {
 			// Coming in from clear air takes the new density at once; between areas it drifts
 			density = presence <= 0 ? Math.max(1, want) : density + Mth.clamp(Math.max(1, want) - density, -0.1F, 0.1F);
