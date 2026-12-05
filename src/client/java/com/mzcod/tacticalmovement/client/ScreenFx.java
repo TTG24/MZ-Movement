@@ -22,7 +22,8 @@ import java.util.List;
  * <ul>
  * <li>bile: while you are nauseous (the screamer's spit);</li>
  * <li>scream: a screamer screaming near you, stronger the nearer it is;</li>
- * <li>snow, fire, water, dust, mist: standing in one of the Ambience plugin's areas (AmbiencePayload).</li>
+ * <li>snow, fire, water, dust, mist: standing in one of the Ambience plugin's areas (AmbiencePayload);</li>
+ * <li>fog: the smoke of a fog area (SmokeFog, which picks its own file and isn't turned off by the off switch).</li>
  * </ul>
  *
  * This is also the one place that sets the player's post effects, so these and the black-and-white of being downed
@@ -30,7 +31,7 @@ import java.util.List;
  */
 public final class ScreenFx {
 	public enum Fx {
-		BILE, SCREAM, SNOW, FIRE, WATER, DUST, MIST;
+		BILE, SCREAM, SNOW, FIRE, WATER, DUST, MIST, FOG;
 
 		private final Identifier[] files = new Identifier[STEPS];
 
@@ -91,6 +92,7 @@ public final class ScreenFx {
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
 		ClientTickEvents.END_CLIENT_TICK.register(ScreenFx::tick);
+		SmokeFog.register();
 	}
 
 	public static void setEnabled(boolean on) {
@@ -132,6 +134,9 @@ public final class ScreenFx {
 	public static void force(Fx fx, float strength, float seconds) {
 		FORCED[fx.ordinal()] = strength;
 		FORCED_UNTIL[fx.ordinal()] = System.nanoTime() + (long) (seconds * 1.0E9);
+		if (fx == Fx.FOG) {
+			SmokeFog.force(strength, seconds);
+		}
 	}
 
 	public static void reset() {
@@ -186,6 +191,9 @@ public final class ScreenFx {
 				float taste = 0.45F + 0.55F * Minecraft.getInstance().options.screenEffectScale().get().floatValue();
 				return screamPower * taste * Math.min(1, (SCREAM_LENGTH - t) / 0.7F);
 			}
+			case FOG -> {
+				return 0; // SmokeFog picks its own file
+			}
 			default -> {
 				if (now - areaAt > AREA_LAPSE) {
 					return 0;
@@ -205,7 +213,11 @@ public final class ScreenFx {
 			return;
 		}
 		List<Identifier> want = new ArrayList<>(4);
-		// areas first, then what a zombie did to you, then being downed over all of it
+		// the smoke under everything, then the areas, then what a zombie did to you, then being downed over all of it
+		Identifier smoke = SmokeFog.file();
+		if (smoke != null) {
+			want.add(smoke);
+		}
 		for (Fx fx : AREAS) {
 			add(want, fx);
 		}

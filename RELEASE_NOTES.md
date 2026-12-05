@@ -1,3 +1,15 @@
+# MZ-Movement 1.6.0
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.4 and Cosmetics
+1.2.0; the area effects need the Ambience plugin 1.3.0.
+
+## New
+
+- **Smoke fog.** In the Ambience plugin's new fog areas, thick smoke closes in around you, as from a fire nearby: you see
+  about 16 blocks at the default density (41 at density 1, 5 at density 10), and the sky is gone. Dark billows roll
+  across the whole screen, a dim glow comes up from below, and embers drift up. It looks the same with or without a
+  shader pack, and it stays on even with `/tacticaledbg screenfx off`. Preview it with `/tacticaledbg screenfx fog`.
+
 # MZ-Movement 1.5.2
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.2 and Cosmetics
