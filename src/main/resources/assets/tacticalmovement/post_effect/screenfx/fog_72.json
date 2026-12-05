@@ -1,8 +1,40 @@
 {
  "targets": {
-  "swap": {}
+  "swap": {},
+  "light_small": {
+   "width": 64,
+   "height": 36
+  },
+  "light": {
+   "width": 1,
+   "height": 1
+  }
  },
  "passes": [
+  {
+   "vertex_shader": "minecraft:core/screenquad",
+   "fragment_shader": "tacticalmovement:post/fx_fog_light",
+   "inputs": [
+    {
+     "sampler_name": "In",
+     "target": "minecraft:main",
+     "bilinear": true
+    }
+   ],
+   "output": "light_small"
+  },
+  {
+   "vertex_shader": "minecraft:core/screenquad",
+   "fragment_shader": "tacticalmovement:post/fx_fog_light",
+   "inputs": [
+    {
+     "sampler_name": "In",
+     "target": "light_small",
+     "bilinear": true
+    }
+   ],
+   "output": "light"
+  },
   {
    "vertex_shader": "minecraft:core/screenquad",
    "fragment_shader": "tacticalmovement:post/fx_fog",
@@ -15,6 +47,10 @@
      "sampler_name": "Depth",
      "target": "minecraft:main",
      "use_depth_buffer": true
+    },
+    {
+     "sampler_name": "Light",
+     "target": "light"
     }
    ],
    "output": "swap",

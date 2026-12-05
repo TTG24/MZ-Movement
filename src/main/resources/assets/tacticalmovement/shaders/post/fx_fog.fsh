@@ -10,6 +10,8 @@
 // SmokeFog's ladder, 1 at the near end.
 
 uniform sampler2D DepthSampler;
+// The average colour of the whole picture, one pixel (fx_fog_light.fsh)
+uniform sampler2D LightSampler;
 
 layout(std140) uniform FogConfig {
     float Far;
@@ -36,14 +38,9 @@ void main() {
     vec2 p = square(texCoord);
     vec3 col = scene(texCoord);
 
-    // how much light is about, from a few points of the picture: the smoke is as dark as the night around it
-    vec3 around = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-        for (int j = 0; j < 4; j++) {
-            around += scene(vec2((float(i) + 0.5) / 4.0, (float(j) + 0.5) / 4.0));
-        }
-    }
-    float light = clamp(0.30 + 1.2 * grey(around / 16.0), 0.15, 1.0);
+    // how much light is about, from the whole picture on average: the smoke is as dark as the night around it
+    vec3 around = texture(LightSampler, vec2(0.5)).rgb;
+    float light = clamp(0.30 + 1.2 * grey(around), 0.15, 1.0);
 
     // the far layer: big slow billows, folded into each other
     vec2 warp = vec2(fbm(p * 0.9 + vec2(t * 0.020, 0.0)), fbm(p * 0.9 + vec2(3.7, t * 0.015)));

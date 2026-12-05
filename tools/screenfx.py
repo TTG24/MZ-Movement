@@ -36,15 +36,23 @@ def config(effect, strength):
 
 
 def fog(rung):
-    """Rung 1 sees FOG_FAR blocks, the last FOG_NEAR; Strength (the smoke on the screen) goes 0 to 1 up the ladder."""
+    """Rung 1 sees FOG_FAR blocks, the last FOG_NEAR; Strength (the smoke on the screen) goes 0 to 1 up the ladder.
+
+    First the picture is averaged down to one pixel (picture -> 64x36 -> 1x1, fx_fog_light), for how bright the smoke is.
+    """
     up = (rung - 1) / (FOG_RUNGS - 1)
     far = FOG_FAR * math.pow(FOG_NEAR / FOG_FAR, up)
     return {
-        'targets': {'swap': {}},
+        'targets': {'swap': {}, 'light_small': {'width': 64, 'height': 36}, 'light': {'width': 1, 'height': 1}},
         'passes': [
+            {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': 'tacticalmovement:post/fx_fog_light',
+             'inputs': [{'sampler_name': 'In', 'target': 'minecraft:main', 'bilinear': True}], 'output': 'light_small'},
+            {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': 'tacticalmovement:post/fx_fog_light',
+             'inputs': [{'sampler_name': 'In', 'target': 'light_small', 'bilinear': True}], 'output': 'light'},
             {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': 'tacticalmovement:post/fx_fog',
              'inputs': [{'sampler_name': 'In', 'target': 'minecraft:main'},
-                        {'sampler_name': 'Depth', 'target': 'minecraft:main', 'use_depth_buffer': True}],
+                        {'sampler_name': 'Depth', 'target': 'minecraft:main', 'use_depth_buffer': True},
+                        {'sampler_name': 'Light', 'target': 'light'}],
              'output': 'swap',
              'uniforms': {'FxConfig': [{'name': 'Strength', 'type': 'float', 'value': round(up, 4)}],
                           'FogConfig': [{'name': 'Far', 'type': 'float', 'value': round(far, 3)}]}},

@@ -1,3 +1,14 @@
+# MZ-Movement 1.7.2
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.4 and Cosmetics
+1.2.0; the area effects need the Ambience plugin 1.7.0.
+
+## Fixed
+
+- **Smoke no longer flickers.** The smoke's brightness follows how light it is around you, and it used to judge that
+  from a few spots on the screen, so it jumped as you looked around or moved. It now goes by the whole picture and
+  changes smoothly.
+
 # MZ-Movement 1.7.1
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.4 and Cosmetics
