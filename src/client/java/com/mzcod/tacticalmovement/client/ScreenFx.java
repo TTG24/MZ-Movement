@@ -68,7 +68,7 @@ public final class ScreenFx {
 	private static final float[] FORCED = new float[Fx.values().length];
 	private static final long[] FORCED_UNTIL = new long[Fx.values().length];
 
-	/** Per area effect, 0 or the density in tenths (10 to 100). */
+	/** Per area effect, 0 or the density in tenths (1 to 100). */
 	private static final byte[] area = new byte[AREAS.length];
 	private static long areaAt;
 	private static long screamAt;
@@ -202,7 +202,8 @@ public final class ScreenFx {
 				}
 				for (int k = 0; k < AREAS.length; k++) {
 					if (AREAS[k] == fx) {
-						return area[k] <= 0 ? 0 : 0.35F + 0.65F * Math.min(100, area[k]) / 100.0F;
+						// below density 1 it fades out toward nothing
+						return area[k] <= 0 ? 0 : area[k] < 10 ? 0.415F * area[k] / 10.0F : 0.35F + 0.65F * Math.min(100, area[k]) / 100.0F;
 					}
 				}
 				return 0;

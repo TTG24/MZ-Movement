@@ -1,3 +1,14 @@
+# MZ-Movement 1.7.1
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.4 and Cosmetics
+1.2.0; the area effects need the Ambience plugin 1.7.0.
+
+## New
+
+- **Light haze.** Ambience areas can now go below density 1, down to 0.1: a faint haze you can see about 200 blocks
+  through, thickening smoothly to the old density 1 (41 blocks). The snow, heat, water, dust and mist effects fade out
+  the same way.
+
 # MZ-Movement 1.7.0
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.4 and Cosmetics

@@ -21,8 +21,8 @@ import net.minecraft.util.Mth;
 public final class SmokeFog {
 	/** The message lapses after this long without another (the server sends one a second). */
 	private static final long LAPSE = 3_000_000_000L;
-	/** How far you can see at density 1 and at density 10 (blocks); the steps between are even ratios. */
-	private static final float FAR_AT_1 = 41.0F, FAR_AT_10 = 5.2F;
+	/** How far you can see at density 0.1, 1 and 10 (blocks); the steps between are even ratios within each part. */
+	private static final float FAR_AT_0_1 = 200.0F, FAR_AT_1 = 41.0F, FAR_AT_10 = 5.2F;
 	/** The ladder of fog files, as tools/screenfx.py writes it: RUNGS view distances, evenly spaced as ratios. */
 	private static final int RUNGS = 201;
 	private static final float LADDER_FAR = 512.0F, LADDER_NEAR = 5.2F;
@@ -31,7 +31,7 @@ public final class SmokeFog {
 
 	private static final Identifier[] FILES = new Identifier[RUNGS];
 
-	/** 0 or the area's density in tenths (10 to 100). */
+	/** 0 or the area's density in tenths (1 to 100). */
 	private static byte area;
 	private static long areaAt;
 	private static float forced;
@@ -39,7 +39,7 @@ public final class SmokeFog {
 
 	/** 0 (no smoke) to 1 (all of it). */
 	private static float presence;
-	/** The density shown, 1..10, drifting to the area's when you walk from one into a thicker one. */
+	/** The density shown, 0.1..10, drifting to the area's when you walk from one into a thicker one. */
 	private static float density = 5;
 
 	private SmokeFog() {
@@ -77,7 +77,7 @@ public final class SmokeFog {
 		float want = now < forcedUntil ? forced : now - areaAt > LAPSE ? 0 : Math.min(10, area / 10.0F);
 		if (want > 0) {
 			// Coming in from clear air takes the new density at once; between areas it drifts
-			density = presence <= 0 ? Math.max(1, want) : density + Mth.clamp(Math.max(1, want) - density, -0.1F, 0.1F);
+			density = presence <= 0 ? Math.max(0.1F, want) : density + Mth.clamp(Math.max(0.1F, want) - density, -0.1F, 0.1F);
 			presence = Math.min(1, presence + FADE);
 		} else {
 			presence = Math.max(0, presence - FADE);
@@ -90,8 +90,9 @@ public final class SmokeFog {
 			return 0;
 		}
 		float p = presence * presence * (3 - 2 * presence);
-		float d = (Mth.clamp(density, 1, 10) - 1) / 9.0F;
-		float full = FAR_AT_1 * (float) Math.pow(FAR_AT_10 / FAR_AT_1, d);
+		float d = Mth.clamp(density, 0.1F, 10);
+		float full = d < 1 ? FAR_AT_1 * (float) Math.pow(FAR_AT_0_1 / FAR_AT_1, (1 - d) / 0.9F)
+			: FAR_AT_1 * (float) Math.pow(FAR_AT_10 / FAR_AT_1, (d - 1) / 9.0F);
 		// eased by 1/distance, so the view closes in steadily rather than all at the end
 		return 1.0F / Mth.lerp(p, 1.0F / LADDER_FAR, 1.0F / full);
 	}
