@@ -16,7 +16,7 @@ lower back and chest, head with a jaw, upper arm / forearm / hand, thigh / shin 
 
 Animations (zombie_anims.py): idle_1..3, walk_1..4, sprint_1..4, attack, rise, death_back / death_forward /
 death_headshot, shock_1..3 (the Wunderwaffe), burn_1..3 (the Nuke); crawlers: crawl_fall (legs blown off), crawl_idle_1..2, crawl_1..3, crawl_fast_1..3, crawl_attack,
-crawl_death; ducking (a hunched crouch): duck_idle, duck_walk. Variant 1 of idle / walk / sprint is the original zombie (tools/models/reference).
+crawl_death; ducking (a hunched crouch): duck_idle, duck_walk; the bus (MinecraftZombies): bus_hang, bus_tear_1..5, bus_climb. Variant 1 of idle / walk / sprint is the original zombie (tools/models/reference).
 
 Conventions: the poses are worked out in Blockbench angles (zombie_anims.py); BetterModel turns X and Y the other way
 round, so those two are negated when written (what lands in the file is the vanilla ModelPart angle in degrees).
@@ -300,6 +300,12 @@ def all_animations(special=None):
     out.append(('duck_idle', A.DUCK_IDLE_LEN, 'loop', sample(A.duck_idle_fn, A.DUCK_IDLE_LEN, 0.2), 'catmullrom'))
     out.append(('duck_walk', A.DUCK_WALK_LEN, 'loop', sample(A.duck_walk_fn, A.DUCK_WALK_LEN, A.DUCK_WALK_LEN / 16),
                 'catmullrom'))
+    # Breaking into MinecraftZombies' bus: hanging on at a window, tearing each plank off, climbing in
+    out.append(('bus_hang', A.BUS_HANG_LEN, 'loop', sample(A.bus_hang_fn, A.BUS_HANG_LEN, 0.15), 'catmullrom'))
+    for k in range(5):
+        out.append(('bus_tear_%d' % (k + 1), A.BUS_TEAR_LEN, 'once', sample(A.bus_tear_fn(k), A.BUS_TEAR_LEN, 0.05),
+                    'catmullrom'))
+    out.append(('bus_climb', A.BUS_CLIMB_LEN, 'hold', sample(A.bus_climb_fn, A.BUS_CLIMB_LEN, 0.05), 'catmullrom'))
     if special:
         import zombie_specials
         own = zombie_specials.animations(special)

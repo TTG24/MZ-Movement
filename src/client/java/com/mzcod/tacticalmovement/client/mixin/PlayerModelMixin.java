@@ -182,6 +182,8 @@ public abstract class PlayerModelMixin {
 		}
 		// Drinking a perk: the bottle's arm up to the mouth (over the gun's pose: that arm has let go of the gun)
 		com.mzcod.tacticalmovement.client.animation.GunAnim.applyDrink(state, (PlayerModel) (Object) this);
+		// Cracking the knuckles (the gun is in the Pack-a-Punch): both arms up in front, hands laced and pushed out
+		com.mzcod.tacticalmovement.client.animation.GunAnim.applyCrack(state, (PlayerModel) (Object) this);
 	}
 
 	// Last stand, layered on the prone pose: the gun arm is raised off the ground and aimed ahead, the support arm stays

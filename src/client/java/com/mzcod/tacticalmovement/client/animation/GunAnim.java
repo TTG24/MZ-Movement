@@ -96,6 +96,8 @@ public final class GunAnim {
 		/** Drinking a perk; a gun just picked up (looked over); the I key's inspect (only ever the local player's). */
 		float drinkAt = -1000, drinkTicks = 1;
 		float lookAt = -1000, lookTicks = 1;
+		/** Cracking the knuckles while the gun is in the Pack-a-Punch (PapPayload). */
+		float crackAt = -1000, crackTicks = 1;
 		boolean pickup;
 	}
 
@@ -141,6 +143,65 @@ public final class GunAnim {
 				}
 			}
 		});
+		// The gun went into the Pack-a-Punch: crack the knuckles (empty-handed, both hands)
+		ClientPlayNetworking.registerGlobalReceiver(com.mzcod.tacticalmovement.network.PapPayload.TYPE, (payload, context) -> {
+			if (context.client().level == null) {
+				return;
+			}
+			Anim a = ANIMS.computeIfAbsent(payload.entityId(), k -> new Anim());
+			a.crackAt = now();
+			a.crackTicks = Math.max(1, payload.ticks());
+			a.lookAt = -1000;
+		});
+	}
+
+	/** How far into cracking the knuckles (0..1), or -1. */
+	public static float crack(int entityId) {
+		Anim a = ANIMS.get(entityId);
+		if (a == null) {
+			return -1;
+		}
+		float p = (now() - a.crackAt) / a.crackTicks;
+		return p < 0 || p >= 1 ? -1 : p;
+	}
+
+	/**
+	 * The knuckles' pushes (each cracks them), as {start, length} of the animation. The plugin plays mz:pap_knuckles timed
+	 * to them (PapUse: the animation from tick 4 for 44 ticks, the sound from tick 16).
+	 */
+	static final float[][] CRACK_PUSHES = {{0.344F, 0.04F}, {0.394F, 0.04F}, {0.455F, 0.045F}, {0.533F, 0.045F}};
+
+	/** How far into a push (0..1..0): the hands jab out a little further as the knuckles crack. */
+	static float crackPush(float p) {
+		float out = 0;
+		for (float[] push : CRACK_PUSHES) {
+			float d = (p - push[0]) / push[1];
+			if (d > 0 && d < 1) {
+				out = Math.max(out, Mth.sin(d * Mth.PI));
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * Third person: cracking the knuckles. Both arms come up in front, the hands meet and lace together, are pushed out
+	 * (jabbing a little with each crack), let go and drop. Any held item: called for every player model.
+	 */
+	public static void applyCrack(AvatarRenderState state, PlayerModel model) {
+		float p = crack(state.id);
+		if (p < 0) {
+			return;
+		}
+		float up = smooth(p / 0.2F) * (1 - smooth((p - 0.8F) / 0.18F));
+		float out = smooth((p - 0.28F) / 0.06F) * (1 - smooth((p - 0.6F) / 0.08F));
+		float push = crackPush(p);
+		float x = -1.3F - 0.25F * out - 0.12F * push + state.xRot * Mth.DEG_TO_RAD * 0.3F;
+		model.rightArm.xRot = Mth.lerp(up, model.rightArm.xRot, x);
+		model.rightArm.yRot = Mth.lerp(up, model.rightArm.yRot, -0.42F + 0.12F * out);
+		model.rightArm.zRot = Mth.lerp(up, model.rightArm.zRot, 0);
+		model.leftArm.xRot = Mth.lerp(up, model.leftArm.xRot, x);
+		model.leftArm.yRot = Mth.lerp(up, model.leftArm.yRot, 0.42F - 0.12F * out);
+		model.leftArm.zRot = Mth.lerp(up, model.leftArm.zRot, 0);
 	}
 
 	private static final long CLOCK_START = System.nanoTime();

@@ -199,6 +199,14 @@ public final class ZombieModel {
 			ZombieKinds.done(id);
 			leapAnim = null;
 		}
+		// At MinecraftZombies' bus: tearing a plank off or climbing in (the whole body's, in step with the server moving it),
+		// hanging on at a window, or inside, walking or standing by what the server says (the bus carries it)
+		BbModel.Animation busAct = leap != null && leap.name().startsWith("bus_") ? m.animations.get(leap.name()) : null;
+		if (busAct != null && leap.seconds() > busAct.length) {
+			ZombieKinds.done(id);
+			busAct = null;
+		}
+		String bus = ZombieKinds.bus(id);
 		int burn = ZombieBurn.variant(id);
 		String burnAnim = burn == 0 ? null : crawler ? "crawl_burn" : "burn_" + burn;
 		if (burnAnim != null && m.animations.containsKey(burnAnim)) {
@@ -210,6 +218,18 @@ public final class ZombieModel {
 			rate = 1;
 		} else if (ZombieKinds.latchedTo(id) != null && m.animations.containsKey("latch")) {
 			wanted = "latch";
+			rate = 1;
+		} else if (busAct != null && !crawler) {
+			wanted = leap.name();
+			rate = 1;
+		} else if ("hang".equals(bus) && !crawler && m.animations.containsKey("bus_hang")) {
+			wanted = "bus_hang";
+			rate = 1;
+		} else if ("walk".equals(bus) && !crawler) {
+			wanted = "walk_" + variant(id, 4, 2);
+			rate = 0.8F;
+		} else if ("idle".equals(bus) && !crawler) {
+			wanted = "idle_" + variant(id, 3, 1);
 			rate = 1;
 		} else if (shock > 0 && m.animations.containsKey("shock_" + shock)) {
 			// shocked by the Wunderwaffe: convulsing until it drops
@@ -265,11 +285,11 @@ public final class ZombieModel {
 		if (wanted.equals("crawl_fall")) {
 			a.time = crawlTime; // in step with when the legs came off
 		}
-		if (wanted.equals("latch_leap")) {
+		if (wanted.equals("latch_leap") || busAct != null && wanted.equals(leap.name())) {
 			a.time = leap.seconds(); // in step with the server moving it
 		}
-		// (latching or burning: the whole body is the animation's, no claw, act or head look over it)
-		boolean latching = wanted.startsWith("latch") || wanted.contains("burn");
+		// (latching, at the bus's side or burning: the whole body is the animation's, no claw, act or head look over it)
+		boolean latching = wanted.startsWith("latch") || wanted.contains("burn") || wanted.startsWith("bus_");
 
 		sampleAll(m, next, a.time, out);
 		BbModel.Animation prev = a.previous == null ? null : m.animations.get(a.previous);

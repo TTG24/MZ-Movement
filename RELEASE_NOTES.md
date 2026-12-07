@@ -1,3 +1,36 @@
+# MZ-Movement 1.8.9
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.12.1.
+
+## New since 1.8.8
+
+- **Zombies breaking into the bus.** A zombie at one of the bus's boarded windows hangs on by one hand on the sill, its
+  feet braced on the side, and tears the planks off one by one with the other, reaching up to each plank where it is,
+  yanking it away and flinging it aside as it comes off. With the boards gone it hauls itself up and dives in head
+  first, landing on the floor inside. In the bus it walks (or stands) as it really does, not as the bus carrying it
+  would make it look.
+
+# MZ-Movement 1.8.8
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.11.0.
+
+## New since 1.8.7
+
+- **Riding the bus.** On the MinecraftZombies bus you stand and walk about while it drives: in at its doors and up its
+  steps, along the aisle, up the ladder at the back onto its roof. It carries you with it, your view turning as it
+  turns; its walls, seats and roof are solid; when it drives into you, you're pushed out of its way; and you keep its
+  speed when you jump or step off. (Without the mod, players ride in its seats.)
+
+# MZ-Movement 1.8.7
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.10.0.
+
+## New since 1.8.6
+
+- **Pack-a-Punch knuckles.** While your gun is in the Pack-a-Punch machine, your empty hands come up, lace their
+  fingers and push out, the knuckles cracking with each jab, then shake out and drop away. Other players see your arms
+  do it too.
+
 # MZ-Movement 1.8.6
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.9.8 and Cosmetics

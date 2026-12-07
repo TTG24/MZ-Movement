@@ -53,6 +53,16 @@ public abstract class FirstPersonHandsRendererMixin {
 		int lightCoords,
 		CallbackInfo ci
 	) {
+		// cracking the knuckles (the gun is in the Pack-a-Punch): both hands, drawn with the main hand's call
+		if (net.minecraft.client.Minecraft.getInstance().player != null
+			&& com.mzcod.tacticalmovement.client.animation.GunAnim.crack(net.minecraft.client.Minecraft.getInstance().player.getId()) >= 0) {
+			if (hand == InteractionHand.MAIN_HAND) {
+				com.mzcod.tacticalmovement.client.animation.GunFirstPerson.renderCrack(playerState, poseStack, submitNodeCollector, lightCoords,
+					(ps, arm) -> this.renderPlayerArm(ps, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, arm, playerState));
+			}
+			ci.cancel();
+			return;
+		}
 		// drinking a perk: the bottle in the gun hand, nothing in the other (the bottle sits in the off hand)
 		if (net.minecraft.client.Minecraft.getInstance().player != null
 			&& com.mzcod.tacticalmovement.client.animation.GunAnim.drink(net.minecraft.client.Minecraft.getInstance().player.getId()) >= 0) {

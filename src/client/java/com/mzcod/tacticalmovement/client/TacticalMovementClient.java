@@ -138,6 +138,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		ScreenFx.register();
 		ScopeHud.register();
 		NoclipClient.register();
+		BusPlatform.register();
 		com.mzcod.tacticalmovement.client.cutscene.GameOverCutscene.register();
 
 		// Last stand: the server says the player is downed, so the screen turns black and white (a post-processing shader).

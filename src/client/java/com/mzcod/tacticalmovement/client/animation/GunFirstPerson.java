@@ -250,6 +250,65 @@ public final class GunFirstPerson {
 		return true;
 	}
 
+	// ---- cracking the knuckles while the gun is in the Pack-a-Punch (GunAnim.crack): both hands come up, lace their
+	// fingers, push out (a jab with each crack), let go, shake out and drop away
+	/**
+	 * Each hand's path: {at (0..1), out (to its own side), up, ahead (view), how far the back of the hand has turned from
+	 * facing out to the side (hands facing each other) to facing the camera (fingers laced, palms pushed out)}.
+	 */
+	private static final float[][] CRACK_KEYS = {
+		{0.00F, 0.30F, -1.00F, -0.40F, 0.0F},
+		{0.18F, 0.13F, -0.34F, -0.42F, 0.0F},
+		{0.28F, 0.035F, -0.31F, -0.44F, 1.0F},
+		{0.33F, 0.035F, -0.29F, -0.52F, 1.0F},
+		{0.56F, 0.035F, -0.28F, -0.58F, 1.0F},
+		{0.64F, 0.05F, -0.31F, -0.47F, 0.8F},
+		{0.76F, 0.17F, -0.36F, -0.45F, 0.0F},
+		{0.84F, 0.20F, -0.40F, -0.45F, 0.0F},
+		{1.00F, 0.30F, -1.00F, -0.40F, 0.0F},
+	};
+
+	/** First person while cracking the knuckles: both arms drawn (the caller skips vanilla's). */
+	public static void renderCrack(PlayerRenderState playerState, PoseStack poseStack, SubmitNodeCollector collector, int light, ArmDrawer arms) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || playerState.avatarRenderState == null) {
+			return;
+		}
+		float p = GunAnim.crack(mc.player.getId());
+		if (p < 0) {
+			return;
+		}
+		float[] k = new float[4];
+		for (int i = 0; i + 1 < CRACK_KEYS.length; i++) {
+			float[] a = CRACK_KEYS[i], b = CRACK_KEYS[i + 1];
+			if (p <= b[0]) {
+				float s = GunAnim.smooth((p - a[0]) / (b[0] - a[0]));
+				for (int j = 0; j < 4; j++) {
+					k[j] = Mth.lerp(s, a[j + 1], b[j + 1]);
+				}
+				break;
+			}
+		}
+		float push = GunAnim.crackPush(p);
+		// shaking the hands out after letting go
+		float shake = p > 0.64F && p < 0.8F ? Mth.sin((p - 0.64F) * 90) * Mth.sin((p - 0.64F) / 0.16F * Mth.PI) : 0;
+		HumanoidArm mainArm = mc.player.getMainArm();
+		int side = mainArm == HumanoidArm.RIGHT ? 1 : -1;
+		Matrix4f entry = new Matrix4f(poseStack.last().pose());
+		var renderer = mc.getEntityRenderDispatcher().getRenderer(playerState.avatarRenderState);
+		PlayerModel pm = (PlayerModel) (Object) renderer.getModel();
+		float elbow = Mth.lerp(k[3], 0.45F, 0.2F);
+		for (int h = 0; h < 2; h++) {
+			int s = h == 0 ? side : -side;
+			Vector3f at = new Vector3f(s * (k[0] + 0.012F * shake), k[1] + 0.01F * push, k[2] - 0.035F * push);
+			Vector3f back = new Vector3f(s, 0, 0).lerp(new Vector3f(s * 0.2F, 0.15F, 1), k[3]).normalize();
+			Vector3f dir = new Vector3f(s * 0.35F, -0.9F, 0.3F).lerp(new Vector3f(s * 0.45F, -0.75F, 0.5F), k[3]);
+			(h == 0 ? GUN_ARM : OTHER_ARM).attach(poseStack, arms, pm, playerState, h == 0 ? mainArm : mainArm.getOpposite(), s, elbow,
+				at, dir, back, entry);
+		}
+		com.mzcod.tacticalmovement.client.cutscene.body.PlayerRig.fpElbow = 0.22F;
+	}
+
 	// ---- aiming down the sights while sneaking
 	private static float aim;
 	private static long aimNanos;

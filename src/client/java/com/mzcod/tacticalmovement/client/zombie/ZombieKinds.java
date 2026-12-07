@@ -37,6 +37,8 @@ public final class ZombieKinds {
 	}
 
 	private static final Map<Integer, Act> ACTS = new ConcurrentHashMap<>();
+	/** Zombies at MinecraftZombies' bus: "hang" (hanging on at a window), "walk" / "idle" (inside it). */
+	private static final Map<Integer, String> BUS = new ConcurrentHashMap<>();
 	/** Denizens on a player's head: denizen entity id to player entity id. */
 	private static final Map<Integer, Integer> LATCHED = new ConcurrentHashMap<>();
 
@@ -47,6 +49,20 @@ public final class ZombieKinds {
 		ClientPlayNetworking.registerGlobalReceiver(ZombieActPayload.TYPE, (p, context) -> {
 			if (p.action() == 4) {
 				SEEN.put(p.entityId(), DENIZEN); // the server says so (a head marker doesn't always reach the client)
+				return;
+			}
+			// the bus: hanging on at a window, inside it walking or standing, or none of these
+			if (p.action() == 5 || p.action() == 13 || p.action() == 14) {
+				BUS.put(p.entityId(), p.action() == 5 ? "hang" : p.action() == 13 ? "walk" : "idle");
+				return;
+			}
+			if (p.action() == 6) {
+				BUS.remove(p.entityId());
+				return;
+			}
+			if (p.action() >= 7 && p.action() <= 12) {
+				// tearing plank 1..5 off a bus window, or climbing in through it
+				ACTS.put(p.entityId(), new Act(p.action() == 12 ? "bus_climb" : "bus_tear_" + (p.action() - 6), System.nanoTime()));
 				return;
 			}
 			String name = p.action() == 1 ? "scream" : p.action() == 2 ? "spit" : p.action() == 3 ? "latch_leap" : null;
@@ -102,6 +118,11 @@ public final class ZombieKinds {
 		return false;
 	}
 
+	/** What the zombie is doing at the bus ("hang", "walk", "idle"), or null. */
+	public static String bus(int entityId) {
+		return BUS.get(entityId);
+	}
+
 	/** The kind of the zombie with this entity id, or null for an ordinary one. */
 	public static String of(int entityId) {
 		Minecraft mc = Minecraft.getInstance();
@@ -139,7 +160,7 @@ public final class ZombieKinds {
 	public record Playing(String name, float seconds) {
 	}
 
-	/** The act the zombie is playing ("scream" / "spit" / "latch_leap"), or null. */
+	/** The act the zombie is playing ("scream" / "spit" / "latch_leap" / "bus_tear_N" / "bus_climb"), or null. */
 	static Playing act(int entityId) {
 		Act a = ACTS.get(entityId);
 		return a == null ? null : new Playing(a.name, (System.nanoTime() - a.startNanos) / 1.0E9F);
@@ -155,5 +176,6 @@ public final class ZombieKinds {
 		SEEN.clear();
 		ACTS.clear();
 		LATCHED.clear();
+		BUS.clear();
 	}
 }

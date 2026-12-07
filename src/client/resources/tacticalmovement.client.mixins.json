@@ -41,7 +41,10 @@
 		"CosmeticArmorMixin",
 		"CosmeticCloakMixin",
 		"FogRendererSmokeMixin",
-		"LevelRendererSkySmokeMixin"
+		"LevelRendererSkySmokeMixin",
+		"EntityBusCollideMixin",
+		"LivingEntityBusClimbMixin",
+		"GameRendererBusViewMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

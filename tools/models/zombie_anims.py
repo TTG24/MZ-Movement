@@ -741,3 +741,141 @@ def crawl_burn_fn(base):
         add(p, 'left_leg', 'rot', (-30 * math.sin(2 * w), 0, 0))
         return p
     return f
+
+
+# ------------------------------------------------------------------------------------------------------------- the bus
+# Breaking into MinecraftZombies' bus (its BusSiege): hanging on its side at a boarded window (bus_hang), gripping the sill
+# with the left hand; tearing a plank off with the right (bus_tear_1..5: plank 1 the lowest, each reached at its own
+# height); and, the boards gone, climbing in over the sill (bus_climb). The server holds the zombie where these were made
+# for: its feet BUS_HULL pixels out from the side, at the bus's height 0.95; it moves it along BUS_CLIMB_PATH as bus_climb
+# plays. The numbers come from the bus (tools/vehicle_models/bus.py in MinecraftZombies): keep the two in step.
+BUS_FEET = 0.95                                   # where the feet hang (bus space, blocks up)
+BUS_HULL = 0.6 * 16                               # the side, ahead of the feet (pixels)
+BUS_BOARD = 0.565 * 16                            # the planks' faces, ahead of the feet
+BUS_SILL = (1.95 - BUS_FEET) * 16                 # the window sill, above the feet
+BUS_PLANKS = [(y - BUS_FEET) * 16 for y in (2.04, 2.21, 2.38, 2.55, 2.72)]
+BUS_HANG_LEN, BUS_TEAR_LEN, BUS_CLIMB_LEN = 2.4, 1.0, 1.2
+BUS_TEAR_FREE = 0.6                               # when in bus_tear the plank comes away (the server takes it off then)
+# bus_climb's path: (seconds, how far out from the side the feet are (blocks, - inside), the feet's height in the bus)
+BUS_CLIMB_PATH = [(0.0, 0.6, 0.95), (0.35, 0.4, 1.6), (0.55, 0.05, 2.1), (0.9, -0.65, 2.1), (1.2, -0.9, 1.0)]
+
+
+def keyed(keys, s):
+    """A value eased between (time, value) keys."""
+    if s <= keys[0][0]:
+        return keys[0][1]
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if s <= t1:
+            return lerp(a, b, smooth((s - t0) / (t1 - t0)))
+    return keys[-1][1]
+
+
+def climb_at(s):
+    """Where bus_climb has the feet at time s: (blocks out from the side, height in the bus)."""
+    return (keyed([(t, o) for t, o, _ in BUS_CLIMB_PATH], s), keyed([(t, y) for t, _, y in BUS_CLIMB_PATH], s))
+
+
+def mix(a, b, t):
+    """Pose a turning into pose b (t 0..1), bone by bone and channel by channel."""
+    out = {}
+    for bone in set(a) | set(b):
+        ca, cb = a.get(bone, {}), b.get(bone, {})
+        out[bone] = {}
+        for ch in set(ca) | set(cb):
+            rest = (1, 1, 1) if ch == 'scale' else (0, 0, 0)
+            va, vb = ca.get(ch, rest), cb.get(ch, rest)
+            out[bone][ch] = tuple(lerp(x, y, t) for x, y in zip(va, vb))
+    return out
+
+
+def lerp2(a, b, t):
+    return (lerp(a[0], b[0], t), lerp(a[1], b[1], t))
+
+
+def bus_hang_body(s, lift=0.0, lean=0.0):
+    """Hanging on the side: leaning in, the left hand on the sill, the right knee up with its foot against the side, the
+    left leg hanging with its toes on it, swaying with the bus. lift: hauled up (pixels); lean: back from the side
+    (degrees)."""
+    w = s / BUS_HANG_LEN * TWO_PI
+    p = {'root': {'rot': (-6, 0, 3 * math.sin(w)), 'pos': (0, lift, 0)},
+         'torso': {'rot': (-6 + lean, 0, 2 * math.sin(w + 1))}, 'chest': {'rot': (-4 + lean * 0.5, 3 * math.sin(w), 0)},
+         'hi_head': {'rot': (12 + 3 * math.sin(w * 2) - lean * 0.6, 6 * math.sin(w), 0)},
+         'jaw': {'rot': (10 + 8 * max(0.0, math.sin(w * 3)), 0, 0)}}
+    place_arm(p, 'left', -1, (BUS_SILL + 1.0, -(BUS_HULL - 0.8)), flare=14, curl=-25)
+    place_leg(p, 'right', 1, BUS_HULL - 1.4, 4.5 + 0.4 * math.sin(w))
+    place_leg(p, 'left', -1, BUS_HULL - 2.6, 0.8 + 0.4 * math.sin(w + 2))
+    return p
+
+
+def bus_hang_fn(s):
+    w = s / BUS_HANG_LEN * TWO_PI
+    p = bus_hang_body(s)
+    # the free arm hanging, swinging a little, clawing at the boards now and then
+    hang_arm(p, 'right', 1, 30 + 6 * math.sin(w + 0.5), 58 + 10 * math.sin(w * 2), 10)
+    return p
+
+
+def bus_tear_fn(k):
+    """Tearing plank k (0 the lowest) off: the right hand reaches up to it, grips, yanks it away (it comes free at
+    BUS_TEAR_FREE) and flings it aside, then drops back; hauled up on the sill for the high ones."""
+    h = BUS_PLANKS[k]
+    haul = max(0.0, h - 21.0) * 0.5
+
+    def f(s):
+        u = s / BUS_TEAR_LEN
+        yank = smooth((u - 0.42) / 0.18) * (1 - smooth((u - 0.6) / 0.25))
+        up = smooth(u / 0.3) * (1 - smooth((u - 0.65) / 0.3))
+        p = bus_hang_body(s, lift=haul * up, lean=14 * yank)
+        rest = (13.0 + haul * up, -4.0)
+        plank = (h - 0.4, -(BUS_BOARD - 0.9))
+        pulled = (h - 3.0, 2.0)
+        flung = (9.0, 3.0)
+        if u < 0.3:
+            t = smooth(u / 0.3)
+            target, flare, curl = lerp2(rest, plank, t), 8, lerp(0, 40, t)
+        elif u < 0.42:
+            target, flare, curl = plank, 8, 70
+        elif u < BUS_TEAR_FREE:
+            target, flare, curl = lerp2(plank, pulled, smooth((u - 0.42) / 0.18)), 8, 70
+        elif u < 0.85:
+            t = smooth((u - BUS_TEAR_FREE) / 0.25)
+            target, flare, curl = lerp2(pulled, flung, t), lerp(8, 55, t), lerp(70, 0, t)
+        else:
+            t = smooth((u - 0.85) / 0.15)
+            target, flare, curl = lerp2(flung, rest, t), lerp(55, 8, t), 0
+        place_arm(p, 'right', 1, target, flare=flare, curl=curl)
+        p['jaw'] = {'rot': (18 + 16 * yank, 0, 0)}
+        return p
+    return f
+
+
+def bus_climb_fn(s):
+    """Through the window: hauling up on the sill with both hands, a knee up, then tipping forward over it and sliding in
+    head first, arms out ahead, and dropping onto the floor inside, landing in a crouch."""
+    out, y = climb_at(s)
+    ahead, sill = out * 16, (1.95 - y) * 16
+    pitch = keyed([(0.0, 0), (0.3, -15), (0.55, -75), (0.9, -80), (1.05, -25), (1.2, 0)], s)
+    crouch = keyed([(0.0, 0), (1.0, 0), (1.1, -3.0), (1.2, -1.5)], s)
+    base = {'root': {'rot': (pitch, 0, 0), 'pos': (0, crouch, 0)}, 'torso': {'rot': (-8, 0, 0)}, 'chest': {'rot': (-6, 0, 0)},
+            'hi_head': {'rot': (12 + min(55.0, -pitch * 0.7), 0, 0)}, 'jaw': {'rot': (24, 0, 0)}}
+    # hauling on the sill
+    a = {k: dict(v) for k, v in base.items()}
+    for side, sx in (('right', 1), ('left', -1)):
+        place_arm(a, side, sx, (sill + 1.0, -max(1.0, ahead - 0.8)), flare=16, curl=-25)
+    place_leg(a, 'right', 1, BUS_HULL - 1.4, 5.5)
+    place_leg(a, 'left', -1, BUS_HULL - 2.0, 2.5)
+    # diving through, arms ahead, legs trailing
+    b = {k: dict(v) for k, v in base.items()}
+    for side, sx in (('right', 1), ('left', -1)):
+        hang_arm(b, side, sx, 105 + 8 * sx, 115, 12)
+        b[side + '_leg'] = {'rot': (-6, 0, 4 * sx)}
+        b[side + '_shin'] = {'rot': (12, 0, 0)}
+        b[side + '_foot'] = {'rot': (-20, 0, 0)}
+    # landed: crouched, arms out in front
+    c = {k: dict(v) for k, v in base.items()}
+    for side, sx in (('right', 1), ('left', -1)):
+        hang_arm(c, side, sx, 55, 80, 12)
+        place_leg(c, side, sx, 2.5 if sx > 0 else 0.5)
+    if s < 0.55:
+        return mix(a, b, smooth((s - 0.35) / 0.2))
+    return mix(b, c, smooth((s - 0.95) / 0.25))
