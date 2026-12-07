@@ -1,3 +1,12 @@
+# MZ-Movement 1.8.12
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.3.
+
+## Fixed since 1.8.11
+
+- **The Pack-a-Punched Ray Gun leaves red scorch marks.** Its bolt was red, but the burn it left on walls and floors
+  was the plain Ray Gun's green; now it's red, with a red-hot glow in its cracks.
+
 # MZ-Movement 1.8.11
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.2 (and

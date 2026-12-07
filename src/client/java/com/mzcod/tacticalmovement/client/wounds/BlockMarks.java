@@ -31,7 +31,7 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Marks left on blocks: bullet holes, knife cuts and the Ray Gun's scorch, each drawn to suit what it is on (stone chips,
+ * Marks left on blocks: bullet holes, knife cuts and the Ray Gun's scorch (red from the Pack-a-Punched one), each drawn to suit what it is on (stone chips,
  * wood splinters, metal dents, glass cracks...). They lie flat on the side that was hit, trimmed to it (a slab's, a
  * stair's), fade after a while, and go at once if the block changes.
  */
@@ -121,8 +121,10 @@ public final class BlockMarks {
 		Direction face = Direction.values()[hit.face()]; // (the order the server sends: down, up, north, south, west, east)
 		Vec3 at = new Vec3(hit.x(), hit.y(), hit.z());
 		String material = material(state);
-		boolean knife = hit.kind() == ImpactPayload.KNIFE, scorch = hit.kind() == ImpactPayload.SCORCH;
-		String name = scorch ? "scorch_" + (1 + RANDOM.nextInt(2))
+		// (the Ray Gun's scorch: green, or red from the Pack-a-Punched one)
+		boolean red = hit.kind() == ImpactPayload.SCORCH_RED;
+		boolean knife = hit.kind() == ImpactPayload.KNIFE, scorch = red || hit.kind() == ImpactPayload.SCORCH;
+		String name = scorch ? (red ? "scorch_red_" : "scorch_") + (1 + RANDOM.nextInt(2))
 			: (knife ? "knife_" : "bullet_") + material + "_" + (1 + RANDOM.nextInt(3));
 		double half = (scorch ? 0.8 : knife ? 0.6 : material.equals("glass") ? 0.4 : 0.26) / 2;
 

@@ -2,7 +2,7 @@
 
 Usage: python -I tools/block_marks.py
 Writes assets/tacticalmovement/textures/marks/: bullet_<material>_1..3 (8x8, glass 16x16), knife_<material>_1..3 (16x16)
-and scorch_1..2 (16x16). The same every time it runs.
+and scorch_1..2 (16x16), and scorch_red_1..2 (the Pack-a-Punched Ray Gun's). The same every time it runs.
 """
 import math
 import os
@@ -166,25 +166,32 @@ def knife(material, c, variant):
               over=False)
 
 
-def scorch(c):
+# The Ray Gun's scorch: its char (three rings, darkest in the middle) and the glow in its cracks. Green; red when the
+# gun is Pack-a-Punched (scorch_red_*).
+SCORCH_GREEN = ((12, 16, 10, 235), (24, 28, 20, 190), (34, 36, 28, 120), (150, 255, 90, 215))
+SCORCH_RED = ((18, 10, 9, 235), (32, 20, 17, 190), (40, 30, 26, 120), (255, 72, 48, 215))
+
+
+def scorch(c, colours=SCORCH_GREEN):
     """The Ray Gun: a burnt patch with a sickly glow in its cracks."""
     r = c.rng
+    char1, char2, char3, glow = colours
     for y in range(16):
         for x in range(16):
             d = math.hypot(x - 7.5, y - 7.5) + r.uniform(-1.1, 1.1)
             if d < 3.0:
-                c.put(x, y, (12, 16, 10, 235), 6)
+                c.put(x, y, char1, 6)
             elif d < 5.2:
-                c.put(x, y, (24, 28, 20, 190), 8)
+                c.put(x, y, char2, 8)
             elif d < 7.2 and r.random() < 0.55:
-                c.put(x, y, (34, 36, 28, 120), 8)
+                c.put(x, y, char3, 8)
     for _ in range(5):
         a = r.random() * math.tau
         x, y = 7.5, 7.5
         for _ in range(r.randint(3, 6)):
             x += math.cos(a) + r.uniform(-0.5, 0.5)
             y += math.sin(a) + r.uniform(-0.5, 0.5)
-            c.put(x, y, (150, 255, 90, 215), 20)
+            c.put(x, y, glow, 20)
 
 
 def main():
@@ -200,10 +207,11 @@ def main():
             png(os.path.join(OUT, 'knife_%s_%d.png' % (material, v + 1)), c.grid)
             count += 2
     for v in range(2):
-        c = Canvas(16, random.Random('scorch %d' % v))
-        scorch(c)
-        png(os.path.join(OUT, 'scorch_%d.png' % (v + 1)), c.grid)
-        count += 1
+        for name, colours in (('scorch', SCORCH_GREEN), ('scorch_red', SCORCH_RED)):
+            c = Canvas(16, random.Random('scorch %d' % v))
+            scorch(c, colours)
+            png(os.path.join(OUT, '%s_%d.png' % (name, v + 1)), c.grid)
+            count += 1
     print('wrote', count, 'textures to', OUT)
 
 
