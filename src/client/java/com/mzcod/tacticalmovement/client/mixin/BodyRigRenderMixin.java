@@ -18,6 +18,11 @@ public abstract class BodyRigRenderMixin {
 	@org.spongepowered.asm.mixin.Shadow
 	public abstract net.minecraft.resources.Identifier getTextureLocation(LivingEntityRenderState state);
 
+	/** Not one of the ragdoll corpses (those draw themselves). */
+	private static boolean corpse0(LivingEntityRenderState state) {
+		return state.getData(com.mzcod.tacticalmovement.client.wounds.Corpses.POSE) == null;
+	}
+
 	@Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
 		at = @At("HEAD"), cancellable = true)
 	private void tacticalMovement$rigBody(LivingEntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState camera,
@@ -34,6 +39,14 @@ public abstract class BodyRigRenderMixin {
 			net.minecraft.resources.Identifier texture = state.entityType == net.minecraft.world.entity.EntityTypes.ZOMBIE && !state.isBaby
 				? com.mzcod.tacticalmovement.client.zombie.ZombieModel.skin(id) : this.getTextureLocation(state);
 			BodyRig.submitMob(state, id, texture, poseStack, collector);
+			ci.cancel();
+			return;
+		}
+		// A denizen dying Minecraft's own way: its death animation, not an ordinary zombie tipping over
+		if (id != null && corpse0(state) && state.deathTime > 0.0F && !(state instanceof AvatarRenderState)
+			&& state.entityType == net.minecraft.world.entity.EntityTypes.ZOMBIE
+			&& com.mzcod.tacticalmovement.client.zombie.ZombieModel.submitDying(state, id,
+				com.mzcod.tacticalmovement.client.wounds.WoundFx.modelTextureFor(id), poseStack, collector)) {
 			ci.cancel();
 			return;
 		}

@@ -1,3 +1,18 @@
+# MZ-Movement 1.8.6
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.9.8 and Cosmetics
+1.2.0; the area effects and denizens need the Ambience plugin 1.8.0.
+
+## New since 1.7.2
+
+- **Denizens.** The new fog creatures have their own model: a small, big-headed crawler that scuttles on all fours,
+  leaps, and rides on a player's head. Other players see it on that player's head as they move; the player it is on
+  sees claws raking across their screen, flaring with each scratch. A dead one collapses with its own death animation.
+- **Burning zombies.** Zombies set alight by the Nuke thrash in the flames (crawlers writhe on the ground) and char
+  black as they burn; the bodies they leave stay charred.
+- **Smoke through windows.** Smoke now covers what you see through glass too, and in thick smoke the sun, moon, stars
+  and sunset glow no longer shine through it. (With a shader pack on, the smoke works as before.)
+
 # MZ-Movement 1.7.2
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.8.4 and Cosmetics

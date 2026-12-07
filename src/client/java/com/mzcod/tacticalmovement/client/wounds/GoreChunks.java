@@ -154,7 +154,7 @@ public final class GoreChunks {
 			boolean crawler = com.mzcod.tacticalmovement.client.zombie.ZombieCrawlers.isCrawler(hit.entityId());
 			part = crawler ? (RANDOM.nextBoolean() ? BODY : ARM) : h > 1.45 ? HEAD : h < 0.75 ? LEG : RANDOM.nextFloat() < 0.3F ? ARM : BODY;
 		}
-		Identifier skin = com.mzcod.tacticalmovement.client.zombie.ZombieModel.skin(hit.entityId());
+		Identifier skin = com.mzcod.tacticalmovement.client.zombie.ZombieModel.skinOf(hit.entityId());
 		if (hit.kind() != BloodPayload.HEADSHOT && hit.kind() != BloodPayload.SHOT && hit.kind() != BloodPayload.SLASH) {
 			// A blast tears from all over
 			for (int i = 0; i < count; i++) {
@@ -168,7 +168,7 @@ public final class GoreChunks {
 
 	/** A zombie's legs blown off (it became a crawler): big pieces burst out all round its knees and thighs. */
 	public static void legsOff(int entityId, Vec3 feet) {
-		spawn(feet.add(0, 0.45, 0), Vec3.ZERO, 12, 0.3, 0.5, com.mzcod.tacticalmovement.client.zombie.ZombieModel.skin(entityId), LEG);
+		spawn(feet.add(0, 0.45, 0), Vec3.ZERO, 12, 0.3, 0.5, com.mzcod.tacticalmovement.client.zombie.ZombieModel.skinOf(entityId), LEG);
 	}
 
 	private static void spawn(Vec3 at, Vec3 dir, int count, double speed, double spread, Identifier skin, int part) {

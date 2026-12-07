@@ -1,0 +1,105 @@
+{
+ "targets": {
+  "swap": {},
+  "light_small": {
+   "width": 64,
+   "height": 36
+  },
+  "light": {
+   "width": 1,
+   "height": 1
+  }
+ },
+ "passes": [
+  {
+   "vertex_shader": "minecraft:core/screenquad",
+   "fragment_shader": "tacticalmovement:post/fx_fog_light",
+   "inputs": [
+    {
+     "sampler_name": "In",
+     "target": "minecraft:main",
+     "bilinear": true
+    }
+   ],
+   "output": "light_small"
+  },
+  {
+   "vertex_shader": "minecraft:core/screenquad",
+   "fragment_shader": "tacticalmovement:post/fx_fog_light",
+   "inputs": [
+    {
+     "sampler_name": "In",
+     "target": "light_small",
+     "bilinear": true
+    }
+   ],
+   "output": "light"
+  },
+  {
+   "vertex_shader": "minecraft:core/screenquad",
+   "fragment_shader": "tacticalmovement:post/fx_fog",
+   "inputs": [
+    {
+     "sampler_name": "In",
+     "target": "minecraft:main"
+    },
+    {
+     "sampler_name": "Depth",
+     "target": "minecraft:main",
+     "use_depth_buffer": true
+    },
+    {
+     "sampler_name": "Light",
+     "target": "light"
+    }
+   ],
+   "output": "swap",
+   "uniforms": {
+    "FxConfig": [
+     {
+      "name": "Strength",
+      "type": "float",
+      "value": 0.4
+     }
+    ],
+    "FogConfig": [
+     {
+      "name": "Far",
+      "type": "float",
+      "value": 81.651
+     },
+     {
+      "name": "Vanilla",
+      "type": "float",
+      "value": 1.0
+     }
+    ]
+   }
+  },
+  {
+   "vertex_shader": "minecraft:core/screenquad",
+   "fragment_shader": "minecraft:post/blit",
+   "inputs": [
+    {
+     "sampler_name": "In",
+     "target": "swap"
+    }
+   ],
+   "output": "minecraft:main",
+   "uniforms": {
+    "BlitConfig": [
+     {
+      "name": "ColorModulate",
+      "type": "vec4",
+      "value": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

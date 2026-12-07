@@ -22,6 +22,8 @@ import java.util.List;
  * <ul>
  * <li>bile: while you are nauseous (the screamer's spit);</li>
  * <li>scream: a screamer screaming near you, stronger the nearer it is;</li>
+ * <li>scratch: a denizen on your head (ZombieKinds.latchedOn): steady while it is there, flaring with each scratch (each
+ * time you are hurt);</li>
  * <li>snow, fire, water, dust, mist: standing in one of the Ambience plugin's areas (AreasPayload);</li>
  * <li>fog: the smoke of a fog area (SmokeFog, which picks its own file and isn't turned off by the off switch).</li>
  * </ul>
@@ -31,7 +33,7 @@ import java.util.List;
  */
 public final class ScreenFx {
 	public enum Fx {
-		BILE, SCREAM, SNOW, FIRE, WATER, DUST, MIST, FOG;
+		BILE, SCREAM, SCRATCH, SNOW, FIRE, WATER, DUST, MIST, FOG;
 
 		private final Identifier[] files = new Identifier[STEPS];
 
@@ -169,7 +171,7 @@ public final class ScreenFx {
 			boolean forced = now < FORCED_UNTIL[i];
 			float want = forced ? FORCED[i] : enabled ? wanted(mc.player, fx, now) : 0;
 			// areas drift in and out; the zombie's attacks hit at once and fade
-			boolean attack = fx == Fx.BILE || fx == Fx.SCREAM;
+			boolean attack = fx == Fx.BILE || fx == Fx.SCREAM || fx == Fx.SCRATCH;
 			float rate = want > STRENGTH[i] ? (attack ? 0.34F : 0.05F) : (attack ? 0.09F : 0.035F);
 			STRENGTH[i] += Math.max(-rate, Math.min(rate, want - STRENGTH[i]));
 		}
@@ -192,6 +194,13 @@ public final class ScreenFx {
 				// less for players who turned distortion down (Accessibility settings)
 				float taste = 0.45F + 0.55F * Minecraft.getInstance().options.screenEffectScale().get().floatValue();
 				return screamPower * taste * Math.min(1, (SCREAM_LENGTH - t) / 0.7F);
+			}
+			case SCRATCH -> {
+				if (!com.mzcod.tacticalmovement.client.zombie.ZombieKinds.latchedOn(player)) {
+					return 0;
+				}
+				// 0.4 while it is on you; each scratch (a hurt) flares it to full, fading back over half a second
+				return 0.4F + 0.6F * Math.max(0, player.hurtTime) / 10.0F;
 			}
 			case FOG -> {
 				return 0; // SmokeFog picks its own file
@@ -226,6 +235,7 @@ public final class ScreenFx {
 		}
 		add(want, Fx.SCREAM);
 		add(want, Fx.BILE);
+		add(want, Fx.SCRATCH);
 		want.addAll(base);
 		if (!want.equals(applied)) {
 			applied = want;

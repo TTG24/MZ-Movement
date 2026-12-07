@@ -32,6 +32,10 @@ import java.util.Map;
  * Each zombie wears one of five looks (zombie_1..5.png, tools/models/zombie_skins.py), picked from its id like its
  * animation styles; the server gives players without the mod the matching mz_zombie_N model.
  *
+ * A denizen leaping onto a player plays latch_leap (its act), then "latch" while it is on their head (ZombieKinds: drawn
+ * on their head as they are drawn, not where the server last had it; nothing at all for the player it is on, in first
+ * person).
+ *
  * Corpses (the ragdoll, Corpses) are drawn with the same model and look: every bone is placed from the ragdoll's points
  * (shoulder, elbow, hand; hip, knee, foot; neck, head), so it bends where the model bends.
  */
@@ -81,6 +85,7 @@ public final class ZombieModel {
 			if (mc.level == null) {
 				ANIMS.clear();
 				ZombieKinds.clear();
+				ZombieBurn.clear();
 				return;
 			}
 			if (mc.level.getGameTime() % 100 != 0) {
@@ -133,6 +138,11 @@ public final class ZombieModel {
 		return KIND_SKINS.computeIfAbsent(kind, k -> TacticalMovement.id("textures/entity/zombie_" + k + ".png"));
 	}
 
+	/** The skin the zombie with this (server) entity id is drawn with, its kind's own or one of the ordinary looks. */
+	public static Identifier skinOf(int entityId) {
+		return skinFor(entityId, ZombieKinds.of(entityId));
+	}
+
 	/** The model the zombie with this (server) entity id is drawn with; null if it can't be read. */
 	public static BbModel modelOf(int entityId) {
 		return model(ZombieKinds.of(entityId));
@@ -174,17 +184,39 @@ public final class ZombieModel {
 
 		float spd = state.walkAnimationSpeed;
 		float crawlTime = ZombieCrawlers.secondsSince(id);
-		boolean crawler = crawlTime >= 0;
+		// A denizen crawls from birth: posed as a crawler from its first frame (the server's CrawlerPayload for it comes a
+		// moment after the entity)
+		boolean crawler = crawlTime >= 0 || ZombieKinds.DENIZEN.equals(ZombieKinds.of(id));
 		boolean ducking = !crawler && isDucking(state.scale, state.isBaby) && m.animations.containsKey("duck_walk");
 		BbModel.Animation fall = m.animations.get("crawl_fall");
 		String wanted;
 		float rate;
 		int shock = crawler ? 0 : ZombieShock.variant(id);
-		if (shock > 0 && m.animations.containsKey("shock_" + shock)) {
+		// A denizen leaping onto a player, then on their head
+		ZombieKinds.Playing leap = ZombieKinds.act(id);
+		BbModel.Animation leapAnim = leap != null && leap.name().equals("latch_leap") ? m.animations.get("latch_leap") : null;
+		if (leapAnim != null && leap.seconds() > leapAnim.length) {
+			ZombieKinds.done(id);
+			leapAnim = null;
+		}
+		int burn = ZombieBurn.variant(id);
+		String burnAnim = burn == 0 ? null : crawler ? "crawl_burn" : "burn_" + burn;
+		if (burnAnim != null && m.animations.containsKey(burnAnim)) {
+			// set alight by the Nuke: thrashing in the flames until it drops
+			wanted = burnAnim;
+			rate = 1;
+		} else if (leapAnim != null) {
+			wanted = "latch_leap";
+			rate = 1;
+		} else if (ZombieKinds.latchedTo(id) != null && m.animations.containsKey("latch")) {
+			wanted = "latch";
+			rate = 1;
+		} else if (shock > 0 && m.animations.containsKey("shock_" + shock)) {
 			// shocked by the Wunderwaffe: convulsing until it drops
 			wanted = "shock_" + shock;
 			rate = 1;
-		} else if (crawler && fall != null && crawlTime < fall.length) {
+		} else if (crawler && fall != null && crawlTime >= 0 && crawlTime < fall.length) {
+			// (only a zombie whose legs came off falls: a denizen with no payload yet has crawlTime -1)
 			wanted = "crawl_fall";
 			rate = 1;
 		} else if (crawler) {
@@ -233,6 +265,11 @@ public final class ZombieModel {
 		if (wanted.equals("crawl_fall")) {
 			a.time = crawlTime; // in step with when the legs came off
 		}
+		if (wanted.equals("latch_leap")) {
+			a.time = leap.seconds(); // in step with the server moving it
+		}
+		// (latching or burning: the whole body is the animation's, no claw, act or head look over it)
+		boolean latching = wanted.startsWith("latch") || wanted.contains("burn");
 
 		sampleAll(m, next, a.time, out);
 		BbModel.Animation prev = a.previous == null ? null : m.animations.get(a.previous);
@@ -252,7 +289,7 @@ public final class ZombieModel {
 		float swing = state instanceof net.minecraft.client.renderer.entity.state.HumanoidRenderState h ? h.swingAnimation : 0;
 		BbModel.Animation attack = m.animations.get(crawler ? "crawl_attack" : "attack");
 		// (not while ducking: the standing claw would rear it up through the ceiling)
-		if (swing > 0 && attack != null && !wanted.equals("crawl_fall") && !ducking) {
+		if (swing > 0 && attack != null && !wanted.equals("crawl_fall") && !ducking && !latching) {
 			float w = Math.min(1, (float) Math.sin(swing * Math.PI) * 3);
 			float[] tmp = new float[B];
 			for (int b = 0; b < n; b++) {
@@ -266,7 +303,7 @@ public final class ZombieModel {
 		}
 
 		// A special zombie's own act (the screamer's scream or spit, ZombieKinds): over the bones it keys, faded in and out
-		ZombieKinds.Playing act = crawler || ducking ? null : ZombieKinds.act(id);
+		ZombieKinds.Playing act = crawler || ducking || latching ? null : ZombieKinds.act(id);
 		BbModel.Animation actAnim = act == null ? null : m.animations.get(act.name());
 		if (act != null && (actAnim == null || act.seconds() > actAnim.length)) {
 			ZombieKinds.done(id);
@@ -288,7 +325,7 @@ public final class ZombieModel {
 
 		// The head follows its look (less when lying down: the neck is already bent back)
 		Integer head = m.boneIndex.get("hi_head");
-		if (head != null && !wanted.equals("crawl_fall")) {
+		if (head != null && !wanted.equals("crawl_fall") && !latching) {
 			float k = crawler || ducking ? 0.5F : 1.0F;
 			out[head * B] += -state.xRot * k;
 			out[head * B + 1] += -clamp(state.yRot, -70, 70) * k;
@@ -321,17 +358,32 @@ public final class ZombieModel {
 		if (m == null) {
 			return false;
 		}
+		// A denizen on a player's head: drawn on top of their head as they are drawn this frame, facing their way; not at all
+		// for the player it is on, looking out of their own eyes (ScreenFx shows them the scratching)
+		float bodyRot = state.bodyRot;
+		net.minecraft.world.entity.player.Player on = riseTime == null ? ZombieKinds.latchedTo(id) : null;
+		Minecraft mc = Minecraft.getInstance();
+		if (on != null && on == mc.getCameraEntity() && mc.options.getCameraType() == net.minecraft.client.CameraType.FIRST_PERSON) {
+			return true;
+		}
 		float[] pose = pose(m, id, state, riseTime);
 		Matrix4f[] bones = matrices(m, pose);
 		poseStack.pushPose();
+		if (on != null) {
+			float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+			net.minecraft.world.phys.Vec3 top = on.getPosition(pt);
+			poseStack.translate(top.x - state.x, top.y + on.getBbHeight() - state.y, top.z - state.z);
+			bodyRot = net.minecraft.util.Mth.rotLerp(pt, on.yBodyRotO, on.yBodyRot);
+		}
 		// Like vanilla's living renderer: turned to the body's facing, sized, then from pixels to blocks (the model's front
 		// is -z, its right +x, y up: Blockbench's own axes). A giant is drawn bigger than it is (its body is a zombie's).
-		poseStack.mulPose(new Matrix4f().rotationY((float) Math.toRadians(180.0F - state.bodyRot)));
+		poseStack.mulPose(new Matrix4f().rotationY((float) Math.toRadians(180.0F - bodyRot)));
 		float size = (isDucking(state.scale, state.isBaby) ? 1 : state.scale) * ZombieKinds.scale(kind);
 		poseStack.scale(size, size, size);
 		// as drawn, for shots and wounds (DrawnZombies); not a cutscene's or a menu's stand-in
 		var level = Minecraft.getInstance().level;
-		if (level != null && level.getEntity(id) instanceof net.minecraft.world.entity.monster.zombie.Zombie z
+		// (not one on a player's head: shots pass it by)
+		if (on == null && level != null && level.getEntity(id) instanceof net.minecraft.world.entity.monster.zombie.Zombie z
 			&& z.distanceToSqr(state.x, state.y, state.z) < 4) {
 			DrawnZombies.record(id, m, skinFor(id, kind), bones, state.x, state.y, state.z, state.bodyRot, size);
 		}
@@ -359,6 +411,41 @@ public final class ZombieModel {
 		return true;
 	}
 
+	/** This model's bones posed as its animation has them {@code seconds} in (the rest pose without it); null without a model. */
+	public static Matrix4f[] sampledBones(BbModel m, String animation, float seconds) {
+		if (m == null) {
+			return null;
+		}
+		float[] pose = new float[m.bones.size() * B];
+		sampleAll(m, m.animations.get(animation), seconds, pose);
+		return matrices(m, pose);
+	}
+
+	/**
+	 * A denizen dying the vanilla way (Minecraft's own death, which nothing here made a corpse for: it would tip over as an
+	 * ordinary zombie): drawn with its own death animation instead. False for any other zombie, or without the animation.
+	 */
+	public static boolean submitDying(LivingEntityRenderState state, int id, Identifier wounds, PoseStack poseStack,
+		SubmitNodeCollector collector) {
+		String kind = ZombieKinds.of(id);
+		if (!ZombieKinds.DENIZEN.equals(kind)) {
+			return false;
+		}
+		BbModel m = model(kind);
+		BbModel.Animation anim = m == null ? null : m.animations.get("crawl_death");
+		if (anim == null) {
+			return false;
+		}
+		float[] pose = new float[m.bones.size() * B];
+		sampleAll(m, anim, Math.min(state.deathTime / 20.0F, anim.length), pose);
+		Matrix4f[] bones = matrices(m, pose);
+		poseStack.pushPose();
+		poseStack.mulPose(new Matrix4f().rotationY((float) Math.toRadians(180.0F - state.bodyRot)));
+		emit(m, bones, state, id, skinFor(id, kind), wounds, poseStack, collector);
+		poseStack.popPose();
+		return true;
+	}
+
 	/** Emits the model's faces with the given bone matrices (pixels), from the pose stack's origin. */
 	private static void emit(BbModel m, Matrix4f[] bones, LivingEntityRenderState state, int id, Identifier skin, Identifier wounds,
 		PoseStack poseStack, SubmitNodeCollector collector) {
@@ -377,6 +464,12 @@ public final class ZombieModel {
 				collector.order(1).submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(FX[k]),
 					(p, vc) -> draw(m, bones, p, vc, 0, false, light, overlay, color));
 			}
+		}
+		float charred = ZombieBurn.charred(id);
+		if (charred > 0.02F) {
+			int color = ((int) (charred * 255) << 24) | 0x1C1510;
+			collector.order(1).submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(skin),
+				(p, vc) -> draw(m, bones, p, vc, 0, false, light, overlay, color));
 		}
 		if (wounds != null) {
 			collector.order(2).submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(wounds),

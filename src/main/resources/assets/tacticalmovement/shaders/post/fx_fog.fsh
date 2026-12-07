@@ -8,6 +8,10 @@
 // slowly through it with lighter shreds in front, the picture goes dull and warm, a dim glow comes up from below as if
 // something burns nearby, and now and then an ember drifts up. Strength (0..1) is how thick it is: 0 at the far end of
 // SmokeFog's ladder, 1 at the near end.
+//
+// Through a window the depth is the glass's, so with Vanilla on (SmokeFog's fogv_ files) the game's own fog has already
+// fogged everything by its own distance as it was drawn, behind glass too: from START to REACH times Far, in about the
+// smoke's colour, faded in the same way. Then only what the smoke has on top of that is added here.
 
 uniform sampler2D DepthSampler;
 // The average colour of the whole picture, one pixel (fx_fog_light.fsh)
@@ -15,6 +19,8 @@ uniform sampler2D LightSampler;
 
 layout(std140) uniform FogConfig {
     float Far;
+    // 1 if the game's fog was set to the smoke too (SmokeFog.intoGameFog), else 0
+    float Vanilla;
 };
 
 const vec3 SMOKE = vec3(0.42, 0.38, 0.34);
@@ -22,6 +28,9 @@ const vec3 GLOW = vec3(1.00, 0.42, 0.12);
 const vec3 EMBER = vec3(1.00, 0.55, 0.18);
 // The game's near plane; its depth is reversed (1 there, 0 at the far end), so distance is about NEAR / depth
 const float NEAR = 0.05;
+// The game's fog (SmokeFog.START, REACH): from START * REACH * Far to REACH * Far
+const float START = 0.08;
+const float REACH = 1.15;
 
 // How far away the thing at this pixel is, in blocks (along the ray, as the game's own fog measures it)
 float distanceAt(vec2 uv) {
@@ -59,9 +68,17 @@ void main() {
     // fading into the smoke with distance, as the game's fog does: from a little way out to all of it at Far. The billows
     // move the edge in and out a little, so it isn't a flat wall
     float reach = Far * (0.85 + 0.30 * far);
-    float start = reach * 0.08;
-    float fogged = clamp((distanceAt(texCoord) - start) / (reach - start), 0.0, 1.0);
-    col = mix(col, smoke, fogged * smoothstep(0.0, 0.3, a));
+    float start = reach * START;
+    float d = distanceAt(texCoord);
+    float fadeIn = smoothstep(0.0, 0.3, a);
+    float fogged = clamp((d - start) / (reach - start), 0.0, 1.0) * fadeIn;
+    if (Vanilla > 0.5 && fogged < 0.9999) {
+        // as much as the game's fog already did here (never more than the smoke wants: REACH is the billows' farthest)
+        float game = Far * REACH;
+        float done = clamp((d - game * START) / (game - game * START), 0.0, 1.0) * fadeIn;
+        fogged = clamp((fogged - done) / max(1.0 - done, 1.0e-4), 0.0, 1.0);
+    }
+    col = mix(col, smoke, fogged);
 
     // the veil right in front of you, thicker where the billows roll, a touch thinner in the very middle so you can aim
     float cover = (0.12 + 0.22 * far + 0.14 * near) * (0.88 + 0.12 * edge(texCoord));

@@ -10,6 +10,10 @@ each with its own look, extra parts and a few animations of its own. zombie_body
             Never sprints.
   soldier   an ordinary zombie in armour: steel helmet, gas mask, chest and back plates, shoulder and knee guards. Uses the
             ordinary animations (it can sprint).
+  denizen   a small, starved fog creature that lives on all fours: ashen and bald, its head half as big again (HEAD), huge
+            black eye pits, pointed ears, a wide toothy mouth, bony spine, long claws. It always crawls (MinecraftZombies
+            marks it a crawler from birth), legs on: its own crawl_* animations scramble on its hands while the legs kick
+            frog-like behind it, crawl_attack is a lunging bite with both claws, crawl_death a twitching collapse.
 
 Textures: the 64x64 humanoid layout of the ordinary skins (zombie_skins.py) for the body; the extra parts are solid-ish
 4x4 swatches in the unused bottom half (y 32..63).
@@ -23,9 +27,15 @@ sys.path.insert(0, HERE)
 import zombie_skins as S  # noqa: E402
 import zombie_anims as A  # noqa: E402
 
-KINDS = ('screamer', 'giant', 'soldier')
+KINDS = ('screamer', 'giant', 'soldier', 'denizen')
 # How much bigger each is drawn (the mod's ZombieModel.KIND_SCALE and MZMovementPlugin's ZombieModelHook keep these)
-SCALE = {'screamer': 1.0, 'giant': 1.2, 'soldier': 1.0}
+SCALE = {'screamer': 1.0, 'giant': 1.2, 'soldier': 1.0, 'denizen': 1.0}
+# Kinds that crawl with their legs on (zombie_body.all_animations keeps the stump wounds hidden for them)
+LEGS_KEPT = ('denizen',)
+# The denizen's head is drawn this much bigger, about its neck (the jaw's hinge moves with it: bones())
+HEAD = 1.5
+NECK = (0.0, 24.0, 0.0)
+HEAD_PARTS = ('skull', 'hat', 'palate', 'skull_under', 'eye_r', 'eye_l', 'jaw', 'jaw_hat', 'mouth_floor')
 
 # ------------------------------------------------------------------------------------------------------------ swatches
 # Swatch n: 4x4 pixels at (n % 16 * 4, 32 + n // 16 * 4).
@@ -47,6 +57,9 @@ STEEL_DARK = (58, 62, 60)
 RUBBER = (38, 38, 36)
 LENS = (40, 52, 46)
 WEBBING = (92, 84, 60)
+ASH = (118, 120, 112)
+ASH_DARK = (82, 86, 80)
+PIT = (14, 12, 12)
 
 SWATCHES = {
     # name: (slot, colour, grain)
@@ -54,6 +67,7 @@ SWATCHES = {
     'iron': (4, IRON, 0.16), 'iron_dark': (5, IRON_DARK, 0.16), 'rust': (6, RUST, 0.25), 'leather': (7, S.LEATHER, 0.2),
     'steel': (8, STEEL, 0.14), 'steel_dark': (9, STEEL_DARK, 0.14), 'rubber': (10, RUBBER, 0.12), 'lens': (11, LENS, 0.1),
     'webbing': (12, WEBBING, 0.18), 'gskin': (13, GSKIN, 0.18), 'pale': (14, PALE, 0.16),
+    'ash': (15, ASH, 0.16), 'ash_dark': (16, ASH_DARK, 0.16), 'claw': (17, (40, 34, 30), 0.15),
 }
 
 
@@ -262,7 +276,80 @@ class Soldier:
         return SOLDIER_STYLE.leg(f, col, row, x, y, 4)
 
 
-PAINTERS = {'screamer': Screamer(), 'giant': Giant(), 'soldier': Soldier()}
+def ash(x, y, s):
+    """The denizen's skin: ashen grey, mottled darker, thin dark veins, the odd raw sore."""
+    c = S.grain(ASH + (255,), x, y, s, 0.17)
+    m = S.noise(x // 2, y // 2, s + 7)
+    if m < 0.3:
+        c = S.mix(c, ASH_DARK, 0.55)
+    if m > 0.93:
+        c = S.mix(c, S.BRUISE, 0.45)
+    if S.veins(x, y, s, 0.9):
+        c = S.mix(c, S.VEIN, 0.55)
+    if S.noise(x, y, s) > 0.98:
+        c = S.SORE
+    return c
+
+
+class Denizen:
+    seed = 97
+
+    def head(self, f, col, row, x, y):
+        s = self.seed
+        c = ash(x, y, s)
+        if f == 'north':
+            # Huge black eye pits, sunk deep (the glowing eyes sit inside them), a bruised brow over them
+            if row == 1 and 1 <= col <= 6:
+                c = S.mix(c, S.BRUISE, 0.5)
+            if row in (2, 3) and col in (1, 2, 5, 6):
+                c = PIT + (255,)
+            if row == 4 and col in (3, 4):
+                c = S.SOCKET  # two slits for a nose
+            # A wide mouth from cheek to cheek, lips drawn back off the teeth
+            if row >= 5:
+                c = S.MOUTH if row in (6, 7) and 1 <= col <= 6 else S.mix(c, S.SORE, 0.35)
+                if row == 6 and col % 2 == 1 and 1 <= col <= 6:
+                    c = S.BONE  # teeth
+        if f in ('east', 'west') and row in (2, 3, 4) and col in (3, 4):
+            c = S.mix(c, ASH_DARK, 0.7)  # where the ears come out
+        return c
+
+    def hat(self, f, col, row, x, y):
+        return S.CLEAR
+
+    def body(self, f, col, row, x, y):
+        s = self.seed
+        c = ash(x, y, s)
+        if f == 'north' and 1 <= row <= 6 and 1 <= col <= 6:
+            c = S.BONE_DARK if row % 2 == 1 and col not in (3, 4) else S.mix(c, S.SOCKET, 0.4)  # the ribs
+        if f == 'south' and col in (3, 4) and row <= 9:
+            c = S.BONE_DARK if row % 2 == 0 else S.mix(c, S.SOCKET, 0.3)  # the spine
+        if row >= 10:
+            c = S.cloth((60, 54, 44, 255), x, y, s + 2, 0.9)  # a filthy rag round its hips
+            if row == 11 and S.noise(x, y, s + 4) < 0.45 and f in ('north', 'south'):
+                c = S.CLEAR
+        return c
+
+    def arm(self, f, col, row, x, y):
+        s = self.seed
+        c = ash(x, y, s)
+        if f == 'down' or row >= 10:
+            c = S.mix(c, S.DIRT, 0.55)  # hands black with dirt from crawling
+        if f == 'east' and row in (5, 6) and col in (1, 2):
+            c = S.RAW
+        return c
+
+    def leg(self, f, col, row, x, y):
+        s = self.seed
+        if row <= 1 and f != 'down':
+            return S.cloth((60, 54, 44, 255), x, y, s + 2, 0.9)
+        c = ash(x, y, s)
+        if f == 'down' or row >= 9 or f == 'north' and row in (5, 6):
+            c = S.mix(c, S.DIRT, 0.6)  # filthy knees and feet
+        return c
+
+
+PAINTERS = {'screamer': Screamer(), 'giant': Giant(), 'soldier': Soldier(), 'denizen': Denizen()}
 
 
 def skin(kind):
@@ -289,7 +376,15 @@ def bones(kind):
     """Bones the kind adds to mz_zombie's: name -> (pivot, parent)."""
     if kind == 'screamer':
         return {'sac': ((0, 23.6, -2.2), 'chest')}  # the throat sac, swelling when it screams
+    if kind == 'denizen':
+        # (not a new bone: the jaw's hinge, moved out with the bigger head)
+        return {'jaw': (_bigger((0, 26.5, 3.7)), 'hi_head')}
     return {}
+
+
+def _bigger(v):
+    """A point on the head, where it is on the denizen's bigger head."""
+    return tuple(round(n + (a - n) * HEAD, 4) for a, n in zip(v, NECK))
 
 
 def _side(el):
@@ -352,6 +447,33 @@ def geometry(kind, elements, add, cube, solid):
             part(('right' if sx > 0 else 'left') + '_forearm', 'bracer', (x0 - 1.1, 13.8, -3.1), (x0 + 5.1, 16.6, 3.1), 'iron')
         # A chain-link collar
         part('chest', 'collar', (-4.4, 23.6, -3.4), (4.4, 24.8, 3.4), 'iron_dark')
+    elif kind == 'denizen':
+        for el in elements:
+            n = el['name']
+            if n in ('abdomen', 'chest'):
+                el['inflate'] = -0.55
+            elif n in ('arm', 'forearm', 'thigh', 'shin', 'foot'):
+                el['inflate'] = -0.45
+            if n in HEAD_PARTS or n.startswith('tooth_'):
+                # The big head: every part of it (jaw, teeth and eyes too) half as big again, out from the neck
+                el['from'] = list(_bigger(el['from']))
+                el['to'] = list(_bigger(el['to']))
+                if el.get('inflate'):
+                    el['inflate'] = el['inflate'] * HEAD
+        # Pointed ears, swept back, on the sides of the big head (x +-6 is its side)
+        for sx in (1, -1):
+            x0, x1 = sorted((sx * 5.9, sx * 8.2))
+            part('hi_head', 'ear', (x0, 30.0, -1.0), (x1, 33.0, 1.8), 'ash')
+            x0, x1 = sorted((sx * 7.4, sx * 9.6))
+            part('hi_head', 'ear_tip', (x0, 32.4, 0.2), (x1, 35.6, 2.4), 'ash_dark')
+        # Bony knobs down its spine
+        for i, y in enumerate((13.0, 15.5, 18.0, 20.5, 23.0)):
+            part('torso' if y < 17 else 'chest', 'spine', (-0.6, y, 1.5), (0.6, y + 1.3, 2.7), 'bone')
+        # Long hooked claws under each hand (it runs on them)
+        for side, x0 in (('right', 4), ('left', -8)):
+            for i in range(3):
+                x = x0 + 0.55 + i * 1.2
+                part(side + '_hand', 'claw', (x, 9.0, -2.1), (x + 0.65, 12.2, -1.2), 'claw')
     elif kind == 'soldier':
         # Steel helmet: dome, brim and the flare over the neck
         part('hi_head', 'helmet', (-4.7, 30.4, -4.7), (4.7, 32.4, 4.7), 'steel')
@@ -492,9 +614,207 @@ def smash_fn(s):
     return {b: v for b, v in p.items() if b in A.UPPER}
 
 
+# ------------------------------------------------------------------------------------------------- the denizen
+# It crawls with its legs on: the arms scramble as the crawler's do (zombie_anims.crawl_fn), the body rides a little
+# higher, and the legs, splayed out like a frog's with the feet up, kick back in turn with the opposite arm.
+DENIZEN_CRAWLS = {
+    # name: (loop seconds, arm kind, intensity): crawl_* when it creeps, crawl_fast_* (most of the time) when it runs
+    'crawl_1': (0.9, 'alternate', 1.4),
+    'crawl_2': (0.8, 'scramble', 1.5),
+    'crawl_3': (0.95, 'alternate', 1.3),
+    'crawl_fast_1': (0.42, 'scramble', 2.0),
+    'crawl_fast_2': (0.38, 'scramble', 2.2),
+    'crawl_fast_3': (0.48, 'alternate', 1.9),
+}
+DEN_LIFT = 2.2  # how much higher the body rides than a legless crawler's (pixels)
+
+
+def _den_legs(p, w, power, splay=34.0):
+    """Frog legs, behind it: each splayed out, the knee bent hard (the foot up off the ground) and kicking back as the
+    other side's arm reaches. w: the step's phase (radians); power 0 = still."""
+    for side, sx, off in (('right', 1, math.pi), ('left', -1, 0.0)):
+        k = math.sin(w + off)
+        p[side + '_leg'] = {'rot': (-4 + 14 * k * power, 0, (splay + 8 * k * power) * sx), 'scale': (1, 1, 1)}
+        p[side + '_shin'] = {'rot': (-(55 - 25 * k * power), 0, 0), 'scale': (1, 1, 1)}
+        p[side + '_foot'] = {'rot': (25 - 10 * k * power, 0, 0), 'scale': (1, 1, 1)}
+
+
+def _den_body(p):
+    p['root']['pos'] = (p['root']['pos'][0], p['root']['pos'][1] + DEN_LIFT, p['root']['pos'][2])
+    p['jaw']['rot'] = (p['jaw']['rot'][0] + 10, 0, 0)  # its mouth hangs wider open
+    return p
+
+
+def den_crawl_fn(length, kind, power):
+    arms = A.crawl_fn(length, kind, power)
+
+    def f(s):
+        p = _den_body(arms(s))
+        w = s / length * A.TWO_PI
+        # the big head bobs low and forward with each pull
+        hx, hy, hz = p['hi_head']['rot']
+        p['hi_head']['rot'] = (hx - 12 + 6 * math.sin(w * 2), hy, hz + 5 * math.sin(w))
+        _den_legs(p, w, min(1.0, power / 2))
+        return p
+    return f
+
+
+def den_idle_fn(variant):
+    still = A.crawl_idle_fn(variant)
+
+    def f(s):
+        p = _den_body(still(s))
+        w = s / A.CRAWL_IDLE_LEN * A.TWO_PI
+        # crouched, the legs drawn up under it ready to spring, now and then a twitch; its head jerks round
+        _den_legs(p, w * 3, 0.15, splay=40.0)
+        hx, hy, hz = p['hi_head']['rot']
+        jerk = 18 * A.smooth((math.sin(w * 2 + variant) - 0.7) * 5)
+        p['hi_head']['rot'] = (hx - 8, hy + jerk, hz)
+        return p
+    return f
+
+
+DEN_ATTACK_LEN = 0.5
+
+
+def den_attack_fn(s):
+    """A lunging bite: it rears back, then throws itself forward, jaw wide, raking down with both claws."""
+    u = min(0.999, s / DEN_ATTACK_LEN)
+    p = _den_body(A.crawl_base())
+    if u < 0.3:  # coiling back
+        k = A.smooth(u / 0.3)
+        chest, head, jaw, arm = 10 + 18 * k, 60 + 10 * k, 14 + 6 * k, 150 + 40 * k
+    elif u < 0.55:  # the lunge
+        k = A.smooth((u - 0.3) / 0.25)
+        chest, head, jaw, arm = 28 - 20 * k, 70 - 35 * k, 20 + 40 * k, 190 - 75 * k
+    else:  # settling back
+        k = A.smooth((u - 0.55) / 0.45)
+        chest, head, jaw, arm = 8 + 2 * k, 35 + 25 * k, 60 - 46 * k, 115 + 35 * k
+    p['chest']['rot'] = (chest, 0, 0)
+    p['hi_head']['rot'] = (head, 0, 0)
+    p['jaw']['rot'] = (jaw, 0, 0)
+    for side, sx in (('right', 1), ('left', -1)):
+        p[side + '_arm'] = {'rot': (arm, 0, 16 * sx)}
+        p[side + '_forearm'] = {'rot': (20, 0, 0)}
+        p[side + '_hand'] = {'rot': (-25, 0, 0)}
+    return {b: v for b, v in p.items() if b in A.UPPER}
+
+
+def den_death_keys():
+    """The crawler's collapse, legs on: they kick out once and go limp."""
+    k = A.keys_crawl_death()
+    for side, sx in (('right', 1), ('left', -1)):
+        for b in ('_leg', '_shin', '_foot'):
+            k[(side + b, 'scale')] = [(0, (1, 1, 1))]
+        k[(side + '_leg', 'rot')] = [(0, (-4, 0, 34 * sx)), (0.2, (20, 0, 45 * sx)), (0.55, (-2, 0, 28 * sx))]
+        k[(side + '_shin', 'rot')] = [(0, (-55, 0, 0)), (0.2, (-15, 0, 0)), (0.55, (-30, 0, 0))]
+        k[(side + '_foot', 'rot')] = [(0, (25, 0, 0)), (0.55, (10, 0, 0))]
+    k[('root', 'pos')] = [(t, (x, y + DEN_LIFT * (1 if t == 0 else 1.6), z)) for t, (x, y, z) in k[('root', 'pos')]]
+    # Its big head comes to rest on its side on the ground (the crawler's face-down drop would bury it)
+    k[('hi_head', 'rot')] = [(t, (v[0], v[1], v[2]) if t < 0.5 else (52, 30, 28)) for t, v in k[('hi_head', 'rot')]]
+    return k
+
+
+# The latch (MinecraftZombies' Denizens): it leaps onto a player and clings to their head. The entity is put on top of
+# their head, facing their way, so these poses are drawn down from there (pixels; y up, -z the way the player faces):
+# their head is about x -4..4, y -8..0, z -4..4, their back from z 2. It perches on top of their head, its body down the
+# back of it, its big head up over their brow, and rakes down their face with each claw in turn; its legs wrap round their
+# shoulders.
+LATCH_LEN = 0.5   # one rake with each claw
+LEAP_LEN = 0.4    # Denizens.LEAP_TICKS
+LATCH_ROOT_ROT = -35.0
+LATCH_ROOT_POS = (0.0, -12.5, 17.0)  # so its neck is on top of their head (y 6, z 2) and its hips behind it (y -3, z 10)
+
+
+def _legs_on(p):
+    for side in ('right', 'left'):
+        for b in ('_leg', '_shin', '_foot'):
+            p.setdefault(side + b, {})['scale'] = (1, 1, 1)
+    return p
+
+
+def latch_fn(s):
+    w = s / LATCH_LEN * A.TWO_PI
+    p = _legs_on(A.crawl_body())
+    p['root'] = {'rot': (LATCH_ROOT_ROT + 2 * math.sin(w * 2), 0, 3 * math.sin(w)),
+                 'pos': (0, LATCH_ROOT_POS[1] + 0.4 * math.sin(w * 2), LATCH_ROOT_POS[2])}
+    p['torso'] = {'rot': (0, 0, 0)}
+    p['chest'] = {'rot': (-15 + 4 * math.sin(w * 2), 0, 2 * math.sin(w))}
+    # its head up over their brow looking down at them, worrying at it, the jaw snapping
+    p['hi_head'] = {'rot': (10 + 8 * math.sin(w * 2 + 1), 6 * math.sin(w), 0)}
+    p['jaw'] = {'rot': (20 + 22 * max(0.0, math.sin(w * 2)), 0, 0)}
+    for side, sx, off in (('right', 1, 0.0), ('left', -1, math.pi)):
+        ph = ((w + off) % A.TWO_PI) / A.TWO_PI
+        if ph < 0.4:  # the rake: down their face
+            k = A.smooth(ph / 0.4)
+            y, z = 1.5 + (-3.5 - 1.5) * k, -5.0
+        else:  # back up, out in an arc, for the next
+            k = A.smooth((ph - 0.4) / 0.6)
+            y, z = -3.5 + 5.0 * k, -5.0 - 2.5 * math.sin(k * math.pi)
+        A.place_arm(p, side, sx, (y, z), flare=18.0, curl=35.0)
+    # the legs wrapped forward round their shoulders, gripping
+    for side, sx, off in (('right', 1, 0.0), ('left', -1, math.pi)):
+        grip = math.sin(w + off)
+        p[side + '_leg']['rot'] = (85 + 4 * grip, 0, (45 + 3 * grip) * sx)
+        p[side + '_shin']['rot'] = (-65, 0, 0)
+        p[side + '_foot']['rot'] = (20, 0, 0)
+    return p
+
+
+def _pose_copy(p):
+    return {b: dict(v) for b, v in p.items()}
+
+
+def leap_fn(s):
+    """From its crouch it coils, springs up at the player stretched out, claws first, and folds onto their head."""
+    u = min(1.0, s / LEAP_LEN)
+    start = _legs_on(_den_body(A.crawl_body()))
+    for side, sx in (('right', 1), ('left', -1)):
+        A.place_arm(start, side, sx, A.ahead(4.5))
+    _den_legs(start, 0.0, 0.0, splay=40.0)
+    coiled = _pose_copy(start)
+    coiled['root'] = {'rot': (A.PRONE + 6, 0, 0), 'pos': (0, A.PRONE_POS[1] + DEN_LIFT - 1.2, A.PRONE_POS[2])}
+    coiled['chest'] = {'rot': (4, 0, 0)}
+    coiled['hi_head'] = {'rot': (70, 0, 0)}
+    for side, sx in (('right', 1), ('left', -1)):
+        coiled[side + '_shin'] = {'rot': (-90, 0, 0), 'scale': (1, 1, 1)}
+    end = latch_fn(0)
+    stretch = _pose_copy(end)
+    stretch['root'] = {'rot': (-50, 0, 0), 'pos': tuple((a + b) / 2 for a, b in zip(coiled['root']['pos'], end['root']['pos']))}
+    stretch['torso'] = {'rot': (0, 0, 0)}
+    stretch['chest'] = {'rot': (-5, 0, 0)}
+    stretch['hi_head'] = {'rot': (35, 0, 0)}  # looking ahead at them
+    stretch['jaw'] = {'rot': (45, 0, 0)}
+    for side, sx in (('right', 1), ('left', -1)):
+        stretch[side + '_arm'] = {'rot': (165, 0, 22 * sx)}
+        stretch[side + '_forearm'] = {'rot': (10, 0, 0)}
+        stretch[side + '_hand'] = {'rot': (-15, 0, 0)}
+        stretch[side + '_leg'] = {'rot': (-30, 0, 14 * sx), 'scale': (1, 1, 1)}
+        stretch[side + '_shin'] = {'rot': (-15, 0, 0), 'scale': (1, 1, 1)}
+        stretch[side + '_foot'] = {'rot': (30, 0, 0), 'scale': (1, 1, 1)}
+    if u < 0.25:
+        return _blend(start, coiled, A.smooth(u / 0.25))
+    if u < 0.65:
+        return _blend(coiled, stretch, A.smooth((u - 0.25) / 0.4))
+    return _blend(stretch, end, A.smooth((u - 0.65) / 0.35))
+
+
 def animations(kind):
     """{name: (length, loop, keys, interpolation)} the kind adds, or replaces mz_zombie's with."""
     out = {}
+    if kind == 'denizen':
+        out['latch'] = (LATCH_LEN, 'loop', _keys(latch_fn, LATCH_LEN, LATCH_LEN / 16), 'catmullrom')
+        out['latch_leap'] = (LEAP_LEN, 'once', _keys(leap_fn, LEAP_LEN, LEAP_LEN / 12), 'catmullrom')
+        for name, (length, arms, power) in DENIZEN_CRAWLS.items():
+            out[name] = (length, 'loop', _keys(den_crawl_fn(length, arms, power), length, length / 16), 'catmullrom')
+        for i in (1, 2):
+            out['crawl_idle_%d' % i] = (A.CRAWL_IDLE_LEN, 'loop', _keys(den_idle_fn(i), A.CRAWL_IDLE_LEN, 0.1),
+                                        'catmullrom')
+        out['crawl_attack'] = (DEN_ATTACK_LEN, 'once', _keys(den_attack_fn, DEN_ATTACK_LEN, DEN_ATTACK_LEN / 12),
+                               'catmullrom')
+        out['crawl_death'] = (0.8, 'hold', den_death_keys(), 'linear')
+        out['crawl_burn'] = (A.BURN_LEN, 'loop', _keys(A.crawl_burn_fn(den_idle_fn(1)), A.BURN_LEN, A.BURN_STEP), 'catmullrom')
+        return out
     if kind == 'screamer':
         for i, st in enumerate((SCREAMER, SCREAMER_2, SCREAMER), 1):
             out['idle_%d' % i] = (A.IDLE_LEN, 'loop', _keys(A.idle_fn(st), A.IDLE_LEN, 0.25), 'catmullrom')

@@ -1,7 +1,8 @@
 """The screen effects' post_effect files: one per effect per strength step (a post effect's settings are fixed in its
 file, so the mod picks the file for the strength it wants: ScreenFx).
 
-The fog (SmokeFog) is different: one file per rung of a ladder of view distances, and it reads the depth buffer.
+The fog (SmokeFog) is different: one file per rung of a ladder of view distances, and it reads the depth buffer. Two
+sets: fog_N for when it does all the fogging itself, fogv_N for when the game's own fog was set to the smoke too (Vanilla).
 
 Usage: python -I tools/screenfx.py
 """
@@ -9,7 +10,7 @@ import json
 import math
 import os
 
-EFFECTS = ('bile', 'scream', 'snow', 'fire', 'water', 'dust', 'mist')
+EFFECTS = ('bile', 'scream', 'scratch', 'snow', 'fire', 'water', 'dust', 'mist')
 STEPS = 20  # must match ScreenFx.STEPS
 # must match SmokeFog.RUNGS, LADDER_FAR and LADDER_NEAR
 FOG_RUNGS = 201
@@ -35,7 +36,7 @@ def config(effect, strength):
     }
 
 
-def fog(rung):
+def fog(rung, vanilla):
     """Rung 1 sees FOG_FAR blocks, the last FOG_NEAR; Strength (the smoke on the screen) goes 0 to 1 up the ladder.
 
     First the picture is averaged down to one pixel (picture -> 64x36 -> 1x1, fx_fog_light), for how bright the smoke is.
@@ -55,7 +56,8 @@ def fog(rung):
                         {'sampler_name': 'Light', 'target': 'light'}],
              'output': 'swap',
              'uniforms': {'FxConfig': [{'name': 'Strength', 'type': 'float', 'value': round(up, 4)}],
-                          'FogConfig': [{'name': 'Far', 'type': 'float', 'value': round(far, 3)}]}},
+                          'FogConfig': [{'name': 'Far', 'type': 'float', 'value': round(far, 3)},
+                                        {'name': 'Vanilla', 'type': 'float', 'value': 1.0 if vanilla else 0.0}]}},
             BLIT,
         ],
     }
@@ -71,5 +73,6 @@ for effect in EFFECTS:
     for step in range(1, STEPS + 1):
         write('%s_%d' % (effect, step), config(effect, step / STEPS))
 for rung in range(1, FOG_RUNGS + 1):
-    write('fog_%d' % rung, fog(rung))
-print('wrote', len(EFFECTS) * STEPS + FOG_RUNGS, 'files')
+    write('fog_%d' % rung, fog(rung, False))
+    write('fogv_%d' % rung, fog(rung, True))
+print('wrote', len(EFFECTS) * STEPS + 2 * FOG_RUNGS, 'files')

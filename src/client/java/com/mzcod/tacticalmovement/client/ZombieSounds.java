@@ -20,7 +20,8 @@ public final class ZombieSounds {
 	private static final Set<String> ATTACHED = Set.of(
 		"minecraft:entity.zombie.ambient", "minecraft:entity.husk.ambient", "minecraft:entity.drowned.ambient",
 		"minecraft:entity.zombie_villager.ambient", "mz:zombie_sprint", "mz:zombie_step",
-		"mz:screamer_ambient", "mz:giant_ambient", "mz:giant_step", "mz:soldier_ambient", "mz:screamer_scream");
+		"mz:screamer_ambient", "mz:giant_ambient", "mz:giant_step", "mz:soldier_ambient", "mz:screamer_scream",
+		"mz:denizen_ambient", "mz:denizen_step", "mz:denizen_screech");
 	/** Entity ids the server said were killed, with the game time, so their sounds stop before the entity is gone. */
 	private static final Map<Integer, Long> KILLED = new ConcurrentHashMap<>();
 

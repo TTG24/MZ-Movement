@@ -67,6 +67,11 @@
       "name": "Far",
       "type": "float",
       "value": 85.486
+     },
+     {
+      "name": "Vanilla",
+      "type": "float",
+      "value": 0.0
      }
     ]
    }

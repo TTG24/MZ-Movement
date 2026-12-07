@@ -14,15 +14,20 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The special zombies (screamer, giant, soldier: the MinecraftZombies plugin's SpecialZombies). The server marks one with
+ * The special zombies (screamer, giant, soldier, denizen: the MinecraftZombies plugin's SpecialZombies). The server marks one with
  * an item in its head slot whose model is mz:special_&lt;kind&gt; (an empty model in the server's pack, so it is never seen);
  * equipment reaches every client by itself, so a zombie that comes into view later is known too. ZombieModel then draws it
  * with mz_&lt;kind&gt;.bbmodel and zombie_&lt;kind&gt;.png, the giant 1.2x as big.
  *
- * Their own animations (the screamer's scream and spit) come as ZombieActPayload and play over whatever it is doing.
+ * Their own animations (the screamer's scream and spit, the denizen's leap) come as ZombieActPayload and play over
+ * whatever it is doing.
+ *
+ * A denizen on a player's head (LatchPayload): ZombieModel draws it there, on that player as they are drawn this frame (the
+ * server moves it along with them each tick, which other players would see trail behind), and not at all for the player
+ * it is on while they look out of their own eyes: they get the scratch screen effect (ScreenFx) instead.
  */
 public final class ZombieKinds {
-	public static final String SCREAMER = "screamer", GIANT = "giant", SOLDIER = "soldier";
+	public static final String SCREAMER = "screamer", GIANT = "giant", SOLDIER = "soldier", DENIZEN = "denizen";
 	private static final String MARK = "special_";
 
 	/** Kinds seen, by entity id: a corpse (its entity gone) keeps the look it had. */
@@ -32,20 +37,69 @@ public final class ZombieKinds {
 	}
 
 	private static final Map<Integer, Act> ACTS = new ConcurrentHashMap<>();
+	/** Denizens on a player's head: denizen entity id to player entity id. */
+	private static final Map<Integer, Integer> LATCHED = new ConcurrentHashMap<>();
 
 	private ZombieKinds() {
 	}
 
 	public static void register() {
 		ClientPlayNetworking.registerGlobalReceiver(ZombieActPayload.TYPE, (p, context) -> {
-			String name = p.action() == 1 ? "scream" : p.action() == 2 ? "spit" : null;
+			if (p.action() == 4) {
+				SEEN.put(p.entityId(), DENIZEN); // the server says so (a head marker doesn't always reach the client)
+				return;
+			}
+			String name = p.action() == 1 ? "scream" : p.action() == 2 ? "spit" : p.action() == 3 ? "latch_leap" : null;
 			if (name != null) {
+				if (p.action() == 3) {
+					SEEN.put(p.entityId(), DENIZEN); // only a denizen leaps
+				}
 				ACTS.put(p.entityId(), new Act(name, System.nanoTime()));
 				if (p.action() == 1) {
 					com.mzcod.tacticalmovement.client.ScreenFx.scream(p.entityId());
 				}
 			}
 		});
+		ClientPlayNetworking.registerGlobalReceiver(com.mzcod.tacticalmovement.network.LatchPayload.TYPE, (p, context) -> {
+			SEEN.put(p.denizenId(), DENIZEN); // only a denizen latches
+			if (p.playerId() < 0) {
+				LATCHED.remove(p.denizenId());
+			} else {
+				LATCHED.put(p.denizenId(), p.playerId());
+				ACTS.remove(p.denizenId()); // the leap is over
+			}
+		});
+	}
+
+	/** The player the denizen with this entity id is on, or null. */
+	public static net.minecraft.world.entity.player.Player latchedTo(int entityId) {
+		Integer player = LATCHED.get(entityId);
+		Minecraft mc = Minecraft.getInstance();
+		if (player == null || mc.level == null) {
+			return null;
+		}
+		Entity e = mc.level.getEntity(player);
+		Entity self = mc.level.getEntity(entityId);
+		if (!(e instanceof net.minecraft.world.entity.player.Player p) || self == null || self.isRemoved()) {
+			if (self == null || self.isRemoved()) {
+				LATCHED.remove(entityId); // gone (killed, or out of sight)
+			}
+			return null;
+		}
+		return p;
+	}
+
+	/** Is a denizen on this player's head? */
+	public static boolean latchedOn(Entity player) {
+		if (player == null) {
+			return false;
+		}
+		for (Map.Entry<Integer, Integer> e : LATCHED.entrySet()) {
+			if (e.getValue() == player.getId() && latchedTo(e.getKey()) == player) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** The kind of the zombie with this entity id, or null for an ordinary one. */
@@ -73,7 +127,7 @@ public final class ZombieKinds {
 			return null;
 		}
 		String kind = model.getPath().substring(MARK.length());
-		return kind.equals(SCREAMER) || kind.equals(GIANT) || kind.equals(SOLDIER) ? kind : null;
+		return kind.equals(SCREAMER) || kind.equals(GIANT) || kind.equals(SOLDIER) || kind.equals(DENIZEN) ? kind : null;
 	}
 
 	/** How much bigger the kind is drawn (zombie_specials.SCALE). */
@@ -85,7 +139,7 @@ public final class ZombieKinds {
 	public record Playing(String name, float seconds) {
 	}
 
-	/** The act the zombie is playing ("scream" / "spit"), or null. */
+	/** The act the zombie is playing ("scream" / "spit" / "latch_leap"), or null. */
 	static Playing act(int entityId) {
 		Act a = ACTS.get(entityId);
 		return a == null ? null : new Playing(a.name, (System.nanoTime() - a.startNanos) / 1.0E9F);
@@ -100,5 +154,6 @@ public final class ZombieKinds {
 	public static void clear() {
 		SEEN.clear();
 		ACTS.clear();
+		LATCHED.clear();
 	}
 }

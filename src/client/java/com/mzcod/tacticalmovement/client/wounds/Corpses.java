@@ -95,6 +95,8 @@ public final class Corpses {
 		double animShift;
 		double footX, footY, footZ;
 		double fwdX, fwdZ, rightX, rightZ;
+		/** Not held up after death (a denizen: it starts from its own crouched pose, and simply collapses). */
+		boolean limp;
 
 		Body(int id, boolean headless) {
 			this.id = id;
@@ -118,6 +120,11 @@ public final class Corpses {
 		if (level == null || !(level.getEntity(hit.entityId()) instanceof LivingEntity dead)) {
 			return;
 		}
+		// Its kind (a denizen...) noted now, while it still has its marker: the body is drawn with that look after it is gone,
+		// and one never drawn while alive (a denizen that came from behind and rode on the player's head) wasn't known yet
+		String kind = com.mzcod.tacticalmovement.client.zombie.ZombieKinds.of(hit.entityId());
+		// One on a player's head (knocked off): it drops in front of them, as the server puts it (Denizens.landing)
+		net.minecraft.world.entity.player.Player rider = com.mzcod.tacticalmovement.client.zombie.ZombieKinds.latchedTo(hit.entityId());
 		Entity made = dead.getType().create(level, new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.LOAD, true));
 		if (!(made instanceof LivingEntity copy)) {
 			return;
@@ -154,6 +161,15 @@ public final class Corpses {
 		b.anim = DeathAnim.pick(hit, b.fwdX * hit.dx() + b.fwdZ * hit.dz());
 		if (b.anim != null) {
 			b.animTicks = b.anim.ticks + RANDOM.nextInt(3);
+		}
+		if (com.mzcod.tacticalmovement.client.zombie.ZombieKinds.DENIZEN.equals(kind)) {
+			// A denizen's body is a whole zombie's, folded small by its animations: standing it up to fall would show an
+			// ordinary zombie. Its ragdoll starts from the pose it was drawn in (crouched on all fours, or on a player's head),
+			// with its legs (it crawls from birth, they weren't blown off), and no standing zombie's stagger or hold-up.
+			b.legless = false;
+			b.limp = true;
+			b.anim = null;
+			fromModelPose(b, hit.entityId(), dead, rider);
 		}
 
 		// Knockback along the hit: the whole body a little, the part that was hit a lot more (that is what spins it)
@@ -203,10 +219,86 @@ public final class Corpses {
 		if (headshot) {
 			WoundFx.paintNeck(mc, copy.getId(), hit.entityId());
 		}
+		trim(level);
+	}
+
+	/** The oldest bodies go once there are more than MAX. */
+	private static void trim(ClientLevel level) {
 		while (ORDER.size() > MAX) {
 			int old = ORDER.removeFirst();
 			BODIES.remove(old);
 			level.removeEntity(old, Entity.RemovalReason.DISCARDED);
+		}
+	}
+
+	/**
+	 * Puts the body's points where the zombie's model had them: as it was last drawn on this screen (DrawnZombies), or,
+	 * not drawn just now (on a player's head, or out of view), its model posed in "latch" on the player's head or
+	 * "crawl_idle_1" where it is. Each point is the model's own joint (mz_zombie / mz_denizen share the skeleton): the
+	 * torso's base for the hips, the top of the chest for the neck and left shoulder, the middle of the head, the elbows
+	 * and knees where the forearms and shins hang from, the fingertips and soles. Left standing if the model can't be read.
+	 */
+	private static void fromModelPose(Body b, int id, LivingEntity dead, net.minecraft.world.entity.player.Player rider) {
+		com.mzcod.tacticalmovement.client.zombie.DrawnZombies.Frame f = rider == null
+			? com.mzcod.tacticalmovement.client.zombie.DrawnZombies.at(id, System.nanoTime()) : null;
+		com.mzcod.tacticalmovement.client.zombie.BbModel m;
+		Matrix4f[] bones;
+		double x, y, z;
+		float bodyRot, size;
+		if (f != null) {
+			m = f.model();
+			bones = f.bones();
+			x = f.x();
+			y = f.y();
+			z = f.z();
+			bodyRot = f.bodyRot();
+			size = f.size();
+		} else {
+			m = com.mzcod.tacticalmovement.client.zombie.ZombieModel.modelOf(id);
+			bones = com.mzcod.tacticalmovement.client.zombie.ZombieModel.sampledBones(m, rider != null ? "latch" : "crawl_idle_1", 0);
+			size = 1;
+			if (rider != null) {
+				// On top of their head, a little in front so it drops off their face rather than down through them
+				Vec3 ahead = rider.getLookAngle().multiply(1, 0, 1);
+				ahead = ahead.lengthSqr() > 1.0E-4 ? ahead.normalize().scale(0.35) : Vec3.ZERO;
+				x = rider.getX() + ahead.x;
+				y = rider.getY() + rider.getBbHeight();
+				z = rider.getZ() + ahead.z;
+				bodyRot = rider.yBodyRot;
+			} else {
+				x = dead.getX();
+				y = dead.getY();
+				z = dead.getZ();
+				bodyRot = dead.yBodyRot;
+			}
+		}
+		if (m == null || bones == null) {
+			return;
+		}
+		Matrix4f world = new Matrix4f().rotationY((float) Math.toRadians(180.0F - bodyRot)).scale(size / 16.0F);
+		// {point, bone, model x, y, z (pixels)}
+		Object[][] joints = {
+			{HIPS, "torso", 0f, 12f, 0f}, {NECK, "chest", 0f, 24f, 0f}, {SHOULDER, "chest", -5f, 24f, 0f},
+			{HEAD, "hi_head", 0f, 28f, 0f},
+			{R_ELBOW, "right_forearm", 5f, 18f, 0f}, {R_HAND, "right_hand", 5f, 12f, 0f},
+			{L_ELBOW, "left_forearm", -5f, 18f, 0f}, {L_HAND, "left_hand", -5f, 12f, 0f},
+			{R_KNEE, "right_shin", 1.9f, 6f, 0f}, {R_FOOT, "right_foot", 1.9f, 0f, 0f},
+			{L_KNEE, "left_shin", -1.9f, 6f, 0f}, {L_FOOT, "left_foot", -1.9f, 0f, 0f}};
+		double[][] pts = new double[POINTS][];
+		for (Object[] j : joints) {
+			Integer bone = m.boneIndex.get((String) j[1]);
+			if (bone == null || bone >= bones.length) {
+				return; // a model without this joint: stays as it was stood up
+			}
+			org.joml.Vector3f v = new org.joml.Vector3f((float) j[2], (float) j[3], (float) j[4]);
+			bones[bone].transformPosition(v);
+			world.transformPosition(v);
+			pts[(int) j[0]] = new double[] {x + v.x, y + v.y, z + v.z};
+		}
+		for (int i = 0; i < POINTS; i++) {
+			System.arraycopy(pts[i], 0, b.pos[i], 0, 3);
+			System.arraycopy(pts[i], 0, b.prev[i], 0, 3);
+			System.arraycopy(pts[i], 0, b.old[i], 0, 3);
 		}
 	}
 
@@ -438,7 +530,7 @@ public final class Corpses {
 	private static void step(ClientLevel level, Body b) {
 		// Move every point on by its own speed, with gravity, colliding with blocks one axis at a time
 		double moved = 0;
-		double hold = b.anim == null && b.age < SLUMP_TICKS ? 0.85 * (1.0 - b.age / (double) SLUMP_TICKS) : 0.0;
+		double hold = b.anim == null && !b.limp && b.age < SLUMP_TICKS ? 0.85 * (1.0 - b.age / (double) SLUMP_TICKS) : 0.0;
 		// A death animation playing: how much it still drives the body (1 for most of it, fading to 0 at its end)
 		double drive = 0;
 		double[][] target = null;

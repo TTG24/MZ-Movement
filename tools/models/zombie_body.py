@@ -15,7 +15,7 @@ lower back and chest, head with a jaw, upper arm / forearm / hand, thigh / shin 
 (full-bright plates on the face) and gore caps inside the thighs that show once the legs are blown off.
 
 Animations (zombie_anims.py): idle_1..3, walk_1..4, sprint_1..4, attack, rise, death_back / death_forward /
-death_headshot, shock_1..3 (the Wunderwaffe); crawlers: crawl_fall (legs blown off), crawl_idle_1..2, crawl_1..3, crawl_fast_1..3, crawl_attack,
+death_headshot, shock_1..3 (the Wunderwaffe), burn_1..3 (the Nuke); crawlers: crawl_fall (legs blown off), crawl_idle_1..2, crawl_1..3, crawl_fast_1..3, crawl_attack,
 crawl_death; ducking (a hunched crouch): duck_idle, duck_walk. Variant 1 of idle / walk / sprint is the original zombie (tools/models/reference).
 
 Conventions: the poses are worked out in Blockbench angles (zombie_anims.py); BetterModel turns X and Y the other way
@@ -290,6 +290,9 @@ def all_animations(special=None):
                     'catmullrom'))
     for name, (length, kind, power) in A.CRAWLS.items():
         out.append((name, length, 'loop', sample(A.crawl_fn(length, kind, power), length, length / 16), 'catmullrom'))
+    # Set alight by the Nuke, lying down
+    out.append(('crawl_burn', A.BURN_LEN, 'loop', sample(A.crawl_burn_fn(A.crawl_idle_fn(1)), A.BURN_LEN, A.BURN_STEP),
+                'catmullrom'))
     out.append(('crawl_attack', A.CRAWL_ATTACK_LEN, 'once',
                 sample(A.crawl_attack_fn, A.CRAWL_ATTACK_LEN, A.CRAWL_ATTACK_LEN / 8), 'catmullrom'))
     out.append(('crawl_death', 0.8, 'hold', A.keys_crawl_death(), 'linear'))
@@ -307,16 +310,24 @@ def all_animations(special=None):
         frames = keys.get(('jaw', 'rot')) or [(0, (0, 0, 0))]
         # (the animations' jaw angles open it upwards on this rig, where it hinges behind the mouth: turned the other way)
         keys[('jaw', 'rot')] = [(t, (-(x + JAW_OPEN), y, z)) for t, (x, y, z) in frames]
-    # Legs on: no wounds. Legs off: wounds shown.
+    # Legs on: no wounds. Legs off: wounds shown (a kind that crawls with its legs on never shows them).
+    import zombie_specials
+    legless = special not in zombie_specials.LEGS_KEPT
     for name, _, _, keys, _ in out:
         for w in WOUNDS:
-            keys[(w, 'scale')] = [(0, (1, 1, 1) if name.startswith('crawl') else (0, 0, 0))]
+            keys[(w, 'scale')] = [(0, (1, 1, 1) if legless and name.startswith('crawl') else (0, 0, 0))]
     # Shocked by the Wunderwaffe (keyed in the file's own angles, the jaw included: added after the jaw pass above)
     for name in A.SHOCKS:
         keys = A.keys_shock(name)
         for w in WOUNDS:
             keys[(w, 'scale')] = [(0, (0, 0, 0))]
         out.append((name, A.SHOCK_LEN, 'loop', keys, 'linear'))
+    # Set alight by the Nuke (keyed like the shocks)
+    for name in A.BURNS:
+        keys = A.keys_burn(name)
+        for w in WOUNDS:
+            keys[(w, 'scale')] = [(0, (0, 0, 0))]
+        out.append((name, A.BURN_LEN, 'loop', keys, 'catmullrom'))
     return out
 
 

@@ -624,3 +624,120 @@ def keys_shock(name):
             else:
                 keys.setdefault((bone, 'rot'), []).append((t, (round(-v[0], 3), round(-v[1], 3), round(v[2], 3))))
     return keys
+
+
+# ------------------------------------------------------------------------------------------------------------ burning
+# The Nuke sets every zombie alight one after another: it burns where it stands for a couple of seconds (burn_1..3,
+# looping, the server picks one), then drops. Written like the shocks, in the file's own angles (head back + X, an arm
+# raised forward - X, a lean forward + X on the torso, a right arm out to the side + Z); smooth flailing with a tremble
+# on top (random but the same every build). The loop is seamless (whole turns of every wave).
+BURN_STEP, BURN_LEN = 0.05, 1.2
+# Which way (Blockbench X, crawl pose) raises a crawler's arm off the ground
+ARM_LIFT = 1
+
+
+def _burn_1(t, j):
+    """Flailing: arms beating up and down at the flames, head shaking, stamping where it stands."""
+    w = t / BURN_LEN * TWO_PI
+    up, down = max(0.0, math.sin(w)), max(0.0, -math.sin(w))
+    return {
+        'torso': (6 + 6 * math.sin(2 * w) + j(2), 15 * math.sin(w) + j(3), 8 * math.sin(w) + j(2)),
+        'chest': (4 + 5 * math.sin(2 * w + 1), 10 * math.sin(w + 0.5), 6 * math.sin(w)),
+        'hi_head': (25 + 12 * math.sin(3 * w) + j(4), 30 * math.sin(2 * w) + j(5), 12 * math.sin(w)),
+        'jaw': (38 + 8 * math.sin(4 * w) + j(4), 0, 0),
+        'right_arm': (-110 + 55 * math.sin(2 * w) + j(6), 15 * math.sin(w), 35 + 25 * math.sin(2 * w + 1) + j(5)),
+        'left_arm': (-110 - 55 * math.sin(2 * w) + j(6), -15 * math.sin(w), -35 - 25 * math.sin(2 * w + 1) + j(5)),
+        'right_forearm': (-45 + 35 * math.sin(2 * w + 0.8), 0, 0), 'left_forearm': (-45 - 35 * math.sin(2 * w + 0.8), 0, 0),
+        'right_hand': (20 * math.sin(4 * w) + j(10), 0, 0), 'left_hand': (-20 * math.sin(4 * w) + j(10), 0, 0),
+        'right_leg': (6 - 22 * up, 0, 4), 'left_leg': (6 - 22 * down, 0, -4),
+        'right_shin': (30 * up, 0, 0), 'left_shin': (30 * down, 0, 0),
+        'root': ('pos', 0.8 * math.sin(w), 0.6 * abs(math.sin(w)), 0.4 * math.sin(2 * w)),
+    }
+
+
+def _burn_2(t, j):
+    """Doubled over, both hands clawing at its face, knees buckling, stumbling from side to side."""
+    w = t / BURN_LEN * TWO_PI
+    return {
+        'torso': (28 + 8 * math.sin(w) + j(3), 12 * math.sin(w), 10 * math.sin(w + 0.5) + j(3)),
+        'chest': (18 + 6 * math.sin(2 * w), 8 * math.sin(w), 6 * math.sin(w)),
+        'hi_head': (-10 + 14 * math.sin(3 * w) + j(5), 25 * math.sin(2 * w) + j(6), 15 * math.sin(w)),
+        'jaw': (30 + 10 * math.sin(5 * w) + j(5), 0, 0),
+        'right_arm': (-95 + 10 * math.sin(3 * w) + j(5), 22, -8 + j(4)),
+        'left_arm': (-95 + 10 * math.sin(3 * w + 1) + j(5), -22, 8 + j(4)),
+        'right_forearm': (-115 + 12 * math.sin(4 * w) + j(6), 0, 0), 'left_forearm': (-115 + 12 * math.sin(4 * w + 2) + j(6), 0, 0),
+        'right_hand': (j(20), 0, 0), 'left_hand': (j(20), 0, 0),
+        'right_leg': (-25 + 12 * math.sin(w), 0, 5), 'left_leg': (-25 - 12 * math.sin(w), 0, -5),
+        'right_shin': (45 + 10 * math.sin(w), 0, 0), 'left_shin': (45 - 10 * math.sin(w), 0, 0),
+        'root': ('pos', 1.4 * math.sin(w), -2.0 + 0.8 * math.sin(2 * w), 0.6 * math.sin(w + 1)),
+    }
+
+
+def _burn_3(t, j):
+    """Staggering about, head thrown back screaming, one arm swatting at the flames on the other, flung out."""
+    w = t / BURN_LEN * TWO_PI
+    return {
+        'torso': (-14 + 8 * math.sin(2 * w) + j(3), 25 * math.sin(w) + j(4), 10 * math.sin(w)),
+        'chest': (-10 + 6 * math.sin(2 * w), 15 * math.sin(w), 6 * math.sin(w)),
+        'hi_head': (42 + 10 * math.sin(2 * w) + j(5), -20 * math.sin(w) + j(6), 10 * math.sin(2 * w)),
+        'jaw': (45 + 6 * math.sin(6 * w) + j(4), 0, 0),
+        'right_arm': (-75 + 40 * math.sin(4 * w) + j(6), 35 + 15 * math.sin(4 * w), -25 + j(5)),
+        'right_forearm': (-70 + 30 * math.sin(4 * w + 1), 0, 0),
+        'left_arm': (-40 + 30 * math.sin(w) + j(6), 0, -85 + 20 * math.sin(2 * w) + j(6)),
+        'left_forearm': (-20 + 15 * math.sin(2 * w), 0, 0),
+        'right_hand': (j(25), 0, 0), 'left_hand': (j(25), 0, 0),
+        'right_leg': (8 + 18 * math.sin(w), 0, 4), 'left_leg': (8 - 18 * math.sin(w), 0, -4),
+        'right_shin': (12 + 12 * max(0.0, math.sin(w + 1)), 0, 0), 'left_shin': (12 + 12 * max(0.0, -math.sin(w + 1)), 0, 0),
+        'root': ('pos', 1.0 * math.sin(w), 0.4 * abs(math.sin(w)), -0.8 * math.sin(w)),
+    }
+
+
+BURNS = {'burn_1': _burn_1, 'burn_2': _burn_2, 'burn_3': _burn_3}
+
+
+def keys_burn(name):
+    """{(bone, 'rot' / 'pos'): [(t, (x, y, z))]} for zombie_body (rotations in Blockbench terms), like keys_shock."""
+    fn = BURNS[name]
+    n = int(round(BURN_LEN / BURN_STEP))
+    keys = {}
+    for i in range(n + 1):
+        t = round(i * BURN_STEP, 3)
+        r = _random.Random(name + str(i % n))
+        pose = fn((i % n) * BURN_STEP, lambda amp, r=r: r.uniform(-amp, amp))
+        for bone, v in pose.items():
+            if v[0] == 'pos':
+                keys.setdefault((bone, 'pos'), []).append((t, (round(v[1], 3), round(v[2], 3), round(v[3], 3))))
+            else:
+                keys.setdefault((bone, 'rot'), []).append((t, (round(-v[0], 3), round(-v[1], 3), round(v[2], 3))))
+    return keys
+
+
+def crawl_burn_fn(base):
+    """A crawler burning where it lies (crawl_burn): its resting crawl pose (base(0), in Blockbench terms), rolling from
+    side to side, thrashing its arms, kicking, head whipping about, mouth wide."""
+    rest = base(0)
+
+    def add(p, bone, ch, d):
+        cur = p.setdefault(bone, {}).get(ch, (0, 0, 0))
+        p[bone][ch] = tuple(c + e for c, e in zip(cur, d))
+
+    def f(s):
+        w = s / BURN_LEN * TWO_PI
+        p = {b: dict(ch) for b, ch in rest.items()}
+        r = _random.Random('crawl_burn' + str(int(round(s / BURN_STEP)) % int(round(BURN_LEN / BURN_STEP))))
+        j = lambda amp: r.uniform(-amp, amp)
+        add(p, 'root', 'rot', (0, 0, 14 * math.sin(w)))
+        add(p, 'root', 'pos', (0, 0.5 * abs(math.sin(2 * w)), 0))
+        add(p, 'chest', 'rot', (12 * math.sin(2 * w) + j(3), 0, 8 * math.sin(w)))
+        add(p, 'hi_head', 'rot', (10 * math.sin(2 * w) + j(4), 30 * math.sin(3 * w) + j(5), 0))
+        add(p, 'jaw', 'rot', (18 + 10 * math.sin(5 * w), 0, 0))
+        # the arms lift off the ground and beat at it, swinging out to the sides (never down through it)
+        up_r, up_l = abs(math.sin(2 * w)), abs(math.sin(2 * w + 1.6))
+        add(p, 'right_arm', 'rot', (ARM_LIFT * 28 * up_r + j(4), 0, 25 * math.sin(w)))
+        add(p, 'left_arm', 'rot', (ARM_LIFT * 28 * up_l + j(4), 0, -25 * math.sin(w)))
+        add(p, 'right_forearm', 'rot', (ARM_LIFT * 20 * up_r, 0, 0))
+        add(p, 'left_forearm', 'rot', (ARM_LIFT * 20 * up_l, 0, 0))
+        add(p, 'right_leg', 'rot', (30 * math.sin(2 * w), 0, 0))
+        add(p, 'left_leg', 'rot', (-30 * math.sin(2 * w), 0, 0))
+        return p
+    return f

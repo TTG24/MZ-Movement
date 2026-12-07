@@ -39,7 +39,9 @@
 		"AvatarRendererFpArmMixin",
 		"CorpsePickMixin",
 		"CosmeticArmorMixin",
-		"CosmeticCloakMixin"
+		"CosmeticCloakMixin",
+		"FogRendererSmokeMixin",
+		"LevelRendererSkySmokeMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
