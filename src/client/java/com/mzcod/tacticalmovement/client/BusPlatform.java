@@ -23,7 +23,10 @@ import java.util.Map;
 //  - the player on it (inside, on its roof, on a step or its ladder) is carried with it each tick, turned as it turns
 //    (their view too, each frame: GameRendererBusViewMixin), and keeps its speed when they jump or step off;
 //  - its ladder is climbable (LivingEntityBusClimbMixin);
-//  - when it drives into the player, they are pushed out of it.
+//  - when it drives into the player, they are pushed out of it (BusPush: never sideways out from under its roof, never
+//    through its walls);
+//  - standing up under its roof (on a seat, from a crouch or prone) isn't allowed (PlayerBusPoseMixin, fits), and
+//    sneaking on it doesn't stop them dead at an "edge" (Minecraft sees no blocks under its floor: standingOnBus).
 // The player moves (in their tick) against the bus where it was at the end of the last tick, the frame they are carried
 // in at the end of this one: whichever of the two ticks first, they stay in step.
 public final class BusPlatform {
@@ -174,31 +177,56 @@ public final class BusPlatform {
 			double[] l = bus.pose.local(p.getX(), p.getY(), p.getZ());
 			double hw = p.getBbWidth() / 2, h = p.getBbHeight();
 			double[] box = {l[0] - hw, l[1], l[2] - hw, l[0] + hw, l[1] + h, l[2] + hw};
-			for (float[] s : bus.solid) {
-				if (!(box[0] < s[3] - 0.01 && box[3] > s[0] + 0.01 && box[1] < s[4] - 0.01 && box[4] > s[1] + 0.01
-						&& box[2] < s[5] - 0.01 && box[5] > s[2] + 0.01)) {
-					continue;
-				}
-				double up = s[4] - box[1];
-				double[] move;
-				if (up > 0 && up <= p.maxUpStep() + 0.01) {
-					move = new double[]{0, up, 0};
-				} else {
-					double[][] ways = {{s[0] - box[3], 0, 0}, {s[3] - box[0], 0, 0}, {0, 0, s[2] - box[5]}, {0, 0, s[5] - box[2]}};
-					move = ways[0];
-					for (double[] wv : ways) {
-						if (Math.abs(wv[0]) + Math.abs(wv[2]) < Math.abs(move[0]) + Math.abs(move[2])) {
-							move = wv;
-						}
-					}
-				}
-				double s2 = bus.pose.sin(), c = bus.pose.cos();
-				Vec3 delta = new Vec3(move[0] * c - move[2] * s2, move[1], move[0] * s2 + move[2] * c);
-				Vec3 ok = Entity.collideBoundingBox(p, delta, p.getBoundingBox(), p.level(), List.of());
-				p.setPos(p.position().add(ok));
-				return;
+			// (BusPush: never out from under its roof sideways, never through one of its walls)
+			double[] move = BusPush.resolve(bus.solid, box, p.maxUpStep());
+			if (move == null) {
+				continue;
+			}
+			double s2 = bus.pose.sin(), c = bus.pose.cos();
+			Vec3 delta = new Vec3(move[0] * c - move[2] * s2, move[1], move[0] * s2 + move[2] * c);
+			Vec3 ok = Entity.collideBoundingBox(p, delta, p.getBoundingBox(), p.level(), List.of());
+			p.setPos(p.position().add(ok));
+			return;
+		}
+	}
+
+	/**
+	 * Whether a body `width` by `height` fits where the player stands, as far as the buses go (Minecraft only asks the
+	 * blocks): standing up under the bus's roof (on a seat, from a crouch or prone) it doesn't, so they stay down.
+	 */
+	public static boolean fits(LocalPlayer p, double width, double height) {
+		if (BUSES.isEmpty() || !free(p)) {
+			return true;
+		}
+		for (Bus bus : BUSES.values()) {
+			if (bus.pose == null || Math.abs(p.getX() - bus.pose.x()) > 16 || Math.abs(p.getZ() - bus.pose.z()) > 16) {
+				continue;
+			}
+			double[] l = bus.pose.local(p.getX(), p.getY(), p.getZ());
+			double hw = width / 2;
+			if (BusPush.overlapsAny(bus.solid, new double[]{l[0] - hw, l[1], l[2] - hw, l[0] + hw, l[1] + height, l[2] + hw})) {
+				return false;
 			}
 		}
+		return true;
+	}
+
+	/** Whether the player stands on one of a bus's boxes (its floor, a step, a seat, its roof). */
+	public static boolean standingOnBus(LocalPlayer p) {
+		if (BUSES.isEmpty() || !free(p) || !p.onGround()) {
+			return false;
+		}
+		for (Bus bus : BUSES.values()) {
+			if (bus.pose == null || Math.abs(p.getX() - bus.pose.x()) > 16 || Math.abs(p.getZ() - bus.pose.z()) > 16) {
+				continue;
+			}
+			double[] l = bus.pose.local(p.getX(), p.getY(), p.getZ());
+			double hw = p.getBbWidth() / 2;
+			if (BusPush.standingOn(bus.solid, new double[]{l[0] - hw, l[1], l[2] - hw, l[0] + hw, l[1] + p.getBbHeight(), l[2] + hw})) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean inAny(List<float[]> boxes, double[] l, double grow) {

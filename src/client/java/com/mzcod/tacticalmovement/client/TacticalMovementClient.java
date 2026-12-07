@@ -372,7 +372,9 @@ public final class TacticalMovementClient implements ClientModInitializer {
 	public static boolean roomFor(net.minecraft.world.entity.player.Player player, double height) {
 		net.minecraft.world.phys.Vec3 p = player.position();
 		double half = player.getBbWidth() / 2.0;
-		return player.level().noCollision(player, new net.minecraft.world.phys.AABB(p.x - half, p.y, p.z - half, p.x + half, p.y + height, p.z + half).deflate(1.0E-7));
+		return player.level().noCollision(player, new net.minecraft.world.phys.AABB(p.x - half, p.y, p.z - half, p.x + half, p.y + height, p.z + half).deflate(1.0E-7))
+			// (and the bus's roof: getting up under it shoved the player out through its wall)
+			&& (!(player instanceof net.minecraft.client.player.LocalPlayer lp) || BusPlatform.fits(lp, half * 2, height));
 	}
 
 	private static void noRoom(net.minecraft.world.entity.player.Player player) {

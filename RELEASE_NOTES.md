@@ -1,3 +1,17 @@
+# MZ-Movement 1.8.11
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.2.
+
+## Fixed since 1.8.10
+
+- **Thrown off the bus by crouch-jumping.** Crouched, a jump lands you on a seat; standing up there put your head into
+  the roof (Minecraft only looks at blocks for room to stand), and the bus then pushed you out of its roof the shortest
+  way: sideways, through its wall and off it. Now there's no room to stand up under the bus's roof (you stay crouched, as
+  under a slab, also getting up from prone or a tactical crouch), and the bus never pushes you sideways out from under
+  its roof or through one of its walls.
+- **Stuck while sneaking on the bus.** Minecraft saw no blocks under the bus's floor and took every step for one off an
+  edge, so sneaking stopped you dead; on the bus it doesn't.
+
 # MZ-Movement 1.8.10
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.0.
