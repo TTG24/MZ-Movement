@@ -60,6 +60,11 @@ public final class ZombieKinds {
 				BUS.remove(p.entityId());
 				return;
 			}
+			if (p.action() == 15) {
+				// leaping up onto the bus's roof
+				ACTS.put(p.entityId(), new Act("bus_leap", System.nanoTime()));
+				return;
+			}
 			if (p.action() >= 7 && p.action() <= 12) {
 				// tearing plank 1..5 off a bus window, or climbing in through it
 				ACTS.put(p.entityId(), new Act(p.action() == 12 ? "bus_climb" : "bus_tear_" + (p.action() - 6), System.nanoTime()));

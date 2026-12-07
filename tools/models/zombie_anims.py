@@ -879,3 +879,55 @@ def bus_climb_fn(s):
     if s < 0.55:
         return mix(a, b, smooth((s - 0.35) / 0.2))
     return mix(b, c, smooth((s - 0.95) / 0.25))
+
+
+# Up onto the bus's roof (bus_leap), at a player up there: from the ground beside it, a crouch, a spring up catching the
+# roof's edge with both hands, a moment hanging there, a knee over it, hauled up, and standing on the roof. The server
+# moves it along BUS_LEAP_PATH (as BUS_CLIMB_PATH: seconds, blocks out from the side, the feet's height in the bus).
+BUS_TOP = 3.28
+BUS_LEAP_LEN = 1.3
+BUS_LEAP_PATH = [(0.0, 0.6, 0.0), (0.25, 0.6, 0.0), (0.55, 0.45, 1.6), (0.8, 0.35, 1.45), (1.1, -0.2, BUS_TOP),
+                 (1.3, -0.5, BUS_TOP)]
+
+
+def leap_at(s):
+    return (keyed([(t, o) for t, o, _ in BUS_LEAP_PATH], s), keyed([(t, y) for t, _, y in BUS_LEAP_PATH], s))
+
+
+def bus_leap_fn(s):
+    out, y = leap_at(s)
+    ahead, edge = out * 16, (BUS_TOP - y) * 16
+    crouch = keyed([(0.0, 0), (0.12, -4.0), (0.25, -4.5), (0.35, 0), (1.0, 0), (1.12, -2.0), (1.3, 0)], s)
+    pitch = keyed([(0.0, 0), (0.25, -14), (0.4, 0), (0.8, 0), (0.95, -38), (1.1, -15), (1.3, 0)], s)
+    base = {'root': {'rot': (pitch, 0, 0), 'pos': (0, crouch, 0)}, 'torso': {'rot': (-6, 0, 0)}, 'chest': {'rot': (-4, 0, 0)},
+            'hi_head': {'rot': (14 + min(40.0, -pitch * 0.6), 0, 0)}, 'jaw': {'rot': (22, 0, 0)}}
+
+    def copy():
+        return {k: dict(v) for k, v in base.items()}
+    # crouched to spring: arms swung back, knees bent
+    a = copy()
+    for side, sx in (('right', 1), ('left', -1)):
+        hang_arm(a, side, sx, -35, -15, 10)
+        place_leg(a, side, sx, 2.0 if sx > 0 else 0.5)
+    # up at the edge: both hands on it, legs hanging
+    b = copy()
+    for side, sx in (('right', 1), ('left', -1)):
+        place_arm(b, side, sx, (edge + 0.5, -max(1.0, ahead - 0.6)), flare=14, curl=-25)
+        b[side + '_leg'] = {'rot': (6 if sx > 0 else -4, 0, 4 * sx)}
+        b[side + '_shin'] = {'rot': (-14 if sx > 0 else -6, 0, 0)}
+    # hauling over: hands pushing down on the roof, the right knee up onto it
+    c = copy()
+    for side, sx in (('right', 1), ('left', -1)):
+        place_arm(c, side, sx, (max(edge, -2.0) + 1.0, -max(2.0, ahead + 4.0)), flare=16, curl=-25)
+    place_leg(c, 'right', 1, 5.0, 5.0)
+    place_leg(c, 'left', -1, -0.5, 0.5)
+    # standing on the roof
+    d = copy()
+    for side, sx in (('right', 1), ('left', -1)):
+        hang_arm(d, side, sx, 40 if sx > 0 else 28, 62 if sx > 0 else 50, 10)
+        place_leg(d, side, sx, 1.0 if sx > 0 else 0.2)
+    if s < 0.45:
+        return mix(a, b, smooth((s - 0.25) / 0.2))
+    if s < 1.1:
+        return mix(b, c, smooth((s - 0.8) / 0.3))
+    return mix(c, d, smooth((s - 1.1) / 0.2))

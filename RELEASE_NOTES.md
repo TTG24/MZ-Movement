@@ -1,3 +1,12 @@
+# MZ-Movement 1.8.10
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.0.
+
+## New since 1.8.9
+
+- **Zombies up onto the bus's roof.** At a player up on the bus's roof, a zombie beside it crouches, springs up,
+  catches the roof's edge, hauls itself over and stands up there (bus_leap), then shuffles after them.
+
 # MZ-Movement 1.8.9
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.12.1.
