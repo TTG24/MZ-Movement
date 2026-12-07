@@ -1,8 +1,26 @@
 # MZ-Movement 1.8.11
 
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.2.
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.2 (and
+MZMovementPlugin 0.4.5).
 
-## Fixed since 1.8.10
+## New since 1.8.6
+
+- **Riding the bus.** On the MinecraftZombies bus you stand and walk about while it drives: in at its doors and up its
+  steps, along the aisle, up the ladder at the back onto its roof. It carries you with it, your view turning as it
+  turns; its walls, seats and roof are solid; when it drives into you, you're pushed out of its way; and you keep its
+  speed when you jump or step off. (Without the mod, players ride in its seats.)
+- **Zombies breaking into the bus.** A zombie at one of the bus's boarded windows hangs on by one hand on the sill, its
+  feet braced on the side, and tears the planks off one by one with the other, reaching up to each plank where it is,
+  yanking it away and flinging it aside as it comes off. With the boards gone it hauls itself up and dives in head
+  first, landing on the floor inside. In the bus it walks (or stands) as it really does, not as the bus carrying it
+  would make it look.
+- **Zombies up onto the bus's roof.** At a player up on the bus's roof, a zombie beside it crouches, springs up,
+  catches the roof's edge, hauls itself over and stands up there, then shuffles after them.
+- **Pack-a-Punch knuckles.** While your gun is in the Pack-a-Punch machine, your empty hands come up, lace their
+  fingers and push out, the knuckles cracking with each jab, then shake out and drop away. Other players see your arms
+  do it too.
+
+## Fixed
 
 - **Thrown off the bus by crouch-jumping.** Crouched, a jump lands you on a seat; standing up there put your head into
   the roof (Minecraft only looks at blocks for room to stand), and the bus then pushed you out of its roof the shortest
@@ -11,48 +29,6 @@ Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server'
   its roof or through one of its walls.
 - **Stuck while sneaking on the bus.** Minecraft saw no blocks under the bus's floor and took every step for one off an
   edge, so sneaking stopped you dead; on the bus it doesn't.
-
-# MZ-Movement 1.8.10
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.0.
-
-## New since 1.8.9
-
-- **Zombies up onto the bus's roof.** At a player up on the bus's roof, a zombie beside it crouches, springs up,
-  catches the roof's edge, hauls itself over and stands up there (bus_leap), then shuffles after them.
-
-# MZ-Movement 1.8.9
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.12.1.
-
-## New since 1.8.8
-
-- **Zombies breaking into the bus.** A zombie at one of the bus's boarded windows hangs on by one hand on the sill, its
-  feet braced on the side, and tears the planks off one by one with the other, reaching up to each plank where it is,
-  yanking it away and flinging it aside as it comes off. With the boards gone it hauls itself up and dives in head
-  first, landing on the floor inside. In the bus it walks (or stands) as it really does, not as the bus carrying it
-  would make it look.
-
-# MZ-Movement 1.8.8
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.11.0.
-
-## New since 1.8.7
-
-- **Riding the bus.** On the MinecraftZombies bus you stand and walk about while it drives: in at its doors and up its
-  steps, along the aisle, up the ladder at the back onto its roof. It carries you with it, your view turning as it
-  turns; its walls, seats and roof are solid; when it drives into you, you're pushed out of its way; and you keep its
-  speed when you jump or step off. (Without the mod, players ride in its seats.)
-
-# MZ-Movement 1.8.7
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.10.0.
-
-## New since 1.8.6
-
-- **Pack-a-Punch knuckles.** While your gun is in the Pack-a-Punch machine, your empty hands come up, lace their
-  fingers and push out, the knuckles cracking with each jab, then shake out and drop away. Other players see your arms
-  do it too.
 
 # MZ-Movement 1.8.6
 
