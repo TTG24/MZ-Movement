@@ -15,10 +15,11 @@ import java.util.List;
 /**
  * The gun handling sounds (the guns pack's mzguns:handling.*), played in time with the animations (GunAnim): a magazine
  * out and in, a bolt worked, a pump racked, shells pushed in, a break-action or a revolver's cylinder opened and closed.
- * Each is heard where the gun's holder is.
+ * Each is heard where the gun's holder is. Each gun has its own (mzguns:handling.<gun>.<sound>); a pack without them
+ * gives the shared ones (mzguns:handling.<sound>).
  */
 public final class GunSounds {
-	private record Due(int entity, long at, String sound) {
+	private record Due(int entity, long at, String gun, String sound) {
 	}
 
 	private static final List<Due> QUEUE = new ArrayList<>();
@@ -45,6 +46,7 @@ public final class GunSounds {
 			return;
 		}
 		String gunId = GunAnim.gunId(stack);
+		GUN.set(gunId);
 		float ticks = Math.max(1, payload.ticks());
 		if (payload.kind() == GunAnimPayload.SHOT) {
 			// working the action between shots
@@ -64,8 +66,15 @@ public final class GunSounds {
 			return; // (the server plays the drink's sounds, for everyone)
 		}
 		if (payload.kind() == GunAnimPayload.PICKUP) {
+			// looked over, then made ready the way it's worked
 			at(id, ticks * 0.3F, "inspect");
-			at(id, ticks * 0.7F, "charge");
+			at(id, ticks * 0.7F, switch (style) {
+				case BOLT -> "bolt_close";
+				case PUMP -> "pump";
+				case DOUBLE -> "break_close";
+				case REVOLVER -> "cyl_close";
+				default -> "charge";
+			});
 			return;
 		}
 		switch (style) {
@@ -102,6 +111,8 @@ public final class GunSounds {
 
 	/** The I key's inspect: a rattle as it's turned each way. */
 	public static void inspect(int entity) {
+		Minecraft mc = Minecraft.getInstance();
+		GUN.set(mc.level != null && mc.level.getEntity(entity) instanceof LivingEntity holder ? GunAnim.gunId(holder.getMainHandItem()) : null);
 		at(entity, GunAnim.INSPECT_TICKS * 0.12F, "inspect");
 		at(entity, GunAnim.INSPECT_TICKS * 0.5F, "inspect");
 	}
@@ -109,12 +120,23 @@ public final class GunSounds {
 	/** Right now, at this player (aiming down the sights: only they hear it). */
 	static void now(Minecraft mc, String sound) {
 		if (mc.level != null && mc.player != null) {
-			play(mc, mc.player, sound);
+			play(mc, mc.player, null, sound);
 		}
 	}
 
-	private static void play(Minecraft mc, Entity e, String sound) {
-		SoundEvent ev = SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("mzguns", "handling." + sound));
+	/** The gun's own sound when the pack has it (handling.m1911.mag_out), else the shared one (handling.mag_out). */
+	private static Identifier sound(Minecraft mc, String gun, String sound) {
+		if (gun != null) {
+			Identifier own = Identifier.fromNamespaceAndPath("mzguns", "handling." + gun + "." + sound);
+			if (mc.getSoundManager().getSoundEvent(own) != null) {
+				return own;
+			}
+		}
+		return Identifier.fromNamespaceAndPath("mzguns", "handling." + sound);
+	}
+
+	private static void play(Minecraft mc, Entity e, String gun, String sound) {
+		SoundEvent ev = SoundEvent.createVariableRangeEvent(sound(mc, gun, sound));
 		float pitch = 0.95F + java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 0.1F;
 		if (e == mc.player) {
 			// Your own gun: in your hands, so it stays with you. (Placed in the world at your body it was a point you turned
@@ -127,11 +149,14 @@ public final class GunSounds {
 		mc.level.playLocalSound(e.getX(), e.getY() + 1.2, e.getZ(), ev, SoundSource.PLAYERS, 0.8F, pitch, false);
 	}
 
+	/** The gun whose sounds at() is queueing (set by whoever queues them, before they do). */
+	private static final ThreadLocal<String> GUN = new ThreadLocal<>();
+
 	private static void at(int entity, float ticks, String sound) {
 		if (QUEUE.size() > 256) {
 			QUEUE.clear();
 		}
-		QUEUE.add(new Due(entity, System.nanoTime() + (long) (ticks * 50_000_000L), sound));
+		QUEUE.add(new Due(entity, System.nanoTime() + (long) (ticks * 50_000_000L), GUN.get(), sound));
 	}
 
 	private static void tick(Minecraft mc) {
@@ -149,7 +174,7 @@ public final class GunSounds {
 			}
 			Entity e = mc.level.getEntity(d.entity);
 			if (e != null) {
-				play(mc, e, d.sound);
+				play(mc, e, d.gun, d.sound);
 			}
 			return true;
 		});

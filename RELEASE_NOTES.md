@@ -1,3 +1,13 @@
+# MZ-Movement 1.8.14
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.1.
+
+## New since 1.8.13
+
+- **Each gun's own handling sounds.** Reloads, the bolt or pump between shots, inspecting and picking a gun up play that
+  gun's own sounds from the guns pack (mzguns:handling.<gun>.<sound>), the shared ones when the pack has none for it.
+  A gun picked up is made ready the way it's worked: a bolt closed, a pump racked, a break-action or cylinder shut.
+
 # MZ-Movement 1.8.13
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.0.
