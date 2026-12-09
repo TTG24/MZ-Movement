@@ -1,3 +1,14 @@
+# MZ-Movement 1.8.17
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.4.
+
+## Changed since 1.8.16
+
+- **Climbing in hand over hand.** barrier_climb: the right hand on the rail and the right leg over, stepping down
+  inside; then the left hand on it in its place and the left leg round; then away. It leans into the window only as
+  far as the block-high gap over the fence needs (about 60 degrees all told, before nearly 90), shoulders forward and
+  the head down, no longer hunched over with its head tipped back.
+
 # MZ-Movement 1.8.16
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.3.
