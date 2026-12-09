@@ -200,8 +200,10 @@ public final class ZombieModel {
 			leapAnim = null;
 		}
 		// At MinecraftZombies' bus: tearing a plank off or climbing in (the whole body's, in step with the server moving it),
-		// hanging on at a window, or inside, walking or standing by what the server says (the bus carries it)
-		BbModel.Animation busAct = leap != null && leap.name().startsWith("bus_") ? m.animations.get(leap.name()) : null;
+		// hanging on at a window, or inside, walking or standing by what the server says (the bus carries it). The same
+		// for climbing or diving in over an arena barrier's fence (barrier_climb / barrier_vault).
+		BbModel.Animation busAct = leap != null && (leap.name().startsWith("bus_") || leap.name().startsWith("barrier_"))
+			? m.animations.get(leap.name()) : null;
 		if (busAct != null && leap.seconds() > busAct.length) {
 			ZombieKinds.done(id);
 			busAct = null;

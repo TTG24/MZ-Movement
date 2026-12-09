@@ -1,3 +1,14 @@
+# MZ-Movement 1.8.13
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.0.
+
+## New since 1.8.12
+
+- **Zombies climbing in over a barrier's fence.** With the boards torn off, a zombie climbs over the fence: hands on the
+  rail, a leg over, astride it hunched under the window's top, the other leg over, standing up inside (barrier_climb,
+  the server's act 16). A sprinter dives over it instead, hands planted on the rail, knees tucked, landing running
+  (barrier_vault, act 17). Both are in every zombie model (and the server's, for players without the mod).
+
 # MZ-Movement 1.8.12
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.13.3.

@@ -65,6 +65,11 @@ public final class ZombieKinds {
 				ACTS.put(p.entityId(), new Act("bus_leap", System.nanoTime()));
 				return;
 			}
+			if (p.action() == 16 || p.action() == 17) {
+				// in over an arena barrier's fence: climbing over it, or a sprinter diving over it
+				ACTS.put(p.entityId(), new Act(p.action() == 16 ? "barrier_climb" : "barrier_vault", System.nanoTime()));
+				return;
+			}
 			if (p.action() >= 7 && p.action() <= 12) {
 				// tearing plank 1..5 off a bus window, or climbing in through it
 				ACTS.put(p.entityId(), new Act(p.action() == 12 ? "bus_climb" : "bus_tear_" + (p.action() - 6), System.nanoTime()));
