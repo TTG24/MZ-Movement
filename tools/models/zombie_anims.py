@@ -936,18 +936,12 @@ def bus_leap_fn(s):
 # --------------------------------------------------------------------------------------------------------- barriers
 # In over an arena barrier's fence, its boards torn off (MinecraftZombies' BarrierClimbs). The fence stands in the bottom
 # block of a window two blocks high (its top rail at FENCE_TOP), so the way in is the one-block gap over it, under the
-# lintel (GAP_TOP). barrier_climb: hands on the rail, hauled up on them, the right leg swung over, straddling the rail
-# hunched under the lintel, the left leg brought over, and standing up inside. barrier_vault (sprinters): a dive through
-# the gap, hands planted on the rail, body flat, knees tucked over it, landing running on the inside.
+# lintel (GAP_TOP). barrier_climb_1..3 (below): over it side on, a leg at a time. barrier_vault (sprinters): a dive
+# through the gap, hands planted on the rail, body flat, knees tucked over it, landing running on the inside.
 # The server moves the zombie along these paths as they play: (seconds, blocks out from the middle of the fence on the
 # zombies' side (- inside), the feet's height above the floor). Keep them in step with BarrierClimbs in MinecraftZombies.
 FENCE_TOP = 16.0
 GAP_TOP = 32.0
-BARRIER_CLIMB_LEN = 1.65
-# (holding itself up on the rail, its hips just over the top of it, a leg goes over and steps in, then the other: the
-# legs cross it folded and high, never through it)
-BARRIER_CLIMB_PATH = [(0.0, 0.85, 0.0), (0.3, 0.64, 0.0), (0.6, 0.5, 0.32), (0.85, 0.03, 0.34), (1.05, -0.16, 0.34),
-                      (1.25, -0.32, 0.32), (1.42, -0.5, 0.18), (1.65, -0.85, 0.0)]
 BARRIER_VAULT_LEN = 0.8
 BARRIER_VAULT_PATH = [(0.0, 1.9, 0.0), (0.15, 1.25, 0.12), (0.32, 0.5, 0.55), (0.48, -0.3, 0.6), (0.65, -1.05, 0.05),
                       (0.8, -1.6, 0.0)]
@@ -974,84 +968,6 @@ def rail(s, path, ahead=0.0):
     """The top of the rail from the feet at time s (y, z in the side view: z back), `ahead` pixels nearer than its middle."""
     out, y = path_at(path, s)
     return FENCE_TOP - y * 16 + 1.8, -(out * 16 - ahead)
-
-
-def barrier_climb_fn(s):
-    """Over the fence, side by side as one steps over a rail: the right hand on it, held up on that arm, the right leg
-    swung over and stepping down inside; then the left hand on it in its place, the left leg brought over; and away at
-    the players. Leaning only as far as the window's top needs (the gap over the fence is a block), the head level."""
-    P = BARRIER_CLIMB_PATH
-
-    def body(torso, chest, head, jaw=22):
-        return {'root': about_hips(0), 'torso': {'rot': (torso, 0, 0)}, 'chest': {'rot': (chest, 0, 0)},
-                'hi_head': {'rot': (head, 0, 0)}, 'jaw': {'rot': (jaw, 0, 0)}}
-
-    def hold(p, side, ahead, flare=16):
-        place_arm(p, side, 1 if side == 'right' else -1, rail(s, P, ahead), flare=flare, curl=-25)
-
-    floor = -path_at(P, s)[1] * 16  # the floor, from the feet
-    # at the fence: the right hand on the rail, the left reaching on in front
-    a = body(LEAN_A, -10, -4)
-    hold(a, 'right', 1.5)
-    hang_arm(a, 'left', -1, 55, 75, 14)
-    for side, sx in (('right', 1), ('left', -1)):
-        place_leg(a, side, sx, 1.2 if sx > 0 else 0.0, 0.0)
-    # held up on the right arm: the right knee brought up over the rail, its shin folded under it; the left up behind
-    b = body(LEAN_B, CHEST, HEAD)
-    hold(b, 'right', 2.0, 20)
-    hang_arm(b, 'left', -1, 70, 90, 16)
-    leg(b, 'right', 1, 115, 165, out=16)
-    leg(b, 'left', -1, -75, 120, out=14)
-    # the right leg past the rail and stepping down inside; still on the right arm
-    c = body(LEAN_C, CHEST, HEAD)
-    hold(c, 'right', -2.0, 26)
-    hang_arm(c, 'left', -1, 60, 85, 18)
-    place_leg(c, 'right', 1, 6.0, floor)
-    leg(c, 'left', -1, -75, 100, out=45)
-    # the left hand on the rail in its place, the right reaching on: the left leg swung out to the side and up
-    c1 = body(LEAN_C, CHEST, HEAD)
-    hold(c1, 'left', -3.0, 24)
-    hang_arm(c1, 'right', 1, 60, 85, 16)
-    place_leg(c1, 'right', 1, 4.0, floor)
-    leg(c1, 'left', -1, -40, 100, out=88)
-    # held up on the left arm, the left leg round in front over the rail
-    c2 = body(LEAN_C + 4, CHEST + 2, HEAD)
-    hold(c2, 'left', -4.0, 22)
-    hang_arm(c2, 'right', 1, 62, 85, 16)
-    place_leg(c2, 'right', 1, 2.5, floor)
-    leg(c2, 'left', -1, 35, 50, out=75)
-    # letting go, the left coming down
-    d = body(-18, -8, 14)
-    hang_arm(d, 'right', 1, 55, 78, 16)
-    hang_arm(d, 'left', -1, 40, 62, 16)
-    place_leg(d, 'right', 1, 0.0, floor)
-    leg(d, 'left', -1, 70, 50, out=25)
-    # down inside and away: leaning into a run, arms out for the players
-    e = body(-18, -8, 22, 30)
-    hang_arm(e, 'right', 1, 70, 90, 12)
-    hang_arm(e, 'left', -1, 55, 80, 12)
-    place_leg(e, 'right', 1, -0.5)
-    place_leg(e, 'left', -1, 3.5, 1.0)
-    if s < 0.3:
-        return a
-    if s < 0.6:
-        return mix(a, b, smooth((s - 0.3) / 0.3))
-    if s < 0.85:
-        return b  # (carried over the rail as it is, the right leg folded, until its knee is past it)
-    if s < 1.05:
-        return mix(b, c, smooth((s - 0.85) / 0.2))
-    if s < 1.15:
-        return mix(c, c1, smooth((s - 1.05) / 0.1))
-    if s < 1.25:
-        return mix(c1, c2, smooth((s - 1.15) / 0.1))
-    if s < 1.42:
-        return mix(c2, d, smooth((s - 1.25) / 0.17))
-    return mix(d, e, smooth((s - 1.42) / 0.23))
-
-
-# leaning into the window, shoulders forward and the head down (looking ahead, not tipped back): as little as keeps the
-# head under the window's top with the hips just over the rail (worked out for the highest the feet go)
-LEAN_A, LEAN_B, LEAN_C, CHEST, HEAD = -24, -37, -37, -24, -14
 
 
 def barrier_vault_fn(s):
@@ -1106,3 +1022,222 @@ def barrier_vault_fn(s):
     if s < 0.65:
         return mix(d, e, smooth((s - 0.48) / 0.17))
     return mix(e, f, smooth((s - 0.65) / 0.15))
+
+
+# --------------------------------------------------------------------------------------------- over the fence side on
+# barrier_climb_1..3: over the fence side on, as one steps over a rail, not bent over it. Turned side on to it, one hand
+# on the rail, leaning away from the window and the near leg swung up sideways over the rail and down inside; astride it,
+# ducking under the window's top as the weight goes over onto that leg; leaning the other way, the other hand on the
+# rail, the other leg swung over; turned back to face in, and away at the players. (Leaning out to the side also takes
+# the head out from under the window's top: the gap over the fence is only a block.) 1 leads with the right leg, 2 is its
+# mirror (the left), 3 a quicker, wilder one: a hop up onto it, a deeper lean, the free arm clawing.
+# The server moves the zombie along BARRIER_CLIMB_PATH (1 and 2) or BARRIER_CLIMB3_PATH (3), as before.
+SIDE_LEN = 1.7
+SIDE_PATH = [(0.0, 0.85, 0.0), (0.3, 0.68, 0.33), (0.45, 0.6, 0.39), (0.6, 0.5, 0.4), (0.9, 0.08, 0.39),
+             (1.05, -0.08, 0.37), (1.2, -0.3, 0.35), (1.35, -0.55, 0.3), (1.5, -0.68, 0.12), (1.7, -0.92, 0.0)]
+HOP = 0.82  # how much quicker 3 is
+BARRIER_CLIMB_PATH = SIDE_PATH
+BARRIER_CLIMB3_PATH = [(round(t * HOP, 3), o, y) for t, o, y in SIDE_PATH]
+BARRIER_CLIMB_LEN, BARRIER_CLIMB3_LEN = SIDE_LEN, round(SIDE_LEN * HOP, 3)
+TURN = 90.0  # side on: the right side to the fence
+
+
+def _rotz(x, y, deg, pivot_y):
+    """(x, y) turned about z through (0, pivot_y) by a Blockbench Z angle (positive takes the top towards -x)."""
+    a = math.radians(deg)
+    y -= pivot_y
+    return x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a) + pivot_y
+
+
+def side_arm(p, side, target, lift):
+    """Two-bone IK across the body (x, y: x to its right, y up from the feet): the shoulder's arm reaching `target`,
+    turned out to the side (the body's lean, torso and chest Z, taken into account). The hand on whatever it holds."""
+    sx = 1 if side == 'right' else -1
+    roll_t, roll_c = p['torso']['rot'][2], p['chest']['rot'][2]
+    x, y = _rotz(5 * sx, 22, roll_c, 17.5)
+    x, y = _rotz(x, y, roll_t, 12)
+    y += lift
+    dx, dy = target[0] - x, target[1] - y
+    r = min(ARM_UPPER + ARM_LOWER - 0.01, max(abs(ARM_UPPER - ARM_LOWER) + 0.01, math.hypot(dx, dy)))
+    line = math.degrees(math.atan2(dx, -dy))  # 0 straight down, + towards +x
+    a = math.degrees(math.acos((ARM_UPPER ** 2 + r * r - ARM_LOWER ** 2) / (2 * ARM_UPPER * r)))
+    b = math.degrees(math.acos((ARM_LOWER ** 2 + r * r - ARM_UPPER ** 2) / (2 * ARM_LOWER * r)))
+    # the elbow bending out, away from the body
+    upper, lower = (line + a, line - b) if sx > 0 else (line - a, line + b)
+    p[side + '_arm'] = {'rot': (0, 0, upper - roll_t - roll_c)}
+    p[side + '_forearm'] = {'rot': (0, 0, lower - upper)}
+    p[side + '_hand'] = {'rot': (0, 0, 0)}
+
+
+def mirror(p):
+    """The same pose the other way round: right and left swapped, turned and leaning the other way."""
+    out = {}
+    for bone, ch in p.items():
+        name = bone.replace('right', '#').replace('left', 'right').replace('#', 'left')
+        out[name] = {}
+        for k, v in ch.items():
+            if k == 'rot':
+                out[name][k] = (v[0], -v[1], -v[2])
+            elif k == 'pos':
+                out[name][k] = (-v[0], v[1], v[2])
+            else:
+                out[name][k] = v
+    return out
+
+
+def side_climb_fn(wild=False):
+    path = BARRIER_CLIMB3_PATH if wild else SIDE_PATH
+    k = HOP if wild else 1.0
+    lean = 52 if wild else 44
+
+    def f(s):
+        u = s / k  # (the moments below are 1's: 3 runs them quicker)
+        out, y = path_at(path, s)
+        lift = y * 16
+        fence = out * 16          # the fence, across the body (side on, its right side to it)
+        rail_y = FENCE_TOP - lift  # the top of the rail, from the hips' feet
+
+        def body(turn, pitch, roll, head_turn, head=10, jaw=22):
+            return {'root': {'rot': (0, turn, 0), 'pos': (0, 0, 0)},
+                    'torso': {'rot': (pitch, 0, roll)}, 'chest': {'rot': (pitch * 0.4, 0, roll * 0.35)},
+                    'hi_head': {'rot': (head, head_turn, -roll * 0.5)}, 'jaw': {'rot': (jaw, 0, 0)}}
+
+        def claw(p, side, up):
+            sx = 1 if side == 'right' else -1
+            hang_arm(p, side, sx, up, up + 25, 22)
+
+        def free(p, side):
+            if wild:
+                w = math.sin(u * 14)
+                claw(p, side, 95 + 25 * w)
+            else:
+                claw(p, side, 60)
+
+        # walking up to it, still facing in, the right hand going to the rail
+        a = body(0, -10, 0, 0)
+        place_arm(a, 'right', 1, rail(s, path, 1.5), flare=14, curl=-25)
+        free(a, 'left')
+        place_leg(a, 'right', 1, 1.2, 0.0)
+        place_leg(a, 'left', -1, 0.0, 0.0)
+        # pulled up on the rail as it turns side on, the right knee tucked up (forward, along the window, clear of the
+        # rail) until its hips are over the rail's top
+        a2 = body(TURN * 0.85, -8, lean * 0.5, -30)
+        side_arm(a2, 'right', (fence, rail_y + 1.5), 0)
+        free(a2, 'left')
+        a2['right_leg'] = {'rot': (95, 0, 20)}
+        a2['right_shin'] = {'rot': (-110, 0, 0)}
+        a2['right_foot'] = {'rot': (15, 0, 0)}
+        a2['left_leg'] = {'rot': (-10, 0, -6)}
+        a2['left_shin'] = {'rot': (-20, 0, 0)}
+        # swinging out to the side, the shin still folded under it
+        a3 = body(TURN, -7, lean * 0.8, -36)
+        side_arm(a3, 'right', (fence, rail_y + 1.5), 0)
+        free(a3, 'left')
+        a3['right_leg'] = {'rot': (55, 0, 75)}
+        a3['right_shin'] = {'rot': (-100, 0, 0)}
+        a3['right_foot'] = {'rot': (10, 0, 0)}
+        a3['left_leg'] = {'rot': (-6, 0, -8)}
+        a3['left_shin'] = {'rot': (-14, 0, 0)}
+        # side on, the right hand on the rail beside it, leaning away, the right leg swung out sideways over the rail
+        b = body(TURN, -6, lean, -40)
+        side_arm(b, 'right', (fence, rail_y + 1.5), 0)
+        free(b, 'left')
+        b['right_leg'] = {'rot': (0, 0, 95)}
+        b['right_shin'] = {'rot': (0, 0, 0)}
+        b['right_foot'] = {'rot': (0, 0, 0)}
+        b['left_leg'] = {'rot': (0, 0, -8)}
+        b['left_shin'] = {'rot': (-10, 0, 0)}
+        b['left_foot'] = {'rot': (10, 0, 0)}
+        # astride it, still leaning away: the right leg down inside, the left out behind
+        c = body(TURN, -8, lean * 0.9, -50)
+        side_arm(c, 'right', (fence + 1.5, rail_y + 1.5), 0)
+        free(c, 'left')
+        c['right_leg'] = {'rot': (0, 0, 32)}
+        c['right_shin'] = {'rot': (-12, 0, 0)}
+        c['left_leg'] = {'rot': (0, 0, -32)}
+        c['left_shin'] = {'rot': (-12, 0, 0)}
+        # ducking under the window's top as the weight goes over onto the right leg, both hands down on the rail
+        d = body(TURN, -62, 0, -30, head=40)
+        side_arm(d, 'right', (fence + 3, rail_y + 1.5), 0)
+        side_arm(d, 'left', (fence - 3, rail_y + 1.5), 0)
+        d['right_leg'] = {'rot': (0, 0, 26)}
+        d['left_leg'] = {'rot': (0, 0, -40)}
+        d['left_shin'] = {'rot': (-20, 0, 0)}
+        # leaning the other way, in over the right leg, the left hand on the rail: the left leg swung up over it
+        e = body(TURN, -6, -lean, -60)
+        side_arm(e, 'left', (fence, rail_y + 1.5), 0)
+        free(e, 'right')
+        e['right_leg'] = {'rot': (0, 0, 10)}
+        e['right_shin'] = {'rot': (-8, 0, 0)}
+        e['left_leg'] = {'rot': (0, 0, -95)}
+        e['left_shin'] = {'rot': (0, 0, 0)}
+        # turning on the right foot to face in, the left leg carried round high, over the rail, knee up in front
+        f2 = body(TURN * 0.25, -32, -14, -10, head=24)  # (still ducked under the window's top)
+        claw(f2, 'right', 60)
+        claw(f2, 'left', 50)
+        place_leg(f2, 'right', 1, 0.5, -lift)
+        f2['left_leg'] = {'rot': (95, 0, -15)}
+        f2['left_shin'] = {'rot': (-85, 0, 0)}
+        f2['left_foot'] = {'rot': (-10, 0, 0)}
+        # facing in, the left foot coming down in front
+        g = body(0, -14, 0, 0)
+        claw(g, 'right', 55)
+        claw(g, 'left', 45)
+        place_leg(g, 'right', 1, 0.5, -lift)
+        place_leg(g, 'left', -1, 3.0, -lift + 2.0)
+        # away at the players, leaning into a run
+        h = body(0, -20, 0, 0, head=24, jaw=30)
+        claw(h, 'right', 70)
+        claw(h, 'left', 55)
+        place_leg(h, 'right', 1, -0.5)
+        place_leg(h, 'left', -1, 3.5, 1.0)
+        if wild:
+            # a hop up onto it: crouched to spring as it turns; the head lolling about all the way; landing in a stumble,
+            # down on one knee for a moment, lurching on
+            b['torso']['rot'] = (-14, 0, lean)
+            loll = 14 * math.sin(u * 9)
+            for pose in (a2, a3, b, c, e, f2):
+                hx, hy, hz = pose['hi_head']['rot']
+                pose['hi_head'] = {'rot': (hx, hy + loll, hz + loll * 0.8)}
+            g['torso'] = {'rot': (-30, 0, 12)}
+            place_leg(g, 'right', 1, 0.5, -lift)
+            place_leg(g, 'left', -1, 4.5, -lift + 4.0)
+            h['torso'] = {'rot': (-28, 0, -8)}
+        if u < 0.3:
+            return mix(a, a2, smooth(u / 0.3))
+        if u < 0.45:
+            return mix(a2, a3, smooth((u - 0.3) / 0.15))
+        if u < 0.6:
+            return mix(a3, b, smooth((u - 0.45) / 0.15))
+        if u < 0.9:
+            return mix(b, c, smooth((u - 0.6) / 0.3))
+        # (still leaning out as it starts to duck, and already leaning the other way as it comes up: the head goes down
+        # and round under the window's top, never straight up through it)
+        cd = mix(c, d, 0.5)
+        cd['torso'] = {'rot': (-56, 0, lean * 0.6)}
+        cd['chest'] = {'rot': (-22, 0, lean * 0.2)}
+        de = mix(d, e, 0.5)
+        de['torso'] = {'rot': (-56, 0, -lean * 0.6)}
+        de['chest'] = {'rot': (-22, 0, -lean * 0.2)}
+        if u < 0.97:
+            return mix(c, cd, smooth((u - 0.9) / 0.07))
+        if u < 1.05:
+            return mix(cd, d, smooth((u - 0.97) / 0.08))
+        if u < 1.12:
+            return mix(d, de, smooth((u - 1.05) / 0.07))
+        if u < 1.2:
+            return mix(de, e, smooth((u - 1.12) / 0.08))
+        if u < 1.35:
+            return mix(e, f2, smooth((u - 1.2) / 0.15))
+        if u < 1.5:
+            return mix(f2, g, smooth((u - 1.35) / 0.15))
+        return mix(g, h, smooth((u - 1.5) / 0.2))
+    return f
+
+
+def barrier_climb_variants():
+    """(name, length, the pose at time s) of the three ways over (and barrier_climb, for mods before 1.8.18: 1's)."""
+    one = side_climb_fn()
+    return [('barrier_climb', SIDE_LEN, one), ('barrier_climb_1', SIDE_LEN, one),
+            ('barrier_climb_2', SIDE_LEN, lambda s: mirror(one(s))),
+            ('barrier_climb_3', BARRIER_CLIMB3_LEN, side_climb_fn(True))]

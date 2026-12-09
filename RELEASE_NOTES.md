@@ -1,3 +1,16 @@
+# MZ-Movement 1.8.18
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.5.
+
+## Changed since 1.8.17
+
+- **Zombies climb over a barrier's fence side on, three ways.** No more bending over it: a zombie turns side on with
+  a hand on the rail, leans away from the window and swings its near leg up and over sideways, straddles the rail,
+  ducks under the window's top as its weight goes over, then leans the other way and carries its other leg round over
+  the rail as it turns to face in, and comes on. barrier_climb_1 leads with the right leg, 2 with the left, 3 is
+  quicker and wilder (a hop up, a deeper lean, the free arm clawing, the head lolling, a stumble as it lands). The
+  server picks one each time (acts 16, 18, 19).
+
 # MZ-Movement 1.8.17
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.4.
