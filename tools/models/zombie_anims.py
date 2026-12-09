@@ -944,8 +944,10 @@ def bus_leap_fn(s):
 FENCE_TOP = 16.0
 GAP_TOP = 32.0
 BARRIER_CLIMB_LEN = 1.8
-BARRIER_CLIMB_PATH = [(0.0, 0.85, 0.0), (0.3, 0.75, 0.0), (0.75, 0.4, 0.3), (1.05, 0.05, 0.32), (1.4, -0.35, 0.18),
-                      (1.8, -0.85, 0.0)]
+# (hauled up on the arms until the hips are above the top rail before a leg goes over it: the legs cross it folded and
+# high, never through it)
+BARRIER_CLIMB_PATH = [(0.0, 0.85, 0.0), (0.35, 0.65, 0.0), (0.65, 0.42, 0.42), (0.95, 0.02, 0.47), (1.1, -0.06, 0.46),
+                      (1.35, -0.3, 0.44), (1.55, -0.5, 0.3), (1.8, -0.85, 0.0)]
 BARRIER_VAULT_LEN = 0.8
 BARRIER_VAULT_PATH = [(0.0, 1.9, 0.0), (0.15, 1.25, 0.12), (0.32, 0.5, 0.55), (0.48, -0.3, 0.6), (0.65, -1.05, 0.05),
                       (0.8, -1.6, 0.0)]
@@ -971,51 +973,65 @@ def leg(p, side, sx, thigh, shin, out=6.0, foot=None):
 def rail(s, path, ahead=0.0):
     """The top of the rail from the feet at time s (y, z in the side view: z back), `ahead` pixels nearer than its middle."""
     out, y = path_at(path, s)
-    return FENCE_TOP - y * 16 + 0.6, -(out * 16 - ahead)
+    return FENCE_TOP - y * 16 + 1.8, -(out * 16 - ahead)
 
 
 def barrier_climb_fn(s):
     P = BARRIER_CLIMB_PATH
 
-    def body(pitch, torso, chest, head, jaw=20):
-        return {'root': about_hips(pitch), 'torso': {'rot': (torso, 0, 0)}, 'chest': {'rot': (chest, 0, 0)},
+    def body(torso, chest, head, jaw=20):
+        return {'root': about_hips(0), 'torso': {'rot': (torso, 0, 0)}, 'chest': {'rot': (chest, 0, 0)},
                 'hi_head': {'rot': (head, 0, 0)}, 'jaw': {'rot': (jaw, 0, 0)}}
 
-    # at the fence: leaning over it, both hands on the rail
-    a = body(0, -22, -10, 26)
+    def hands(p, ahead, flare=14):
+        for side, sx in (('right', 1), ('left', -1)):
+            place_arm(p, side, sx, rail(s, P, ahead), flare=flare, curl=-25)
+
+    # at the fence: leaning over it, both hands on the top rail, knees a little bent to spring
+    a = body(-26, -12, 30)
+    hands(a, 1.5)
     for side, sx in (('right', 1), ('left', -1)):
-        place_arm(a, side, sx, rail(s, P, 1.5), flare=12, curl=-20)
-        place_leg(a, side, sx, 1.5 if sx > 0 else 0.0)
-    # hauled up on straight arms, the right knee up over the rail, the left leg hanging
-    b = body(0, -55, -24, 62)
-    for side, sx in (('right', 1), ('left', -1)):
-        place_arm(b, side, sx, rail(s, P, 2.0), flare=16, curl=-25)
-    leg(b, 'right', 1, 96, 78, out=22)
-    leg(b, 'left', -1, 4, 14, out=-2)
-    # astride the rail, hunched under the lintel: hands on the rail before it, the right leg down inside, the left out
-    c = body(0, -64, -28, 74)
-    for side, sx in (('right', 1), ('left', -1)):
-        place_arm(c, side, sx, rail(s, P, -2.0), flare=26, curl=-25)
-    leg(c, 'right', 1, 34, 18, out=14)
-    leg(c, 'left', -1, -32, 6, out=14)
-    # the left leg brought over: its knee up over the rail, weight going onto the right leg inside
-    d = body(0, -50, -22, 60)
-    for side, sx in (('right', 1), ('left', -1)):
-        place_arm(d, side, sx, rail(s, P, -5.0), flare=22, curl=-25)
+        place_leg(a, side, sx, 1.2 if sx > 0 else 0.0, 0.0)
+    # hauled up on straight arms: the right knee brought up and forward over the rail, its shin folded right up under the
+    # thigh; the left leg held up behind
+    b = body(-58, -26, 66)
+    hands(b, 2.0, 18)
+    leg(b, 'right', 1, 100, 160, out=16)
+    leg(b, 'left', -1, -50, 110, out=10)  # (held up behind, knee bent: it trails over the rail, not through it)
+    # astride the rail, its hips above it, hunched under the lintel: the right leg down on the inside (unfolded only once
+    # its knee is past the rail), the left behind
+    c = body(-70, -30, 78)
+    hands(c, -2.0, 26)
+    leg(c, 'right', 1, 40, 22, out=14)
+    leg(c, 'left', -1, -50, 30, out=40)
+    # the left leg swung out to the side and up, knee bent: it comes round over the rail high, as one steps over a rail
+    c2 = body(-66, -28, 74)
+    hands(c2, -4.0, 24)
+    leg(c2, 'right', 1, 18, 12, out=10)
+    leg(c2, 'left', -1, -30, 100, out=85)
+    # brought round in front, the knee up, then down inside
+    d = body(-48, -22, 58)
+    hands(d, -6.0, 20)
     place_leg(d, 'right', 1, 1.0, -path_at(P, s)[1] * 16)
-    leg(d, 'left', -1, 92, 84, out=24)
+    leg(d, 'left', -1, 80, 60, out=35)
     # inside, standing up
-    e = body(0, -12, -6, 18)
+    e = body(-12, -6, 18)
     for side, sx in (('right', 1), ('left', -1)):
         hang_arm(e, side, sx, 42 if sx > 0 else 30, 64 if sx > 0 else 52, 10)
         place_leg(e, side, sx, 1.5 if sx > 0 else 0.2)
-    if s < 0.75:
-        return mix(a, b, smooth((s - 0.3) / 0.45))
-    if s < 1.05:
-        return mix(b, c, smooth((s - 0.75) / 0.3))
-    if s < 1.4:
-        return mix(c, d, smooth((s - 1.05) / 0.35))
-    return mix(d, e, smooth((s - 1.4) / 0.4))
+    if s < 0.35:
+        return a
+    if s < 0.65:
+        return mix(a, b, smooth((s - 0.35) / 0.3))
+    if s < 0.95:
+        return b  # (carried over the rail as it is, the right leg folded, until its knee is past it)
+    if s < 1.1:
+        return mix(b, c, smooth((s - 0.95) / 0.15))
+    if s < 1.35:
+        return mix(c, c2, smooth((s - 1.1) / 0.25))
+    if s < 1.55:
+        return mix(c2, d, smooth((s - 1.35) / 0.2))
+    return mix(d, e, smooth((s - 1.55) / 0.25))
 
 
 def barrier_vault_fn(s):
@@ -1047,8 +1063,8 @@ def barrier_vault_fn(s):
     d = body(-62, -6, -4, 62)
     for side, sx in (('right', 1), ('left', -1)):
         hang_arm(d, side, sx, 118, 128, 16)
-    leg(d, 'right', 1, 110, 120, out=10)
-    leg(d, 'left', -1, 100, 115, out=10)
+    leg(d, 'right', 1, 110, 140, out=10)
+    leg(d, 'left', -1, 100, 140, out=10)
     # landing: feet out front, crouched
     e = body(-14, -16, -8, 34)
     for side, sx in (('right', 1), ('left', -1)):

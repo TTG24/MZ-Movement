@@ -1,3 +1,13 @@
+# MZ-Movement 1.8.15
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.2.
+
+## Fixed since 1.8.14
+
+- **Zombies climbing in over a barrier no longer pass through the fence.** barrier_climb was redone: hauled up on the
+  arms until the hips are over the top rail, the first leg goes over folded and high, the trailing one is held up behind,
+  and the second leg comes round out to the side, over the rail, not through it.
+
 # MZ-Movement 1.8.14
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.1.
