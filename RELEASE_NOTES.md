@@ -1,3 +1,17 @@
+# MZ-Movement 1.8.19
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.6 (the first
+version that sends the player panel).
+
+## New since 1.8.18
+
+- **A player panel in the bottom-right corner, Black Ops zombies style.** A live 3D portrait of you (head and
+  shoulders, your own skin and cosmetics, slowly swaying) in a dark red frame, your points in big numbers with a green
+  "+10" or red "-950" floating off them as they change, and a red health bar under them that eases down with a pale
+  trail when you're hit, flashes and pulses when low. Your teammates sit above it, one row each: their face, name and
+  points (red and blinking while downed, greyed out while dead). Shown only in a game (the server's tacticalmovement:hud
+  message); while it's up the vanilla hearts, hunger and armour are hidden. Hidden with F1 and in the game-over cutscene.
+
 # MZ-Movement 1.8.18
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.5.
