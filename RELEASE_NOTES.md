@@ -2,66 +2,17 @@
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.5.
 
-## Changed since 1.8.17
+## New since 1.8.12
 
-- **Zombies climb over a barrier's fence side on, three ways.** No more bending over it: a zombie turns side on with
-  a hand on the rail, leans away from the window and swings its near leg up and over sideways, straddles the rail,
-  ducks under the window's top as its weight goes over, then leans the other way and carries its other leg round over
-  the rail as it turns to face in, and comes on. barrier_climb_1 leads with the right leg, 2 with the left, 3 is
-  quicker and wilder (a hop up, a deeper lean, the free arm clawing, the head lolling, a stumble as it lands). The
-  server picks one each time (acts 16, 18, 19).
-
-# MZ-Movement 1.8.17
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.4.
-
-## Changed since 1.8.16
-
-- **Climbing in hand over hand.** barrier_climb: the right hand on the rail and the right leg over, stepping down
-  inside; then the left hand on it in its place and the left leg round; then away. It leans into the window only as
-  far as the block-high gap over the fence needs (about 60 degrees all told, before nearly 90), shoulders forward and
-  the head down, no longer hunched over with its head tipped back.
-
-# MZ-Movement 1.8.16
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.3.
-
-## Changed since 1.8.15
-
-- **Zombies step in over a barrier's fence.** barrier_climb: hands on the rail, holding itself up on its arms, one leg
-  swung over and stepping down inside, the other brought round after it, then away at the players, leaning into a run.
-  Still clear of the fence's rails and the window's top.
-
-# MZ-Movement 1.8.15
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.2.
-
-## Fixed since 1.8.14
-
-- **Zombies climbing in over a barrier no longer pass through the fence.** barrier_climb was redone: hauled up on the
-  arms until the hips are over the top rail, the first leg goes over folded and high, the trailing one is held up behind,
-  and the second leg comes round out to the side, over the rail, not through it.
-
-# MZ-Movement 1.8.14
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.1.
-
-## New since 1.8.13
-
+- **Zombies climb in over a barrier's fence.** With the boards torn off, a zombie climbs over the fence side on, one of
+  three ways (barrier_climb_1..3, the server's acts 16, 18 and 19): a hand on the rail, leaning away from the window, a
+  leg swung up and over sideways; ducking under the window's top as its weight goes over; the other leg carried round
+  over the rail as it turns to face in; then on at the players. One leads with the right leg, one with the left, one is
+  quicker and wilder. A sprinter dives over instead, hands planted on the rail, knees tucked, landing running
+  (barrier_vault, act 17). Checked against the fence's rails and the window's top: nothing passes through them.
 - **Each gun's own handling sounds.** Reloads, the bolt or pump between shots, inspecting and picking a gun up play that
   gun's own sounds from the guns pack (mzguns:handling.<gun>.<sound>), the shared ones when the pack has none for it.
   A gun picked up is made ready the way it's worked: a bolt closed, a pump racked, a break-action or cylinder shut.
-
-# MZ-Movement 1.8.13
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.0.
-
-## New since 1.8.12
-
-- **Zombies climbing in over a barrier's fence.** With the boards torn off, a zombie climbs over the fence: hands on the
-  rail, a leg over, astride it hunched under the window's top, the other leg over, standing up inside (barrier_climb,
-  the server's act 16). A sprinter dives over it instead, hands planted on the rail, knees tucked, landing running
-  (barrier_vault, act 17). Both are in every zombie model (and the server's, for players without the mod).
 
 # MZ-Movement 1.8.12
 
