@@ -146,6 +146,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		ClientPlayNetworking.registerGlobalReceiver(com.mzcod.tacticalmovement.network.DownedPayload.TYPE, (payload, context) -> {
 			if (context.client().player != null) {
 				int level = Math.max(0, Math.min(9, payload.level()));
+				PlayerHud.setDowned(level > 0);
 				ScreenFx.base(level == 0
 					? java.util.List.of()
 					: java.util.List.of(TacticalMovement.id("grayscale_" + level)));
@@ -563,6 +564,17 @@ public final class TacticalMovementClient implements ClientModInitializer {
 						return 1;
 					})))
 				.then(screenFxCommand())
+				// /tacticaledbg hud [on|off|points <change>]: the player panel with made-up points and teammates
+				.then(ClientCommands.literal("hud")
+					.executes(ctx -> { PlayerHud.preview(true); send(ctx, "player panel preview on (hurt yourself: /damage @s 4)"); return 1; })
+					.then(ClientCommands.literal("on").executes(ctx -> { PlayerHud.preview(true); send(ctx, "player panel preview on"); return 1; }))
+					.then(ClientCommands.literal("off").executes(ctx -> { PlayerHud.preview(false); send(ctx, "player panel preview off"); return 1; }))
+					.then(ClientCommands.literal("points")
+						.then(ClientCommands.argument("change", com.mojang.brigadier.arguments.IntegerArgumentType.integer())
+							.executes(ctx -> {
+								PlayerHud.previewPoints(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "change"));
+								return 1;
+							}))))
 				.then(ClientCommands.literal("zombie")
 					.executes(ctx -> {
 						send(ctx, "zombie anim " + (com.mzcod.tacticalmovement.client.animation.ZombieAnim.enabled ? "on" : "off")

@@ -1,3 +1,21 @@
+# MZ-Movement 1.8.20
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.6 or later.
+
+## New since 1.8.19
+
+- **You look as hurt as you are.** The more health you've lost, the more blood creeps in from the screen's edges:
+  a patchy rim at first, then deeper in with clots and dark veins. Under about half health it throbs with a
+  heartbeat that gets faster as your health runs out. Each hit flashes the edges and tints the screen red for a
+  moment, more for a bigger hit.
+- **A bloodied, living portrait.** Your portrait in the player panel gets bloodier in three stages, its frame turns
+  red, and the blood moves: each hit bursts fresh, bright splats onto it, and runs of blood trickle down from them,
+  slow down and stop, then darken as they dry. Low on health, new runs start with the heartbeat. With each hit the
+  panel shakes, your head is knocked back and flashes red. The more hurt you are, the lower your figure slumps and
+  the harder it breathes. Downed, it hangs its head. As you heal, the blood dries off.
+- `/tacticaledbg hud` shows the panel with made-up points and teammates, to try it in singleplayer
+  (`/damage @s 4`).
+
 # MZ-Movement 1.8.19
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.6 (the first
