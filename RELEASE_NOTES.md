@@ -1,3 +1,28 @@
+# MZ-Movement 1.8.21
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.6 or later and
+MZMovementPlugin 0.4.6 (which picks the same styles for players without the mod).
+
+## New since 1.8.20
+
+- **More ways for zombies to move.** Each zombie picks one of more styles:
+  - **Walks (4 → 8):** a broken neck with the head on its shoulder, the classic arms-out shamble, a stiff dragged
+    leg that hitches every step, and a twitchy jerking walk.
+  - **Sprints (4 → 8):** a berserk run with windmilling arms, a low bent-double run, a lunge with both arms thrust
+    out, and a reeling sprint lurching side to side.
+  - **Idles (3 → 5):** a broken-neck sway with arms reaching, and a slumped, chattering one whose head snaps up.
+  - **Crawlers (3 → 5 each, slow and fast):** hauling with both arms, scrabbling, one arm working frantically, and
+    big two-armed heaves.
+- **Denizens** have two new crawls and two new runs: slinking low, frog-like bounding, a splayed-out skitter, and
+  leaping along on both arms.
+- **Special zombies.** The giant and the screamer each have four walk styles instead of two. The giant adds
+  upright with raised fists, and hunched like a gorilla. The screamer adds creeping with its claws by its face, and
+  a broken neck with one claw trailing. The soldier gets the new ordinary styles plus its own drilled march, a
+  crouched advance, a charge with an arm over its face, and a rush.
+- **Fixed: the bus pushing you into the ground.** Walking along the bus's side (most often towards its front), a
+  step up a kerb or slab, or a jump, while brushing against it moved you across at your old height, into the block.
+  The bus now never moves you lower than the blocks allow.
+
 # MZ-Movement 1.8.20
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.6 or later.

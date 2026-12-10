@@ -40,6 +40,10 @@ import java.util.Map;
  * (shoulder, elbow, hand; hip, knee, foot; neck, head), so it bends where the model bends.
  */
 public final class ZombieModel {
+	/** How many styles of idle, walk, sprint and crawl (and fast crawl) each zombie model has (tools/models/zombie_anims.py
+	 * IDLE_COUNT ...): the mod's ZombieModel and MZMovementPlugin's ZombieModelHook pick from the same counts. */
+	static final int IDLES = 5, WALKS = 8, SPRINTS = 8, CRAWLS = 5;
+
 	private static final Identifier MODEL = TacticalMovement.id("models/mz_zombie.bbmodel");
 	private static final Identifier EYES = TacticalMovement.id("textures/entity/zombie_eyes.png");
 	private static final Identifier GORE = TacticalMovement.id("textures/entity/zombie_gore.png");
@@ -228,10 +232,10 @@ public final class ZombieModel {
 			wanted = "bus_hang";
 			rate = 1;
 		} else if ("walk".equals(bus) && !crawler) {
-			wanted = "walk_" + variant(id, 4, 2);
+			wanted = "walk_" + variant(id, WALKS, 2);
 			rate = 0.8F;
 		} else if ("idle".equals(bus) && !crawler) {
-			wanted = "idle_" + variant(id, 3, 1);
+			wanted = "idle_" + variant(id, IDLES, 1);
 			rate = 1;
 		} else if (shock > 0 && m.animations.containsKey("shock_" + shock)) {
 			// shocked by the Wunderwaffe: convulsing until it drops
@@ -246,23 +250,23 @@ public final class ZombieModel {
 				wanted = "crawl_idle_" + variant(id, 2, 4);
 				rate = 1;
 			} else if (spd < 0.2F) {
-				wanted = "crawl_" + variant(id, 3, 5);
+				wanted = "crawl_" + variant(id, CRAWLS, 5);
 				rate = clamp(spd / 0.14F, 0.4F, 2.0F);
 			} else {
-				wanted = "crawl_fast_" + variant(id, 3, 6);
+				wanted = "crawl_fast_" + variant(id, CRAWLS, 6);
 				rate = clamp(spd / 0.28F, 0.6F, 2.0F);
 			}
 		} else if (ducking) {
 			wanted = spd < 0.06F ? "duck_idle" : "duck_walk";
 			rate = spd < 0.06F ? 1 : clamp(spd / 0.28F, 0.5F, 2.0F);
 		} else if (spd < 0.1F) {
-			wanted = "idle_" + variant(id, 3, 1);
+			wanted = "idle_" + variant(id, IDLES, 1);
 			rate = 1;
 		} else if (spd < 0.67F) {
-			wanted = "walk_" + variant(id, 4, 2);
+			wanted = "walk_" + variant(id, WALKS, 2);
 			rate = clamp(spd / 0.45F, 0.4F, 2.0F);
 		} else {
-			wanted = "sprint_" + variant(id, 4, 3);
+			wanted = "sprint_" + variant(id, SPRINTS, 3);
 			rate = clamp(spd / 0.9F, 0.6F, 2.0F);
 		}
 		BbModel.Animation next = m.animations.get(wanted);

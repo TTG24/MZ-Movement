@@ -5,7 +5,8 @@ left out stay at rest. Blockbench angles: X + swings an arm forward/up and tilts
 it forward. The front is north (-z), the zombie's right is +x.
 
 Standing zombies: variant 1 of idle / walk / sprint is the original v1 animation (tools/models/reference), the others
-are new styles made from the same pose function with different settings. Crawlers (legs blown off by a grenade) lie on
+are new styles made from the same pose function with different settings: idle_1..5, walk_1..8, sprint_1..8 (the mod's
+ZombieModel and MZMovementPlugin's ZombieModelHook pick one per zombie, out of IDLE_COUNT / WALK_COUNT / SPRINT_COUNT). Crawlers (legs blown off by a grenade) lie on
 their front with thigh stumps and pull themselves along with their arms.
 """
 import math
@@ -18,6 +19,8 @@ WALK_SPD, SPRINT_SPD = 0.45, 0.90  # walkAnimationSpeed the walk / sprint loops 
 WALK_LEN = 2 * STRIDE / WALK_SPD / 20  # two steps (the hip twist runs at half the step rate)
 SPRINT_LEN = 2 * STRIDE / SPRINT_SPD / 20
 IDLE_LEN = 4.5
+# How many styles of each there are (the mod's ZombieModel and MZMovementPlugin's ZombieModelHook keep the same counts)
+IDLE_COUNT, WALK_COUNT, SPRINT_COUNT, CRAWL_COUNT = 5, 8, 8, 5
 
 UPPER = ('torso', 'chest', 'hi_head', 'jaw', 'right_arm', 'right_forearm', 'right_hand', 'left_arm', 'left_forearm',
          'left_hand')
@@ -64,6 +67,8 @@ STYLE_1 = {
     'stagger': 0.0,                        # extra side-to-side stagger while walking (radians of roll)
     'jaw': (0.12, 0.0),                    # jaw open (radians), chatter amplitude
     'flail': 0.0,                          # extra arm flailing at another rate (radians)
+    'head_tilt': 0.0,                      # the head held over to one side the whole time (radians, + its left)
+    'sprint_stagger': 0.0,                 # lurching from side to side while sprinting (radians of roll)
 }
 
 
@@ -81,6 +86,12 @@ IDLES = {
     # Bent right over, twitching: jerky head snaps, jaw chattering, one arm raised and trembling
     'idle_3': style(lean=(0.48, 0.32, 0.62), idle_arms=(-0.95, -0.10), head=(0.15, 0.18, -0.30), twitch=0.55,
                     jaw=(0.20, 0.10), flail=0.08),
+    # Neck broken over to one side, both arms half raised and reaching, swaying slowly
+    'idle_4': style(head_tilt=0.55, idle_arms=(-1.05, -0.95), roll=(0.09, 0.13, 0.06), idle_head_roll=0.0, twitch=0.15,
+                    jaw=(0.35, 0.0), elbow=(0.3, 0.25)),
+    # Slumped, arms dangling, jaw chattering away, the head snapping up now and then
+    'idle_5': style(lean=(0.40, 0.32, 0.62), idle_arms=(0.05, 0.02), arm_out=((0.04, -0.04), (0.05, -0.05), (0.3, -0.3)),
+                    head=(0.55, 0.18, -0.30), twitch=0.70, jaw=(0.15, 0.18), head_loll=0.08),
 }
 WALKS = {
     'walk_1': STYLE_1,
@@ -95,6 +106,21 @@ WALKS = {
     'walk_4': style(lean=(0.22, 0.62, 0.62), walk_arms=((-0.35, 0.85), (-0.30, -0.85)), elbow=(0.05, 0.25),
                     head=(0.38, -0.25, -0.30), twist=(0.18, 0.12), legs=((1.1, 0.8), 1.35), knee=((0.35, 0.25), 0.45),
                     jaw=(0.35, 0.06)),
+    # Broken neck: the head lying over on its shoulder, both arms hanging, a slow shuffle
+    'walk_5': style(head_tilt=0.60, walk_arms=((-0.15, 0.30), (-0.10, -0.30)), legs=((0.75, 0.70), 1.35),
+                    knee=((0.12, 0.10), 0.45), lean=(0.22, 0.26, 0.62), roll=(0.05, 0.10, 0.06), elbow=(0.02, 0.25),
+                    jaw=(0.30, 0.0), head=(0.38, 0.10, -0.30)),
+    # The classic: both arms held straight out in front, stiff, barely swinging, jaw working
+    'walk_6': style(walk_arms=((-1.55, 0.06), (-1.50, -0.06)), elbow=(0.0, 0.25), lean=(0.22, 0.12, 0.62),
+                    arm_out=((0.10, -0.14), (0.02, -0.02), (0.30, -0.30)), walk_arm_in=(-0.05, 0.05),
+                    head=(0.38, 0.05, -0.30), jaw=(0.20, 0.10), roll=(0.05, 0.08, 0.06)),
+    # One leg stiff and dragged: a heavy hitch on every step, rolling over onto the good side, an arm limp
+    'walk_7': style(legs=((1.15, 0.35), 1.35), knee=((0.45, 0.0), 0.45), roll=(0.05, 0.24, 0.06), twist=(0.20, 0.12),
+                    limp_arm='right', walk_arms=((-0.20, 0.25), (-1.25, -0.30)), lean=(0.22, 0.40, 0.62),
+                    head=(0.38, 0.30, -0.30), jaw=(0.28, 0.0)),
+    # Twitchy: the head snapping about, arms jerking, never quite walking straight
+    'walk_8': style(twitch=0.85, flail=0.30, stagger=0.08, walk_arms=((-1.20, 0.35), (-0.90, -0.35)),
+                    head=(0.38, 0.12, -0.30), jaw=(0.20, 0.16), head_loll=0.10),
 }
 SPRINTS = {
     'sprint_1': STYLE_1,
@@ -107,6 +133,20 @@ SPRINTS = {
     # Lopsided gallop: one arm clawing forward the whole time, the other pumping; uneven strides
     'sprint_4': style(sprint_arms=(-0.35, 1.55), limp_arm=None, legs=((1.0, 0.62), 1.15), knee=((0.28, 0.12), 0.60),
                       roll=(0.05, 0.13, 0.16), lean=(0.22, 0.32, 0.55), jaw=(0.30, 0.0), _claw='right'),
+    # Berserk: arms windmilling wide, head thrown back, mouth wide open
+    'sprint_5': style(sprint_arms=(-0.80, 1.20), flail=0.70, arm_out=((0.10, -0.14), (0.05, -0.05), (0.75, -0.75)),
+                      lean=(0.22, 0.32, 0.45), head=(0.38, 0.18, -0.70), jaw=(0.55, 0.10)),
+    # Bent double, running low, arms swinging loose under it, head craned up at its prey
+    'sprint_6': style(lean=(0.22, 0.32, 0.85), sprint_arms=(-0.60, 0.55), arm_out=((0.10, -0.14), (0.05, -0.05), (0.12, -0.12)),
+                      head=(0.38, 0.18, -0.75), elbow=(0.05, 0.0), legs=((1.0, 0.62), 1.45), knee=((0.28, 0.12), 0.65),
+                      jaw=(0.30, 0.0)),
+    # Lunging: both arms thrust out straight ahead, grabbing, the legs doing all the work
+    'sprint_7': style(sprint_arms=(-1.50, 0.25), elbow=(0.0, 0.0), arm_out=((0.10, -0.14), (0.05, -0.05), (0.05, -0.05)),
+                      lean=(0.22, 0.32, 0.55), head=(0.38, 0.18, -0.45), jaw=(0.45, 0.08), flail=0.10),
+    # Reeling: lurching from side to side as it runs, arms flung about to keep its feet
+    'sprint_8': style(sprint_stagger=0.22, sprint_arms=(-0.50, 1.10), flail=0.25, roll=(0.05, 0.13, 0.12),
+                      arm_out=((0.10, -0.14), (0.05, -0.05), (0.45, -0.45)), lean=(0.22, 0.32, 0.58), head_loll=0.15,
+                      jaw=(0.35, 0.0)),
 }
 
 
@@ -121,7 +161,7 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
 
     lean = lerp(lerp(st['lean'][0], st['lean'][1], walk_w), st['lean'][2], sprint)
     roll = (math.sin(t * 0.06) * st['roll'][0] * idle + sn * st['roll'][1] * walk_w + sn * st['roll'][2] * sprint
-            + half * st['stagger'] * walk_w)
+            + half * st['stagger'] * walk_w + half * st['sprint_stagger'] * sprint)
     twist = half * st['twist'][0] * walk_w + c * st['twist'][1] * sprint
 
     ia = st['idle_arms']
@@ -153,7 +193,7 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
     twitch = math.sin(t * 0.9) * smooth((math.sin(t * 0.045) - 0.92) * 12) * tw
     head_drop = lerp(lerp(st['head'][0], st['head'][1], move), st['head'][2], sprint)
     head_roll = lerp(st['idle_head_roll'] + twitch, -roll * 0.7 + 0.10, move)
-    head_roll += math.sin(t * 0.07) * st['head_loll']
+    head_roll += math.sin(t * 0.07) * st['head_loll'] + st['head_tilt']
     head_yaw = math.sin(t * 0.07 + 0.8) * st['head_loll'] * 0.6
     jaw = st['jaw'][0] + st['jaw'][1] * max(0.0, math.sin(t * 1.3))
 
@@ -172,7 +212,8 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
 
     p = {}
     bob = -0.03 * walk_w * abs(sn) + 0.05 * sprint * (abs(c) - 0.5) + math.sin(t * 0.08) * 0.008 * idle
-    p['root'] = {'pos': (sn * 0.04 * walk_w * 16 + half * st['stagger'] * 10 * walk_w, bob * 16, 0)}
+    p['root'] = {'pos': (sn * 0.04 * walk_w * 16 + half * st['stagger'] * 10 * walk_w + half * st['sprint_stagger'] * 10 * sprint,
+                         bob * 16, 0)}
     # The lean is shared between the lower back and the chest (a curved spine); together they turn as v1's torso did
     p['torso'] = {'rot': bb(lean * 0.6, twist * 0.5, roll * 0.6)}
     p['chest'] = {'rot': bb(lean * 0.4, twist * 0.5, roll * 0.4)}
@@ -324,6 +365,14 @@ CRAWLS = {
     'crawl_fast_1': (0.7, 'alternate', 1.6),
     'crawl_fast_2': (0.55, 'scramble', 1.8),
     'crawl_fast_3': (0.8, 'lunge', 1.8),
+    # Hauling itself along with both arms at once, slowly
+    'crawl_4': (1.8, 'together', 0.8),
+    # Scrabbling at the ground, quick little pulls
+    'crawl_5': (1.1, 'scramble', 1.2),
+    # One arm doing all the work, frantically
+    'crawl_fast_4': (0.6, 'one_arm', 1.8),
+    # Big heaves with both arms, throwing itself forward
+    'crawl_fast_5': (0.65, 'together', 2.0),
 }
 
 

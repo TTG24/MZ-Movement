@@ -508,10 +508,33 @@ GIANT = A.style(lean=(0.30, 0.42, 0.42), roll=(0.05, 0.16, 0.16), twist=(0.16, 0
 # A second style: one fist dragging low, a lurch to its heavy side
 GIANT_2 = A.style(**dict(GIANT, walk_arms=((0.05, 0.65), (-0.35, -0.35)), roll=(0.05, 0.22, 0.22), stagger=0.06,
                          lean=(0.34, 0.50, 0.50)))
+# Upright and menacing, fists raised to chest height, stamping
+GIANT_3 = A.style(**dict(GIANT, lean=(0.15, 0.20, 0.20), walk_arms=((-0.95, 0.20), (-0.90, -0.20)), elbow=(0.85, 0.0),
+                         head=(0.05, 0.0, 0.0), roll=(0.04, 0.12, 0.12), legs=((0.85, 0.85), 0.85)))
+# Hunched right over, knuckles nearly dragging, rolling its shoulders like a gorilla
+GIANT_4 = A.style(**dict(GIANT, lean=(0.55, 0.75, 0.75), walk_arms=((0.20, 0.75), (0.15, -0.75)), twist=(0.26, 0.26),
+                         head=(0.30, -0.35, -0.35), roll=(0.05, 0.20, 0.20)))
+# The soldier: drilled into it still, marching upright with its arms swinging stiff; charging with one arm up over its
+# face; and a crouched advance
+SOLDIER_MARCH = A.style(lean=(0.10, 0.10, 0.62), walk_arms=((-0.15, 0.95), (-0.10, -0.95)), elbow=(0.0, 0.25),
+                        legs=((1.0, 1.0), 1.35), knee=((0.30, 0.30), 0.45), roll=(0.03, 0.05, 0.06), twist=(0.05, 0.12),
+                        head=(0.10, 0.0, -0.30), twitch=0.1, jaw=(0.05, 0.0))
+SOLDIER_CREEP = A.style(lean=(0.22, 0.55, 0.62), walk_arms=((-1.05, 0.15), (-0.95, -0.15)), elbow=(0.60, 0.25),
+                        knee=((0.45, 0.45), 0.45), head=(0.38, -0.20, -0.30), jaw=(0.10, 0.0))
+SOLDIER_CHARGE = A.style(sprint_arms=(-0.30, 1.40), lean=(0.22, 0.32, 0.50), head=(0.38, 0.18, -0.20), _claw='right',
+                         elbow=(0.1, 0.55), jaw=(0.25, 0.0))
+SOLDIER_RUSH = A.style(sprint_arms=(0.10, 1.70), lean=(0.22, 0.32, 0.40), head=(0.38, 0.18, -0.10), elbow=(0.1, 0.70),
+                       legs=((1.0, 0.62), 1.45), knee=((0.28, 0.12), 0.70), jaw=(0.10, 0.0))
 SCREAMER = A.style(lean=(0.40, 0.48, 0.62), idle_arms=(-0.55, -0.45), walk_arms=((-0.85, 0.35), (-0.75, -0.35)),
                    arm_out=((0.18, -0.18), (0.14, -0.14), (0.30, -0.30)), head=(0.05, 0.0, -0.30), twitch=0.45,
                    jaw=(0.30, 0.12), flail=0.06, idle_head_roll=0.22)
 SCREAMER_2 = A.style(**dict(SCREAMER, head_loll=0.28, twitch=0.2, idle_arms=(-0.25, -0.70), stagger=0.10))
+# Creeping, bent low with its claws held up by its face, the throat sac jerking with each step
+SCREAMER_3 = A.style(**dict(SCREAMER, lean=(0.55, 0.70, 0.70), walk_arms=((-1.60, 0.15), (-1.55, -0.15)),
+                            elbow=(0.55, 0.0), head=(0.0, -0.20, -0.30), twitch=0.6, jaw=(0.20, 0.18)))
+# Head lying over on its shoulder, one claw trailing along the ground, the other reaching out
+SCREAMER_4 = A.style(**dict(SCREAMER, head_tilt=0.50, limp_arm='right', walk_arms=((-0.20, 0.25), (-1.30, -0.30)),
+                            stagger=0.06, twitch=0.3, idle_arms=(0.05, -1.10)))
 
 SCREAM_LEN, SPIT_LEN, SMASH_LEN = 1.8, 0.7, 0.75
 
@@ -625,6 +648,14 @@ DENIZEN_CRAWLS = {
     'crawl_fast_1': (0.42, 'scramble', 2.0),
     'crawl_fast_2': (0.38, 'scramble', 2.2),
     'crawl_fast_3': (0.48, 'alternate', 1.9),
+    # slinking low, legs tucked in under it
+    'crawl_4': (1.0, 'alternate', 1.1, 24.0),
+    # bounding: both arms together, the legs kicking wide like a frog's
+    'crawl_5': (0.85, 'together', 1.5, 44.0),
+    # a mad skitter, legs splayed flat out
+    'crawl_fast_4': (0.34, 'scramble', 2.4, 48.0),
+    # leaping along: both arms flung forward at once, legs tucked
+    'crawl_fast_5': (0.46, 'lunge', 2.1, 26.0),
 }
 DEN_LIFT = 2.2  # how much higher the body rides than a legless crawler's (pixels)
 
@@ -645,7 +676,7 @@ def _den_body(p):
     return p
 
 
-def den_crawl_fn(length, kind, power):
+def den_crawl_fn(length, kind, power, splay=34.0):
     arms = A.crawl_fn(length, kind, power)
 
     def f(s):
@@ -654,7 +685,7 @@ def den_crawl_fn(length, kind, power):
         # the big head bobs low and forward with each pull
         hx, hy, hz = p['hi_head']['rot']
         p['hi_head']['rot'] = (hx - 12 + 6 * math.sin(w * 2), hy, hz + 5 * math.sin(w))
-        _den_legs(p, w, min(1.0, power / 2))
+        _den_legs(p, w, min(1.0, power / 2), splay)
         return p
     return f
 
@@ -805,8 +836,8 @@ def animations(kind):
     if kind == 'denizen':
         out['latch'] = (LATCH_LEN, 'loop', _keys(latch_fn, LATCH_LEN, LATCH_LEN / 16), 'catmullrom')
         out['latch_leap'] = (LEAP_LEN, 'once', _keys(leap_fn, LEAP_LEN, LEAP_LEN / 12), 'catmullrom')
-        for name, (length, arms, power) in DENIZEN_CRAWLS.items():
-            out[name] = (length, 'loop', _keys(den_crawl_fn(length, arms, power), length, length / 16), 'catmullrom')
+        for name, (length, arms, power, *splay) in DENIZEN_CRAWLS.items():
+            out[name] = (length, 'loop', _keys(den_crawl_fn(length, arms, power, *splay), length, length / 16), 'catmullrom')
         for i in (1, 2):
             out['crawl_idle_%d' % i] = (A.CRAWL_IDLE_LEN, 'loop', _keys(den_idle_fn(i), A.CRAWL_IDLE_LEN, 0.1),
                                         'catmullrom')
@@ -816,19 +847,31 @@ def animations(kind):
         out['crawl_burn'] = (A.BURN_LEN, 'loop', _keys(A.crawl_burn_fn(den_idle_fn(1)), A.BURN_LEN, A.BURN_STEP), 'catmullrom')
         return out
     if kind == 'screamer':
-        for i, st in enumerate((SCREAMER, SCREAMER_2, SCREAMER), 1):
+        styles = (SCREAMER, SCREAMER_2, SCREAMER_3, SCREAMER_4)
+        for i in range(1, A.IDLE_COUNT + 1):
+            st = styles[(i - 1) % len(styles)]
             out['idle_%d' % i] = (A.IDLE_LEN, 'loop', _keys(A.idle_fn(st), A.IDLE_LEN, 0.25), 'catmullrom')
-        for i, st in enumerate((SCREAMER, SCREAMER_2, SCREAMER, SCREAMER_2), 1):
+        for i in range(1, max(A.WALK_COUNT, A.SPRINT_COUNT) + 1):
+            st = styles[(i - 1) % len(styles)]
             out['walk_%d' % i] = (A.WALK_LEN, 'loop', _keys(A.walk_fn(st), A.WALK_LEN, A.WALK_LEN / 16), 'catmullrom')
             # it never sprints: a fast screamer (knocked along) still only walks
             out['sprint_%d' % i] = (A.WALK_LEN, 'loop', _keys(A.walk_fn(st), A.WALK_LEN, A.WALK_LEN / 16), 'catmullrom')
         out['scream'] = (SCREAM_LEN, 'once', _keys(scream_fn, SCREAM_LEN, 0.05), 'catmullrom')
         out['spit'] = (SPIT_LEN, 'once', _keys(spit_fn, SPIT_LEN, 0.05), 'catmullrom')
     elif kind == 'giant':
-        for i, st in enumerate((GIANT, GIANT_2, GIANT), 1):
+        styles = (GIANT, GIANT_2, GIANT_3, GIANT_4)
+        for i in range(1, A.IDLE_COUNT + 1):
+            st = styles[(i - 1) % len(styles)]
             out['idle_%d' % i] = (A.IDLE_LEN, 'loop', _keys(A.idle_fn(st), A.IDLE_LEN, 0.25), 'catmullrom')
-        for i, st in enumerate((GIANT, GIANT_2, GIANT, GIANT_2), 1):
+        for i in range(1, max(A.WALK_COUNT, A.SPRINT_COUNT) + 1):
+            st = styles[(i - 1) % len(styles)]
             out['walk_%d' % i] = (A.WALK_LEN, 'loop', _keys(A.walk_fn(st), A.WALK_LEN, A.WALK_LEN / 16), 'catmullrom')
             out['sprint_%d' % i] = (A.WALK_LEN, 'loop', _keys(A.walk_fn(st), A.WALK_LEN, A.WALK_LEN / 16), 'catmullrom')
         out['attack'] = (SMASH_LEN, 'once', _keys(smash_fn, SMASH_LEN, SMASH_LEN / 15), 'catmullrom')
+    elif kind == 'soldier':
+        # the ordinary styles, but its last two walks and sprints are its own
+        for i, st in ((7, SOLDIER_MARCH), (8, SOLDIER_CREEP)):
+            out['walk_%d' % i] = (A.WALK_LEN, 'loop', _keys(A.walk_fn(st), A.WALK_LEN, A.WALK_LEN / 16), 'catmullrom')
+        for i, st in ((7, SOLDIER_CHARGE), (8, SOLDIER_RUSH)):
+            out['sprint_%d' % i] = (A.SPRINT_LEN, 'loop', _keys(A.sprint_fn(st), A.SPRINT_LEN, A.SPRINT_LEN / 16), 'catmullrom')
     return out

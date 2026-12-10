@@ -328,13 +328,19 @@ public final class BusPlatform {
 			double[] b2 = shift(box, 0, up[1], 0);
 			double[] across = sweep(bus.solid, b2, mx, 0, mz);
 			double[] b3 = shift(b2, across[0], 0, across[2]);
-			double[] down = sweep(bus.solid, b3, 0, -up[1] + Math.min(0, my), 0);
+			// back down to where the move would have left them (my): clamping it to 0 threw away the lift the blocks gave
+			// (a jump, or stepping up a slab or kerb beside the bus), so a player rubbing along its side was moved across at
+			// their old height, into the block they were stepping onto
+			double[] down = sweep(bus.solid, b3, 0, -up[1] + my, 0);
 			double[] stepped = {across[0], up[1] + down[1], across[2]};
 			if (stepped[0] * stepped[0] + stepped[2] * stepped[2] > r[0] * r[0] + r[2] * r[2] + EPS) {
 				r = stepped;
 			}
 		}
-		return new Vec3(r[0] * c - r[2] * s, r[1] + r[2] * tan, r[0] * s + r[2] * c);
+		// The bus only ever stops a move or lifts the player onto it: never lower than the blocks let them go (this comes
+		// after the blocks have had their say, so anything lower would put them into the ground)
+		double y = Math.max(r[1] + r[2] * tan, Math.min(allowed.y, 0));
+		return new Vec3(r[0] * c - r[2] * s, y, r[0] * s + r[2] * c);
 	}
 
 	private static double[] shift(double[] b, double x, double y, double z) {
