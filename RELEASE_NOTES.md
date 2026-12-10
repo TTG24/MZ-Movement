@@ -1,10 +1,12 @@
 # MZ-Movement 1.8.21
 
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.6 or later and
-MZMovementPlugin 0.4.6 (which picks the same styles for players without the mod).
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.10 and
+MZMovementPlugin 0.4.6.
 
-## New since 1.8.20
+A Black Ops zombies style player panel that shows how hurt you are, more ways for zombies to move, and the bus no longer
+pushes you into the ground.
 
+## New since 1.8.18
 - **More ways for zombies to move.** Each zombie picks one of more styles:
   - **Walks (4 → 8):** a broken neck with the head on its shoulder, the classic arms-out shamble, a stiff dragged
     leg that hitches every step, and a twitchy jerking walk.
@@ -22,13 +24,6 @@ MZMovementPlugin 0.4.6 (which picks the same styles for players without the mod)
 - **Fixed: the bus pushing you into the ground.** Walking along the bus's side (most often towards its front), a
   step up a kerb or slab, or a jump, while brushing against it moved you across at your old height, into the block.
   The bus now never moves you lower than the blocks allow.
-
-# MZ-Movement 1.8.20
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.6 or later.
-
-## New since 1.8.19
-
 - **You look as hurt as you are.** The more health you've lost, the more blood creeps in from the screen's edges:
   a patchy rim at first, then deeper in with clots and dark veins. Under about half health it throbs with a
   heartbeat that gets faster as your health runs out. Each hit flashes the edges and tints the screen red for a
@@ -40,14 +35,6 @@ Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server'
   the harder it breathes. Downed, it hangs its head. As you heal, the blood dries off.
 - `/tacticaledbg hud` shows the panel with made-up points and teammates, to try it in singleplayer
   (`/damage @s 4`).
-
-# MZ-Movement 1.8.19
-
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.6 (the first
-version that sends the player panel).
-
-## New since 1.8.18
-
 - **A player panel in the bottom-right corner, Black Ops zombies style.** A live 3D portrait of you (head and
   shoulders, your own skin and cosmetics, slowly swaying) in a dark red frame, your points in big numbers with a green
   "+10" or red "-950" floating off them as they change, and a red health bar under them that eases down with a pale
