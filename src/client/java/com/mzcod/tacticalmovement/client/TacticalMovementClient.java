@@ -30,6 +30,8 @@ import net.minecraft.network.chat.Component;
 
 public final class TacticalMovementClient implements ClientModInitializer {
 	private static final int PRONE_HOLD_TICKS = 8;
+	// Sprint waits until the get-up out of a crouch or prone has eased this close to upright (about 0.4s).
+	private static final float RISE_SPRINT_BLEND = 0.1F;
 	private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(TacticalMovement.id("movement"));
 	private static KeyMapping stanceKey;
 	private static KeyMapping crouchKey;
@@ -43,6 +45,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 	private static boolean proneTriggered;
 	private static boolean jumpWasDown;
 	private static boolean shiftWasDown;
+	private static boolean sprintWasDown;
 	private static int stanceHeldTicks;
 	private static boolean textureRegistered;
 
@@ -266,6 +269,10 @@ public final class TacticalMovementClient implements ClientModInitializer {
 			client.getTextureManager().register(TacticalArmRender.UNIFORM_TEXTURE, texture);
 		}
 
+		// Sprinting waits for the get-up out of a crouch or prone to finish (the stance itself is already STANDING).
+		com.mzcod.tacticalmovement.movement.SprintLock.rising = client.player instanceof MovementStateAccess rs
+			&& (rs.tacticalMovement$getProneBlend() > RISE_SPRINT_BLEND || rs.tacticalMovement$getCrouchBlend() > RISE_SPRINT_BLEND);
+
 		if (client.player == null || client.gui.screen() != null) {
 			resetInput();
 			return;
@@ -358,6 +365,21 @@ public final class TacticalMovementClient implements ClientModInitializer {
 			send(MovementAction.DOLPHIN_DIVE);
 		}
 		shiftWasDown = shiftDown;
+
+		// Pressing sprint while crouched or prone stands you up; holding it starts the sprint once you're up.
+		boolean sprintDown = client.options.keySprint.isDown();
+		if (sprintDown && !sprintWasDown) {
+			if (state.tacticalMovement$getStance() == MovementStance.CROUCHING) {
+				send(MovementAction.EXIT_CROUCH);
+			} else if (state.tacticalMovement$getStance() == MovementStance.PRONE) {
+				if (roomFor(client.player, 1.8)) {
+					send(MovementAction.EXIT_PRONE);
+				} else {
+					noRoom(client.player);
+				}
+			}
+		}
+		sprintWasDown = sprintDown;
 	}
 
 	private static void send(MovementAction action) {
@@ -400,6 +422,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		proneTriggered = false;
 		jumpWasDown = false;
 		shiftWasDown = false;
+		sprintWasDown = false;
 		stanceHeldTicks = 0;
 	}
 

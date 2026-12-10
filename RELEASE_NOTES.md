@@ -1,3 +1,13 @@
+# MZ-Movement 1.8.22
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.10 and
+MZMovementPlugin 0.4.6.
+
+## New since 1.8.21
+
+- **Sprint to get up.** Pressing sprint while crouched or prone stands you up, and if you keep holding it you start
+  sprinting once you're back on your feet. If there's no room to stand, it says so, the same as jump.
+
 # MZ-Movement 1.8.21
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.10 and

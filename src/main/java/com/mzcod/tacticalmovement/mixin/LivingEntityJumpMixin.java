@@ -24,13 +24,15 @@ public abstract class LivingEntityJumpMixin {
 		}
 	}
 
-	// No sprinting while crouching, prone or diving, or while exhausted (out of stamina): any request to start sprinting is turned into "stop sprinting".
+	// No sprinting while crouching, prone or diving, while still getting up out of them, or while exhausted (out of stamina):
+	// any request to start sprinting is turned into "stop sprinting".
 	@Inject(method = "setSprinting", at = @At("HEAD"), cancellable = true)
 	private void tacticalMovement$noSprintInStance(boolean sprinting, CallbackInfo ci) {
 		if (sprinting && (Object) this instanceof Player player && player instanceof MovementStateAccess state
 			&& (state.tacticalMovement$getStance() != com.mzcod.tacticalmovement.movement.MovementStance.STANDING
 				|| state.tacticalMovement$isExhausted()
-				|| (player.level().isClientSide() && com.mzcod.tacticalmovement.movement.SprintLock.locked))) {
+				|| (player.level().isClientSide() && (com.mzcod.tacticalmovement.movement.SprintLock.locked
+					|| com.mzcod.tacticalmovement.movement.SprintLock.rising)))) {
 			player.setSprinting(false);
 			ci.cancel();
 		}
