@@ -100,6 +100,8 @@ public final class DevCommands {
 				mc.player.getInventory().setSelectedSlot(next);
 			}
 			com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] wheel -> slot {}", next);
+		} else if (line.equals("#perf")) {
+			com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] perf: hud bands {}", com.mzcod.tacticalmovement.client.HudSway.takePerf());
 		} else if (line.equals("#chat")) {
 			mc.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
 		} else if (line.equals("#close")) {
