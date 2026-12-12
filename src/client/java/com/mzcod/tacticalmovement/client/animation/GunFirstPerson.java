@@ -428,11 +428,11 @@ public final class GunFirstPerson {
 		int id = mc.player.getId();
 		boolean key = mc.options.keyShift.isDown() || mc.options.keyUse.isDown();
 		float want = key && reload < 0 && sprint < 0.3F && mc.gui.screen() == null && GunAnim.look(id) < 0 && GunAnim.drink(id) < 0 ? 1 : 0;
-		// the gun brought up to the eye, or lowered: a rustle of gear (mzguns:handling.ads_in / ads_out)
+		// the gun brought up to the eye, or lowered: mz:aim_in / aim_out (or the guns pack's rustle of gear), once each way
 		boolean wanted = want > 0;
 		if (wanted != aimWanted) {
 			aimWanted = wanted;
-			GunSounds.now(mc, wanted ? "ads_in" : "ads_out");
+			GunSounds.aim(mc, wanted);
 			tellServer(wanted);
 		}
 		// about a fifth of a second in or out

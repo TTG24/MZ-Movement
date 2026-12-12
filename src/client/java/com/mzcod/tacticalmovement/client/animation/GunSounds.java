@@ -117,11 +117,15 @@ public final class GunSounds {
 		at(entity, GunAnim.INSPECT_TICKS * 0.5F, "inspect");
 	}
 
-	/** Right now, at this player (aiming down the sights: only they hear it). */
-	static void now(Minecraft mc, String sound) {
-		if (mc.level != null && mc.player != null) {
-			play(mc, mc.player, null, sound);
+	/** The gun brought up to aim down the sights, or lowered: right now, at this player (only they hear it). The
+	 *  zombie-sounds pack's mz:aim_in / mz:aim_out; a pack without them gives the guns pack's rustle of gear
+	 *  (mzguns:handling.ads_in / ads_out), so it's never both. */
+	static void aim(Minecraft mc, boolean in) {
+		if (mc.level == null || mc.player == null) {
+			return;
 		}
+		Identifier mz = Identifier.fromNamespaceAndPath("mz", in ? "aim_in" : "aim_out");
+		play(mc, mc.player, mc.getSoundManager().getSoundEvent(mz) != null ? mz : sound(mc, null, in ? "ads_in" : "ads_out"));
 	}
 
 	/** The gun's own sound when the pack has it (handling.m1911.mag_out), else the shared one (handling.mag_out). */
@@ -135,8 +139,8 @@ public final class GunSounds {
 		return Identifier.fromNamespaceAndPath("mzguns", "handling." + sound);
 	}
 
-	private static void play(Minecraft mc, Entity e, String gun, String sound) {
-		SoundEvent ev = SoundEvent.createVariableRangeEvent(sound(mc, gun, sound));
+	private static void play(Minecraft mc, Entity e, Identifier sound) {
+		SoundEvent ev = SoundEvent.createVariableRangeEvent(sound);
 		float pitch = 0.95F + java.util.concurrent.ThreadLocalRandom.current().nextFloat() * 0.1F;
 		if (e == mc.player) {
 			// Your own gun: in your hands, so it stays with you. (Placed in the world at your body it was a point you turned
@@ -174,7 +178,7 @@ public final class GunSounds {
 			}
 			Entity e = mc.level.getEntity(d.entity);
 			if (e != null) {
-				play(mc, e, d.gun, d.sound);
+				play(mc, e, sound(mc, d.gun, d.sound));
 			}
 			return true;
 		});
