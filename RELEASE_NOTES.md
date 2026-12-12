@@ -1,12 +1,17 @@
-# MZ-Movement 1.8.22
+# MZ-Movement 1.8.23
 
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.10 and
-MZMovementPlugin 0.4.6.
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.11 and
+MZMovementPlugin 0.4.8.
+
+Sprint to get up from a crouch or prone, and crawling diagonally is no longer a shortcut.
 
 ## New since 1.8.21
 
 - **Sprint to get up.** Pressing sprint while crouched or prone stands you up, and if you keep holding it you start
   sprinting once you're back on your feet. If there's no room to stand, it says so, the same as jump.
+- **Crawling diagonally is no faster.** Prone, crawling forward and sideways at once moved about 1.4 times as fast as
+  crawling straight (Minecraft stretches slow movement out towards the corners of a square). Now you crawl at the same
+  speed in every direction, prone and downed alike.
 
 # MZ-Movement 1.8.21
 
