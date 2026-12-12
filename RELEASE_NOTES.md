@@ -1,3 +1,59 @@
+# MZ-Movement 1.8.31
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.18 and
+MZMovementPlugin 0.4.9.
+
+A zombies HUD of its own in a game, chat as floating cards, every gun its own inspect, more zombie looks and ways to
+move, and flames on the screen while you burn.
+
+## New since 1.8.23
+
+- **A zombies HUD of its own.** In a game the vanilla hotbar, XP bar, effects, air bubbles, chat and sidebar are
+  hidden, and a HUD in the dark-and-red style of the round tally and player panel takes their place:
+  - your weapon at the bottom in the middle: its name (shimmering blue-violet when Pack-a-Punched), the clip in big
+    numbers and the reserve small beside it, the clip as a row of rounds that empty shot by shot, a bar while
+    reloading, and the weapons you carry with a marker that slides to the one in your hand
+  - RELOAD, LOW AMMO or NO AMMO under the crosshair
+  - your perks as coloured tiles above the round tally, each popping in with its name and showing the perk's bottle
+  - the zombies left beside the round tally, and the teleporter link countdown in the top-left corner
+- **Chat as floating cards.** In a game every message gets its own dark card with a red edge, bobbing gently on its
+  own. New messages swing in from the left with a white-hot edge and push the older ones up, which then drift up and
+  fade away. Open the chat and the history cascades in and scrolls with the wheel; the card under the mouse grows,
+  moves towards it and lifts while the others dim, and the cards lean a little towards the mouse. Hover text and
+  clickable links still work. The typing line is a dark band with a red edge, and the HUD in the bottom-left corner
+  fades out under the open chat.
+- **The HUD moves with you.** It trails behind the view when you turn and springs back, and bobs as you walk (off
+  with View Bobbing). A hit shakes the whole HUD, harder for a bigger hit.
+- **Interference when you're low.** Low on health or downed, the HUD breaks up like a bad signal: thin bands slide
+  sideways with a wave rolling down the screen, jitter with static and now and then tear, more the lower your
+  health.
+- **The mouse wheel picks weapons only.** In a game, scrolling steps through the weapons you carry and skips empty
+  slots and perks.
+- **Aiming sounds.** Bringing a gun up to aim plays the server sound pack's aim-in sound, lowering it the aim-out
+  sound (mz:aim_in / mz:aim_out), heard only by you, once each time. Switching items stays silent. Without those
+  sounds on the server it falls back to the gear rustle from the guns pack, never both.
+- **Every gun its own inspect.** Each gun has its own inspect with its own handling sounds: checking the magazine,
+  working the bolt, pump, cylinder or break action, pulling the charging handle, spinning a pistol or flipping the
+  Ray Gun.
+- **Reloads take the whole magazine.** The S12's magazine comes out with its floorplate, and the M1 Garand's clip
+  and the B23R, Five-seven and Kap-40 magazines now come out at all. Top-fed magazines (PDW-57, Garand) lift off over
+  the top instead of through the gun, and the DSR 50 changes its magazine and works the bolt instead of feeding
+  rounds one by one.
+- **Seven new zombie looks (5 → 12):** a lab coat, a worker, a civilian, a dress, a gas mask, a charred one and a
+  farmer, each with its own skin tone (pale, yellowed, livid or charred), bloodier and more torn, with the flesh gone
+  in patches. Any look can come with any walk.
+- **More ways for zombies to move:**
+  - **Walks (8 → 11):** dragging a dead leg on its toe, a hunched, crouching lurch, and reeling with arms flung out
+    wide.
+  - **Sprints (8 → 11):** nearly on all fours with both arms clawing together, arms flailing over its head, and a
+    shoulder-first charge with one arm folded across its chest.
+  - The special zombies' models have the new walks and sprints too.
+- **Flames when you burn.** On fire, a hot glow breathes in from the screen's edges with flickering flames. In lava
+  it's fuller, with an orange cast and a second layer of flames. It stays while you keep burning and fades out once
+  you stop. Burns no longer flash the blood on the edges.
+- `/tacticaledbg round <n>` previews the round tally, and `/gundbg reload`, `inspect` and `freeze` show a gun's
+  animations in singleplayer.
+
 # MZ-Movement 1.8.23
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.11 and
