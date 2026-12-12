@@ -2,7 +2,6 @@ package com.mzcod.tacticalmovement.client;
 
 import com.mzcod.tacticalmovement.TacticalMovement;
 import com.mzcod.tacticalmovement.client.animation.GunAnim;
-import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -11,12 +10,10 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -45,7 +42,7 @@ import java.util.regex.Pattern;
 //  * the perks above the round tally, as coloured tiles that pop in, the new one's name beside them for a moment
 //  * the zombies left beside the round tally, and a teleporter link's countdown top-left (both from the sidebar, which is
 //    hidden)
-//  * chat as a short feed on the left: each message slides in on a dark band and fades away after a few seconds
+//  * chat as floating cards on the left (ChatFeed)
 public final class GameHud {
 	private static final int RED = 0xA80F0F, DARK = 0x3A0000, WHITE = 0xF2E6E6, DIM = 0x9A8A8A, LOW = 0xE23B30, AMBER = 0xF2D16B;
 	private static final int SPENT = 0x2A1616, PAP_A = 0x7FB2FF, PAP_B = 0xD08CFF, LINK = 0x6FE3E3;
@@ -63,8 +60,6 @@ public final class GameHud {
 	private static final int PERK = 18, PERK_GAP = 4, CORNER = 10;
 	private static final float SWITCH_TIME = 0.2F, KICK_TIME = 0.13F, SPENT_FLASH = 0.3F, REFILL_TIME = 0.3F;
 	private static final float POP_TIME = 0.45F, PERK_NAME_TIME = 3.5F;
-	private static final float FEED_IN = 0.25F, FEED_STAY = 7.0F, FEED_FADE = 1.0F;
-	private static final int FEED_MAX = 5;
 
 	/** A gun as read from its item: name, clip and reserve (-1 for an item that is not a gun), reloading, Pack-a-Punched. */
 	private record Gun(String name, int clip, int reserve, boolean reloading, boolean pap) {
@@ -73,10 +68,6 @@ public final class GameHud {
 		}
 	}
 
-	private record Message(Component text, long at) {
-	}
-
-	private static final List<Message> FEED = new ArrayList<>();
 
 	// What each hotbar slot last held, to see shots and reloads, and to keep a gun's name and ammo while it says "Reloading!"
 	private static final String[] SLOT_NAME = new String[9];
@@ -100,12 +91,6 @@ public final class GameHud {
 	}
 
 	public static void register() {
-		ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-			if (!overlay) {
-				addMessage(message);
-			}
-		});
-		ClientReceiveMessageEvents.CHAT.register((message, signed, sender, type, time) -> addMessage(message));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
 
 		// While in a game the vanilla bits this replaces are hidden (hearts, hunger and armour: PlayerHud)
@@ -121,18 +106,7 @@ public final class GameHud {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("game_hud"), GameHud::render);
 	}
 
-	private static void addMessage(Component message) {
-		if (message.getString().isBlank()) {
-			return;
-		}
-		FEED.add(new Message(message, System.nanoTime()));
-		while (FEED.size() > 30) {
-			FEED.remove(0);
-		}
-	}
-
 	private static void reset() {
-		FEED.clear();
 		PERK_SINCE.clear();
 		MAX_CLIP.clear();
 		java.util.Arrays.fill(SLOT_NAME, null);
@@ -186,9 +160,7 @@ public final class GameHud {
 		above = zombies(g, font, mc, w, h, now, fade, above);
 		above = perks(g, font, inv, slots, perks, h, now, fade, above);
 		link(g, font, mc, w, fade);
-		if (!(mc.gui.screen() instanceof ChatScreen)) {
-			feed(g, font, w, above, now, fade);
-		}
+		ChatFeed.renderFeed(g, font, w, above, now, fade);
 	}
 
 	// ---- reading the hotbar ----
@@ -566,42 +538,6 @@ public final class GameHud {
 			}
 		}
 		return -1;
-	}
-
-	// ---- left: the chat feed ----
-
-	private static void feed(GuiGraphicsExtractor g, Font font, int w, int above, long now, float fade) {
-		FEED.removeIf(m -> since(m.at(), now) > FEED_STAY + FEED_FADE);
-		if (FEED.isEmpty()) {
-			return;
-		}
-		int maxW = Math.min(250, w / 3);
-		int bottom = above - 10;
-		int shown = 0;
-		for (int i = FEED.size() - 1; i >= 0 && shown < FEED_MAX; i--, shown++) {
-			Message m = FEED.get(i);
-			float s = since(m.at(), now);
-			float a = fade * Mth.clamp(s / 0.15F, 0, 1) * Mth.clamp((FEED_STAY + FEED_FADE - s) / FEED_FADE, 0, 1);
-			int slide = Math.round((1 - ease(Mth.clamp(s / FEED_IN, 0, 1))) * -18);
-			List<FormattedCharSequence> lines = font.split(m.text(), maxW - 10);
-			int lineW = 0;
-			for (FormattedCharSequence line : lines) {
-				lineW = Math.max(lineW, font.width(line));
-			}
-			int blockH = lines.size() * 9 + 3;
-			int top = bottom - blockH;
-			if (top < 20) {
-				break;
-			}
-			int x = CORNER - 2 + slide;
-			// a dark band fading out to the right, a red edge on the left
-			fadeRight(g, x, top, x + lineW + 28, bottom, 0x050101, a * 0.72F);
-			g.fill(x, top, x + 2, bottom, argb(a, RED));
-			for (int l = 0; l < lines.size(); l++) {
-				g.text(font, lines.get(l), x + 7, top + 2 + l * 9, argb(a, 0xFFFFFF), true);
-			}
-			bottom = top - 2;
-		}
 	}
 
 	// ---- drawing ----

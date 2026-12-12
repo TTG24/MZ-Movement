@@ -15,6 +15,7 @@ import java.util.Deque;
 // one every few ticks, then deletes it, so the HUD and such can be set up and looked at without typing into the window.
 //  * "/command" is sent like a typed command (client commands such as /tacticaledbg included)
 //  * "#slot <0-8>" picks a hotbar slot, "#wait <ticks>" waits, "#shot <name>" saves screenshots/<name>.png
+//  * "#chat" / "#close" opens / closes the chat, "#mouse <x> <y>" (gui px, or "off") a pretend mouse for the chat cards
 //  * "#score <name>=<value>" sets a line of the sidebar on this side only (for names /scoreboard will not take)
 public final class DevCommands {
 	private static final Deque<String> QUEUE = new ArrayDeque<>();
@@ -77,6 +78,15 @@ public final class DevCommands {
 				board.getOrCreatePlayerScore(net.minecraft.world.scores.ScoreHolder.forNameOnly(kv[0].trim()), objective)
 					.set(Integer.parseInt(kv[1].trim()));
 			}
+		} else if (line.equals("#chat")) {
+			mc.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
+		} else if (line.equals("#close")) {
+			mc.gui.setScreen(null);
+		} else if (line.startsWith("#mouse ")) {
+			// a pretend mouse (gui px) for the chat cards only; "#mouse off" lets the real one back
+			String[] xy = line.substring(7).trim().split("\\s+");
+			com.mzcod.tacticalmovement.client.ChatFeed.devMouseX = xy[0].equals("off") ? -1 : Integer.parseInt(xy[0]);
+			com.mzcod.tacticalmovement.client.ChatFeed.devMouseY = xy[0].equals("off") ? -1 : Integer.parseInt(xy[1]);
 		} else if (line.startsWith("#shot ")) {
 			String name = line.substring(6).trim();
 			Screenshot.grab(mc.gameDirectory, name + ".png", mc.gameRenderer.mainRenderTarget(), 1,

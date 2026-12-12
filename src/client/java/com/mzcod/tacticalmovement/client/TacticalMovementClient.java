@@ -140,6 +140,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		PowerUpHud.register();
 		PlayerHud.register();
 		GameHud.register();
+		ChatFeed.register();
 		com.mzcod.tacticalmovement.client.debug.DevCommands.register();
 		ScreenFx.register();
 		ScopeHud.register();
