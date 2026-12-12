@@ -14,6 +14,7 @@
 		"EntityRendererIdMixin",
 		"LivingEntityRendererCorpseMixin",
 		"LocalPlayerShiftMixin",
+		"LocalPlayerCrawlInputMixin",
 		"MinecraftSwordCooldownMixin",
 		"MinecraftGunSwingMixin",
 		"GunCooldownMixin",
