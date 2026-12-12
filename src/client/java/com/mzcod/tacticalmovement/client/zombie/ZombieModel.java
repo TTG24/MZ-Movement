@@ -29,8 +29,9 @@ import java.util.Map;
  * A rising zombie plays "rise". One ducking under something (the server shrinks it to {@link #DUCK_SCALE}) is drawn full
  * size, hunched over in a crouch (duck_idle / duck_walk).
  *
- * Each zombie wears one of five looks (zombie_1..5.png, tools/models/zombie_skins.py), picked from its id like its
- * animation styles; the server gives players without the mod the matching mz_zombie_N model.
+ * Each zombie wears one of twelve looks (zombie_1..12.png, tools/models/zombie_skins.py), picked from its id like its
+ * animation styles (so it is the same for every player, and mixed up: the counts share no factor, so a look comes with
+ * any walk); the server gives players without the mod the matching mz_zombie_N model.
  *
  * A denizen leaping onto a player plays latch_leap (its act), then "latch" while it is on their head (ZombieKinds: drawn
  * on their head as they are drawn, not where the server last had it; nothing at all for the player it is on, in first
@@ -42,7 +43,7 @@ import java.util.Map;
 public final class ZombieModel {
 	/** How many styles of idle, walk, sprint and crawl (and fast crawl) each zombie model has (tools/models/zombie_anims.py
 	 * IDLE_COUNT ...): the mod's ZombieModel and MZMovementPlugin's ZombieModelHook pick from the same counts. */
-	static final int IDLES = 5, WALKS = 8, SPRINTS = 8, CRAWLS = 5;
+	static final int IDLES = 5, WALKS = 11, SPRINTS = 11, CRAWLS = 5;
 
 	private static final Identifier MODEL = TacticalMovement.id("models/mz_zombie.bbmodel");
 	private static final Identifier EYES = TacticalMovement.id("textures/entity/zombie_eyes.png");
@@ -51,7 +52,7 @@ public final class ZombieModel {
 	private static final Identifier[] FX = {TacticalMovement.id("textures/entity/zombie_fx_snow.png"),
 		TacticalMovement.id("textures/entity/zombie_fx_wet.png"), TacticalMovement.id("textures/entity/zombie_fx_dust.png")};
 	/** How many looks there are (must match ZombieModelHook.LOOKS on the server). */
-	private static final int LOOKS = 5;
+	private static final int LOOKS = 12;
 	private static final Identifier[] SKINS = new Identifier[LOOKS];
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("tacticalmovement");
 	private static final float FADE = 0.25F;
@@ -134,7 +135,7 @@ public final class ZombieModel {
 		return m != null ? m : model();
 	}
 
-	/** The skin of the zombie with this entity id: its kind's own, or one of the five ordinary looks. */
+	/** The skin of the zombie with this entity id: its kind's own, or one of the ordinary looks. */
 	static Identifier skinFor(int entityId, String kind) {
 		if (kind == null || KIND_FAILED.contains(kind)) {
 			return skin(entityId);

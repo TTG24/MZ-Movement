@@ -2,8 +2,8 @@
 BetterModel (on the server) draws it for players without it. One file, so both see the same zombie.
 
 Usage: python -I tools/models/zombie_body.py <out .bbmodel> [<out gore .png>]
-       python -I tools/models/zombie_body.py --looks <dir>   -> mz_zombie_1..5.bbmodel (the five uniforms, zombie_skins.py), and each with _snow / _wet / _dust (zombie_fx.py)
-  * Server: plugins/BetterModel/models/mz_zombie_1..5.bbmodel (MZMovementPlugin gives each arena zombie one, the
+       python -I tools/models/zombie_body.py --looks <dir>   -> mz_zombie_1..12.bbmodel (the twelve looks, zombie_skins.py), and each with _snow / _wet / _dust (zombie_fx.py)
+  * Server: plugins/BetterModel/models/mz_zombie_1..12.bbmodel (MZMovementPlugin gives each arena zombie one, the
     same one the mod picks: ZombieModel.skin); mz_zombie.bbmodel is only used when those aren't there.
   * Server: plugins/BetterModel/models/mz_zombie.bbmodel (MZMovementPlugin puts it on every arena zombie).
   * Mod: src/main/resources/assets/tacticalmovement/models/mz_zombie.bbmodel, and the wound texture (also inside the
@@ -14,7 +14,7 @@ Body: the mod's zombie texture (src/main/resources/assets/minecraft/textures/ent
 lower back and chest, head with a jaw, upper arm / forearm / hand, thigh / shin / foot, plus the glowing orange eyes
 (full-bright plates on the face) and gore caps inside the thighs that show once the legs are blown off.
 
-Animations (zombie_anims.py): idle_1..5, walk_1..8, sprint_1..8, attack, rise, death_back / death_forward /
+Animations (zombie_anims.py): idle_1..5, walk_1..11, sprint_1..11, attack, rise, death_back / death_forward /
 death_headshot, shock_1..3 (the Wunderwaffe), burn_1..3 (the Nuke); crawlers: crawl_fall (legs blown off), crawl_idle_1..2, crawl_1..5, crawl_fast_1..5, crawl_attack,
 crawl_death; ducking (a hunched crouch): duck_idle, duck_walk; the bus (MinecraftZombies): bus_hang, bus_tear_1..5, bus_climb, bus_leap; its barriers: barrier_climb_1..3 (and barrier_climb, the same as 1), barrier_vault. Variant 1 of idle / walk / sprint is the original zombie (tools/models/reference).
 
@@ -430,7 +430,7 @@ if __name__ == '__main__':
                     f.write(data)
         sys.exit(0)
     if sys.argv[1] == '--looks':
-        # The server's five looks: mz_zombie_1..5.bbmodel, each with its skin from zombie_skins.py
+        # The server's twelve looks: mz_zombie_1..12.bbmodel, each with its skin from zombie_skins.py
         # and the same three more times with weather on it (zombie_fx.py): mz_zombie_N_snow / _wet / _dust, which the server
         # swaps in while a zombie is out in the snow or rain or the desert
         import zombie_skins, zombie_fx

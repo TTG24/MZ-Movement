@@ -5,7 +5,7 @@ left out stay at rest. Blockbench angles: X + swings an arm forward/up and tilts
 it forward. The front is north (-z), the zombie's right is +x.
 
 Standing zombies: variant 1 of idle / walk / sprint is the original v1 animation (tools/models/reference), the others
-are new styles made from the same pose function with different settings: idle_1..5, walk_1..8, sprint_1..8 (the mod's
+are new styles made from the same pose function with different settings: idle_1..5, walk_1..11, sprint_1..11 (the mod's
 ZombieModel and MZMovementPlugin's ZombieModelHook pick one per zombie, out of IDLE_COUNT / WALK_COUNT / SPRINT_COUNT). Crawlers (legs blown off by a grenade) lie on
 their front with thigh stumps and pull themselves along with their arms.
 """
@@ -20,7 +20,7 @@ WALK_LEN = 2 * STRIDE / WALK_SPD / 20  # two steps (the hip twist runs at half t
 SPRINT_LEN = 2 * STRIDE / SPRINT_SPD / 20
 IDLE_LEN = 4.5
 # How many styles of each there are (the mod's ZombieModel and MZMovementPlugin's ZombieModelHook keep the same counts)
-IDLE_COUNT, WALK_COUNT, SPRINT_COUNT, CRAWL_COUNT = 5, 8, 8, 5
+IDLE_COUNT, WALK_COUNT, SPRINT_COUNT, CRAWL_COUNT = 5, 11, 11, 5
 
 UPPER = ('torso', 'chest', 'hi_head', 'jaw', 'right_arm', 'right_forearm', 'right_hand', 'left_arm', 'left_forearm',
          'left_hand')
@@ -69,6 +69,14 @@ STYLE_1 = {
     'flail': 0.0,                          # extra arm flailing at another rate (radians)
     'head_tilt': 0.0,                      # the head held over to one side the whole time (radians, + its left)
     'sprint_stagger': 0.0,                 # lurching from side to side while sprinting (radians of roll)
+    # (walk_9..11, sprint_9..11; all off by default, so the older styles are unchanged)
+    'drag_leg': None,                      # 'right' / 'left': that leg trails dead behind, the toe scraping along
+    'lurch': 0.0,                          # pitching forward on every step and catching itself (radians of lean)
+    'crouch': 0.0,                         # knees kept bent, the hips lowered (radians of knee bend)
+    'leg_out': 0.0,                        # legs splayed wide for balance (radians)
+    'arms_together': False,                # sprinting: both arms reach and pull together, like forelegs
+    'body_yaw': 0.0,                       # sprinting: turned shoulder-first (radians; the head still faces ahead)
+    'tuck_arm': None,                      # 'right' / 'left': that arm held folded across the chest
 }
 
 
@@ -121,6 +129,20 @@ WALKS = {
     # Twitchy: the head snapping about, arms jerking, never quite walking straight
     'walk_8': style(twitch=0.85, flail=0.30, stagger=0.08, walk_arms=((-1.20, 0.35), (-0.90, -0.35)),
                     head=(0.38, 0.12, -0.30), jaw=(0.20, 0.16), head_loll=0.10),
+    # Dragging a dead left leg behind it on its toe, hauling itself along on the right, dropping onto it every step, one
+    # arm reaching
+    'walk_9': style(drag_leg='left', legs=((1.25, 0.6), 1.35), knee=((0.40, 0.0), 0.45), lean=(0.22, 0.42, 0.62),
+                    walk_arms=((-1.45, 0.18), (-0.25, -0.15)), arm_out=((0.10, -0.14), (0.08, -0.22), (0.30, -0.30)),
+                    twist=(0.22, 0.12), head=(0.38, 0.25, -0.30), jaw=(0.30, 0.06)),
+    # Hunched and crouching, pitching forward onto each step as if it would fall, arms flung forward with it
+    'walk_10': style(lean=(0.22, 0.70, 0.62), lurch=0.30, crouch=0.45, walk_arms=((-0.55, 0.30), (-0.45, -0.30)),
+                     elbow=(0.15, 0.25), head=(0.38, -0.15, -0.30), legs=((1.05, 0.95), 1.35), knee=((0.30, 0.25), 0.45),
+                     roll=(0.05, 0.10, 0.06), jaw=(0.35, 0.10)),
+    # Arms thrown out wide to the sides for balance, legs splayed, reeling from side to side, head rolling
+    'walk_11': style(walk_arms=((-0.45, 0.12), (-0.40, -0.12)), arm_out=((0.10, -0.14), (1.05, -1.00), (0.30, -0.30)),
+                     walk_arm_in=(0.0, 0.0), stagger=0.24, leg_out=0.12, roll=(0.05, 0.16, 0.06), lean=(0.22, 0.18, 0.62),
+                     legs=((0.85, 0.80), 1.35), knee=((0.20, 0.18), 0.45), head_loll=0.30, head=(0.38, 0.20, -0.30),
+                     flail=0.12, elbow=(0.02, 0.25), jaw=(0.25, 0.08)),
 }
 SPRINTS = {
     'sprint_1': STYLE_1,
@@ -147,6 +169,18 @@ SPRINTS = {
     'sprint_8': style(sprint_stagger=0.22, sprint_arms=(-0.50, 1.10), flail=0.25, roll=(0.05, 0.13, 0.12),
                       arm_out=((0.10, -0.14), (0.05, -0.05), (0.45, -0.45)), lean=(0.22, 0.32, 0.58), head_loll=0.15,
                       jaw=(0.35, 0.0)),
+    # Nearly on all fours: bent flat over, both arms clawing at the ground together like forelegs, knees deep, head up
+    'sprint_9': style(lean=(0.22, 0.32, 1.10), arms_together=True, sprint_arms=(-1.05, 0.75), elbow=(0.2, 0.15),
+                      arm_out=((0.10, -0.14), (0.05, -0.05), (0.22, -0.22)), crouch=0.35, head=(0.38, 0.18, -0.45),
+                      legs=((1.0, 0.62), 1.50), knee=((0.28, 0.12), 0.80), jaw=(0.45, 0.10)),
+    # Arms thrown up over its head, flailing wildly, upright, head whipping about, mouth wide
+    'sprint_10': style(lean=(0.22, 0.32, 0.28), sprint_arms=(-2.80, 0.45), flail=0.65,
+                       arm_out=((0.10, -0.14), (0.05, -0.05), (0.40, -0.40)), elbow=(0.05, 0.0), head=(0.38, 0.18, -0.15),
+                       head_loll=0.30, sprint_stagger=0.10, roll=(0.05, 0.13, 0.10), jaw=(0.60, 0.12)),
+    # A leaning charge: shoulder first, turned side-on, one arm folded across its chest, the other pumping, long strides
+    'sprint_11': style(lean=(0.22, 0.32, 0.78), body_yaw=0.50, tuck_arm='right', sprint_arms=(-0.20, 1.60),
+                       head=(0.38, 0.18, -0.40), legs=((1.0, 0.62), 1.55), knee=((0.28, 0.12), 0.60),
+                       roll=(0.05, 0.13, 0.04), jaw=(0.30, 0.0)),
 }
 
 
@@ -160,9 +194,16 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
     half = math.sin(pos * 0.3331)  # once every two steps
 
     lean = lerp(lerp(st['lean'][0], st['lean'][1], walk_w), st['lean'][2], sprint)
+    # A lurch: pitched forward hard as each foot lands, caught again before the next
+    pitch = abs(sn) ** 3 * st['lurch'] * move
+    lean += pitch
     roll = (math.sin(t * 0.06) * st['roll'][0] * idle + sn * st['roll'][1] * walk_w + sn * st['roll'][2] * sprint
             + half * st['stagger'] * walk_w + half * st['sprint_stagger'] * sprint)
     twist = half * st['twist'][0] * walk_w + c * st['twist'][1] * sprint
+    drag = st['drag_leg']
+    if drag:
+        # rolling down onto the dead leg's side as the good one steps
+        roll += (0.12 if drag == 'right' else -0.12) * abs(sn) * move
 
     ia = st['idle_arms']
     (wr, wra), (wl, wla) = st['walk_arms']
@@ -171,6 +212,12 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
     l_arm = lerp(lerp(ia[1] + math.sin(t * 0.07 + 1.7) * 0.06, wl + c * wla * spd, move), sa + c * samp, sprint)
     if st.get('_claw') == 'right':
         r_arm = lerp(r_arm, -1.7 + c * 0.25, sprint)
+    if st['arms_together']:
+        r_arm = l_arm = lerp(l_arm, sa - c * samp, sprint)
+    if st['lurch']:
+        # the arms fling forward as it pitches
+        r_arm -= pitch * 1.2
+        l_arm -= pitch * 1.2
     if st['flail']:
         r_arm += math.sin(t * 0.83) * st['flail']
         l_arm += math.sin(t * 0.71 + 2.0) * st['flail']
@@ -188,13 +235,22 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
             r_arm, r_y, r_z = loose, 0.0, 0.08 - roll * 0.5
         else:
             l_arm, l_y, l_z = -loose, 0.0, -0.08 - roll * 0.5
+    tuck = st['tuck_arm']
+    if tuck:
+        # Folded across the chest, the shoulder leading
+        k = move
+        if tuck == 'right':
+            r_arm, r_y, r_z = lerp(r_arm, -0.95, k), lerp(r_y, -0.55, k), lerp(r_z, 0.05, k)
+        else:
+            l_arm, l_y, l_z = lerp(l_arm, -0.95, k), lerp(l_y, 0.55, k), lerp(l_z, -0.05, k)
+    body_yaw = st['body_yaw'] * sprint
 
     tw = st['twitch']
     twitch = math.sin(t * 0.9) * smooth((math.sin(t * 0.045) - 0.92) * 12) * tw
     head_drop = lerp(lerp(st['head'][0], st['head'][1], move), st['head'][2], sprint)
     head_roll = lerp(st['idle_head_roll'] + twitch, -roll * 0.7 + 0.10, move)
     head_roll += math.sin(t * 0.07) * st['head_loll'] + st['head_tilt']
-    head_yaw = math.sin(t * 0.07 + 0.8) * st['head_loll'] * 0.6
+    head_yaw = math.sin(t * 0.07 + 0.8) * st['head_loll'] * 0.6 - body_yaw
     jaw = st['jaw'][0] + st['jaw'][1] * max(0.0, math.sin(t * 1.3))
 
     if swing > 0:
@@ -212,11 +268,16 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
 
     p = {}
     bob = -0.03 * walk_w * abs(sn) + 0.05 * sprint * (abs(c) - 0.5) + math.sin(t * 0.08) * 0.008 * idle
+    if drag:
+        bob -= 0.035 * abs(sn) * move  # dropping onto the good leg
+    crouch = st['crouch'] * move
+    # bent knees lower the hips (thigh and shin are about 6 pixels each)
+    sink = 12 * (1 - math.cos(crouch / 2))
     p['root'] = {'pos': (sn * 0.04 * walk_w * 16 + half * st['stagger'] * 10 * walk_w + half * st['sprint_stagger'] * 10 * sprint,
-                         bob * 16, 0)}
+                         bob * 16 - sink, -pitch * 6 if pitch else 0)}
     # The lean is shared between the lower back and the chest (a curved spine); together they turn as v1's torso did
-    p['torso'] = {'rot': bb(lean * 0.6, twist * 0.5, roll * 0.6)}
-    p['chest'] = {'rot': bb(lean * 0.4, twist * 0.5, roll * 0.4)}
+    p['torso'] = {'rot': bb(lean * 0.6, twist * 0.5 + body_yaw * 0.6, roll * 0.6)}
+    p['chest'] = {'rot': bb(lean * 0.4, twist * 0.5 + body_yaw * 0.4, roll * 0.4)}
     # The head rides the leaning torso: its own pitch is what the rig gives the world (drop, minus half the lean) less
     # the lean the torso already gave it.
     p['hi_head'] = {'rot': bb(head_drop - 1.5 * lean, head_yaw, head_roll)}
@@ -227,6 +288,8 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
     fold = 2 * math.acos(min(1.0, (0.74 - bend_arms * 0.3) / 0.74))
     for side, ax, ay, az in (('right', r_arm, r_y, r_z), ('left', l_arm, l_y, l_z)):
         f = 0.05 if limp == side else fold
+        if tuck == side:
+            f = lerp(f, 1.9, move)
         x, y, z = bb(ax, ay, az)
         p[side + '_arm'] = {'rot': (x - f / 2 * D, y, z)}
         p[side + '_forearm'] = {'rot': (f * D, 0, 0)}
@@ -242,10 +305,18 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
         forward = max(0.0, -math.sin(x))
         lift = forward * (kr if right else kl) * walk_w + forward * ks * sprint
         knee = min(1.6, lift / 0.74 * 2.2) + 0.08 + 0.15 * sprint  # a slight bend always (it's hunched)
+        knee += crouch
+        toe = 0.0
+        if drag == side:
+            # Trailing behind, nearly straight, barely swinging; dragged along on the toe
+            x = lerp(x, 0.38 + 0.08 * c, move)
+            knee = lerp(knee, 0.06, move)
+            toe = -25 * move
         thigh = -x * D + knee / 2 * D
-        p[side + '_leg'] = {'rot': (thigh, 0, 0)}
+        splay = st['leg_out'] * move * (1 if right else -1) * D or 0  # (a plain 0 when not splayed, as before)
+        p[side + '_leg'] = {'rot': (thigh, 0, splay)}
         p[side + '_shin'] = {'rot': (-knee * D, 0, 0)}
-        p[side + '_foot'] = {'rot': (-(thigh - knee * D) * 0.6, 0, 0)}
+        p[side + '_foot'] = {'rot': (-(thigh - knee * D) * 0.6 + toe, 0, -splay * 0.8 or 0)}
     return p
 
 
