@@ -48,7 +48,8 @@
 		"EntityBusCollideMixin",
 		"LivingEntityBusClimbMixin",
 		"GameRendererBusViewMixin",
-		"PlayerBusPoseMixin"
+		"PlayerBusPoseMixin",
+		"LivingEntityBurnMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

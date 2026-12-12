@@ -24,6 +24,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -50,6 +51,10 @@ import java.util.UUID;
 //  * the portrait gets bloodier in three stages (portrait_blood_1..3) and its frame darkens to red; the figure flinches at
 //    each hit (the panel shakes, the head is knocked back, the red hurt flash), and the more hurt they are the lower it
 //    slumps and the harder it breathes; downed (DownedPayload) it hangs its head
+// Burnt (in fire, on fire, lava, a magma block: LivingEntityBurnMixin), flames creep in from the screen's edges over the
+// blood (fire_edges_1..4 from tools/fire_overlays.py, crossfaded one into the next so they flicker) with a heat glow
+// behind them that breathes; in lava more of it, thicker, and an orange cast over the screen. It stays while the player
+// keeps burning and fades out over FIRE_FADE after the last burn.
 // Only while the server says the player is in a game (HudPayload, from the MinecraftZombies plugin); while it is shown the
 // vanilla hearts, hunger and armour are hidden. Hidden with the rest of the HUD (F1) and in the game-over cutscene.
 // /tacticaledbg hud shows it with made-up points and teammates, to try it in singleplayer (hurt yourself: /damage @s 4).
@@ -71,6 +76,18 @@ public final class PlayerHud {
 	private static final float LOW = 0.45F;
 	private static final Identifier EDGES_1 = TacticalMovement.id("textures/gui/hurt_edges_1.png");
 	private static final Identifier EDGES_2 = TacticalMovement.id("textures/gui/hurt_edges_2.png");
+	private static final Identifier[] FIRE = {
+		TacticalMovement.id("textures/gui/fire_edges_1.png"),
+		TacticalMovement.id("textures/gui/fire_edges_2.png"),
+		TacticalMovement.id("textures/gui/fire_edges_3.png"),
+		TacticalMovement.id("textures/gui/fire_edges_4.png")};
+	private static final Identifier FIRE_GLOW = TacticalMovement.id("textures/gui/fire_glow.png");
+	/**
+	 * The fire on the screen's edges: how fast it moves from one of its four moments to the next (a second), how long it
+	 * takes to fade out after the last burn (seconds), and how long it holds between burns while the player is still on
+	 * fire, in lava or on a magma block (burning damage comes once a second on fire, more often in lava).
+	 */
+	private static final float FIRE_FPS = 8.0F, FIRE_FADE = 1.35F, FIRE_HOLD = 2.1F;
 	private static final Identifier[] PORTRAIT_BLOOD = {
 		TacticalMovement.id("textures/gui/portrait_blood_1.png"),
 		TacticalMovement.id("textures/gui/portrait_blood_2.png"),
@@ -132,6 +149,13 @@ public final class PlayerHud {
 	/** How downed the portrait looks (eases to 1 while downed). */
 	private static float downedShown;
 	private static boolean downed;
+	/**
+	 * The last burn (nanos, 0 = never), whether it was lava, how much of the fire shows (0..1, fading out over FIRE_FADE)
+	 * and how much of the lava's extra; and whether the last hit was a burn (it does not flash the blood on the edges).
+	 */
+	private static long burnAt;
+	private static boolean burnLava, hitBurn;
+	private static float fireShown, lavaShown;
 	/** /tacticaledbg hud: shown with made-up points and teammates, whatever the server says. */
 	private static boolean preview;
 
@@ -211,8 +235,17 @@ public final class PlayerHud {
 		downed = value;
 	}
 
+	/** The local player took burning damage (LivingEntityBurnMixin): lava, or in fire, on fire, a magma block. */
+	public static void burned(boolean lava) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		burnAt = System.nanoTime();
+		burnLava = lava || (player != null && player.isInLava());
+	}
+
 	private static void clear() {
 		active = false;
+		burnAt = 0;
+		fireShown = lavaShown = 0;
 		mates = List.of();
 		POPUPS.clear();
 		SPLATS.clear();
@@ -283,6 +316,8 @@ public final class PlayerHud {
 			hitSize = Mth.clamp(since < HIT_SHAKE ? hitSize * (1 - since / HIT_SHAKE) + size : size, 0, 1);
 			hitSide = JITTER.nextBoolean() ? 1 : -1;
 			hitAt = now;
+			// (the damage event comes before the health: a burn has just been told of)
+			hitBurn = burnAt != 0 && now - burnAt < 400_000_000L;
 			bleed(size);
 		}
 		lastHealth = player.getHealth();
@@ -295,6 +330,7 @@ public final class PlayerHud {
 		}
 		downedShown += ((downed ? 1 : 0) - downedShown) * Math.min(1, dt * 3);
 		animateBlood(dt, now);
+		animateFire(player, dt, now);
 		return dt;
 	}
 
@@ -391,6 +427,20 @@ public final class PlayerHud {
 		lastBeat = beat;
 	}
 
+	/**
+	 * The fire on the screen's edges: up quickly at a burn; held while the player is still burning (on fire, in lava, on a
+	 * magma block) and burns keep coming; else fading out over FIRE_FADE. Lava burns show it fuller.
+	 */
+	private static void animateFire(LocalPlayer player, float dt, long now) {
+		float since = burnAt == 0 ? 99 : (now - burnAt) / 1.0E9F;
+		boolean burning = player.isOnFire() || player.isInLava()
+			|| (player.onGround() && !player.isSteppingCarefully() && player.getBlockStateOn().is(Blocks.MAGMA_BLOCK));
+		float target = since < 0.3F || (burning && since < FIRE_HOLD) ? 1 : 0;
+		fireShown = target > fireShown ? Math.min(target, fireShown + dt * 6) : Math.max(target, fireShown - dt / FIRE_FADE);
+		float lava = burnLava && fireShown > 0 ? 1 : 0;
+		lavaShown += (lava - lavaShown) * Math.min(1, dt * (lava > lavaShown ? 6 : 1.5F));
+	}
+
 	/** The portrait's live blood, over the figure, inside its frame. */
 	private static void drawBlood(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, float fade) {
 		if (SPLATS.isEmpty() && DRIPS.isEmpty()) {
@@ -475,7 +525,8 @@ public final class PlayerHud {
 		float fade = Mth.clamp((now - activeSince) / 1.0E9F / FADE_IN, 0, 1);
 		float hurt = Math.max(hurt(), downedShown * 0.75F);
 		float beat = heartbeat(now);
-		float hit = hitFade(now, HIT_EDGE);
+		// (a burn flares the fire, not the blood)
+		float hit = hitBurn ? 0 : hitFade(now, HIT_EDGE);
 		float big = Mth.clamp(0.4F + hitSize * 4, 0, 1);       // a hit of a quarter of the health or more: the full flash
 		int w = g.guiWidth(), h = g.guiHeight();
 
@@ -494,6 +545,35 @@ public final class PlayerHud {
 		// low on health: the edges darken in time with the heart
 		if (beat > 0.01F) {
 			blitScreen(g, EDGES_2, w, h, fade * beat * 0.35F * (0.4F + 0.6F * smooth(0.55F, 1.0F, hurt)));
+		}
+		renderFire(g, w, h, now, fade);
+	}
+
+	/**
+	 * Burning: a heat glow from the edges that breathes, and flames over it, each of the fire's four moments crossfading
+	 * into the next, flickering; in lava an orange cast over the screen and a second, later layer of flames to thicken it.
+	 */
+	private static void renderFire(GuiGraphicsExtractor g, int w, int h, long now, float fade) {
+		if (fireShown <= 0.004F) {
+			return;
+		}
+		float t = (now % 3_600_000_000_000L) / 1.0E9F;
+		float flicker = 0.88F + 0.12F * Mth.sin(t * 13.0F) * Mth.sin(t * 7.3F + 1.0F);
+		// fire 0.75, lava all of it
+		float a = fade * fireShown * (0.75F + 0.25F * lavaShown) * flicker;
+		float breath = 0.5F + 0.5F * Mth.sin(t * 2.6F);
+		blitScreen(g, FIRE_GLOW, w, h, a * (0.5F + 0.35F * lavaShown) * (0.75F + 0.25F * breath));
+		if (lavaShown > 0.01F) {
+			g.fill(0, 0, w, h, argb(a * lavaShown * (0.10F + 0.04F * breath), 0xFF5A10));
+		}
+		// the flames: this moment, and the next one fading in over it (so the fire never thins out between them)
+		float phase = t * FIRE_FPS;
+		int i = (int) Math.floor(phase) % FIRE.length;
+		float f = phase - (float) Math.floor(phase);
+		blitScreen(g, FIRE[i], w, h, a);
+		blitScreen(g, FIRE[(i + 1) % FIRE.length], w, h, a * f);
+		if (lavaShown > 0.01F) {
+			blitScreen(g, FIRE[(i + 2) % FIRE.length], w, h, a * lavaShown * 0.6F);
 		}
 	}
 
