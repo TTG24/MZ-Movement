@@ -228,6 +228,31 @@ public final class PlayerHud {
 		return shown();
 	}
 
+	/**
+	 * How hard the HUD shakes from the last hit (gui px, 0 once it has died down), for HudSway: a quick shudder that eases
+	 * out over HIT_SHAKE, harder for a bigger hit.
+	 */
+	public static float hitShake(long now) {
+		return shown() ? hitFade(now, HIT_SHAKE) * (1.5F + 5.0F * Mth.clamp(hitSize * 3, 0, 1)) : 0;
+	}
+
+	/** Seconds since the last hit, and which way it knocked (+-1), for the shake's motion. */
+	public static float sinceHitSeconds(long now) {
+		return sinceHit(now);
+	}
+
+	public static float hitSide() {
+		return hitSide;
+	}
+
+	/** 0..1: how low the health is (0 above LOW, rising to 1 near none, and downed), for the HUD's wateriness (HudSway). */
+	public static float lowHealth() {
+		if (!shown() || shownHealth < 0) {
+			return 0;
+		}
+		return Math.max(smooth(0, 1, 1 - Mth.clamp(shownHealth / LOW, 0, 1)), downedShown * 0.8F);
+	}
+
 	/** 0..1: the game HUD fading in after a game starts. */
 	public static float fadeIn() {
 		return Mth.clamp((System.nanoTime() - activeSince) / 1.0E9F / FADE_IN, 0, 1);
@@ -503,12 +528,7 @@ public final class PlayerHud {
 		if (right - PANEL_W < w / 2 + 91 + 4) {
 			bottom = h - 30;
 		}
-		float shake = hitFade(now, HIT_SHAKE) * (1.5F + 5.0F * Mth.clamp(hitSize * 3, 0, 1));
-		if (shake > 0.2F) {
-			float t = sinceHit;
-			right += Math.round(hitSide * shake * Mth.sin(t * 52.0F));
-			bottom += Math.round(shake * 0.6F * Mth.cos(t * 43.0F));
-		}
+		// (a hit shakes the panel along with the rest of the HUD: HudSway)
 		int px1 = right - 2, px0 = px1 - PORTRAIT_W, py1 = bottom - 2, py0 = py1 - PORTRAIT_H;
 		int infoRight = px0 - 5;
 
