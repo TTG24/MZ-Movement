@@ -158,6 +158,43 @@ public final class RoundHud {
 		}
 	}
 
+	/** /tacticaledbg round &lt;n&gt;: shows round n as if the server had started it (0 hides it), to try it in singleplayer. */
+	public static void preview(int r) {
+		if (r <= 0) {
+			round = 0;
+			ended = false;
+			return;
+		}
+		previous = r >= round ? round : 0;
+		round = r;
+		ended = false;
+		changedAt = System.nanoTime();
+		intro = r == 1;
+	}
+
+	/**
+	 * The tally as it sits in the bottom-left corner ({width, height}, 10 px in from the left and bottom), or null while
+	 * there is none there (no round, the round-1 intro, a round that has ended). For what GameHud draws beside and above it.
+	 */
+	public static int[] cornerSize() {
+		if (round <= 0 || ended) {
+			return null;
+		}
+		float since = (System.nanoTime() - changedAt) / 1.0E9F;
+		if (intro && since < INTRO_HOLD + INTRO_MOVE) {
+			return null;
+		}
+		if (round > TALLY_MAX) {
+			return new int[]{net.minecraft.client.Minecraft.getInstance().font.width(Integer.toString(round)) * NUM_SCALE, 7 * NUM_SCALE};
+		}
+		int groups = (round + 4) / 5;
+		int rows = (groups + GROUPS_PER_ROW - 1) / GROUPS_PER_ROW;
+		int cols = Math.min(groups, GROUPS_PER_ROW);
+		int groupW = 4 * GAP + MARK_W;
+		int width = groups == 1 && round < 5 ? (round - 1) * GAP + MARK_W : cols * groupW + (cols - 1) * GROUP_GAP;
+		return new int[]{width, rows * MARK_H + (rows - 1) * ROW_GAP};
+	}
+
 	private static float ease(float t) {
 		t = Mth.clamp(t, 0, 1);
 		return t * t * (3 - 2 * t);

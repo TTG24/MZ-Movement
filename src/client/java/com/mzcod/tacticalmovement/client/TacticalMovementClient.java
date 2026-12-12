@@ -139,6 +139,8 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		RoundHud.register();
 		PowerUpHud.register();
 		PlayerHud.register();
+		GameHud.register();
+		com.mzcod.tacticalmovement.client.debug.DevCommands.register();
 		ScreenFx.register();
 		ScopeHud.register();
 		NoclipClient.register();
@@ -598,6 +600,12 @@ public final class TacticalMovementClient implements ClientModInitializer {
 								PlayerHud.previewPoints(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "change"));
 								return 1;
 							}))))
+				.then(ClientCommands.literal("round")
+					.then(ClientCommands.argument("round", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0))
+						.executes(ctx -> {
+							RoundHud.preview(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "round"));
+							return 1;
+						})))
 				.then(ClientCommands.literal("zombie")
 					.executes(ctx -> {
 						send(ctx, "zombie anim " + (com.mzcod.tacticalmovement.client.animation.ZombieAnim.enabled ? "on" : "off")

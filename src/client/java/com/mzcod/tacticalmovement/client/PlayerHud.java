@@ -222,6 +222,16 @@ public final class PlayerHud {
 		return active && Minecraft.getInstance().player != null;
 	}
 
+	/** In a zombies game (the server's HudPayload, or the /tacticaledbg hud preview): GameHud takes over the HUD. */
+	public static boolean inGame() {
+		return shown();
+	}
+
+	/** 0..1: the game HUD fading in after a game starts. */
+	public static float fadeIn() {
+		return Mth.clamp((System.nanoTime() - activeSince) / 1.0E9F / FADE_IN, 0, 1);
+	}
+
 	/**
 	 * The health as shown, once a frame (from whichever of the two elements is drawn first): eased towards the real value;
 	 * a hit leaves a pale trail that drains after a moment, and is remembered (when, how big, which way it knocks).

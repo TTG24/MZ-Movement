@@ -1,0 +1,86 @@
+package com.mzcod.tacticalmovement.client.debug;
+
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+// Development client only (gradlew runClient; never in a player's game): runs the lines of devcmds.txt in the run folder,
+// one every few ticks, then deletes it, so the HUD and such can be set up and looked at without typing into the window.
+//  * "/command" is sent like a typed command (client commands such as /tacticaledbg included)
+//  * "#slot <0-8>" picks a hotbar slot, "#wait <ticks>" waits, "#shot <name>" saves screenshots/<name>.png
+//  * "#score <name>=<value>" sets a line of the sidebar on this side only (for names /scoreboard will not take)
+public final class DevCommands {
+	private static final Deque<String> QUEUE = new ArrayDeque<>();
+	private static int wait, poll;
+
+	private DevCommands() {
+	}
+
+	public static void register() {
+		if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
+			return;
+		}
+		ClientTickEvents.END_CLIENT_TICK.register(DevCommands::tick);
+	}
+
+	private static void tick(Minecraft mc) {
+		if (mc.player == null || mc.player.connection == null) {
+			return;
+		}
+		// a pause menu (the window lost focus, or Esc) stops the singleplayer server, and with it the commands: close it
+		if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.PauseScreen) {
+			mc.gui.setScreen(null);
+		}
+		if (QUEUE.isEmpty() && ++poll % 20 == 0) {
+			Path file = mc.gameDirectory.toPath().resolve("devcmds.txt");
+			if (Files.exists(file)) {
+				try {
+					QUEUE.addAll(Files.readAllLines(file));
+					Files.delete(file);
+				} catch (IOException ignored) {
+				}
+			}
+		}
+		if (wait > 0) {
+			wait--;
+			return;
+		}
+		String line = QUEUE.poll();
+		if (line == null) {
+			return;
+		}
+		line = line.trim();
+		if (line.isEmpty()) {
+			return;
+		}
+		com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] {}", line);
+		wait = 4;
+		if (line.startsWith("/")) {
+			mc.player.connection.sendCommand(line.substring(1));
+		} else if (line.startsWith("#slot ")) {
+			mc.player.getInventory().setSelectedSlot(Integer.parseInt(line.substring(6).trim()));
+		} else if (line.startsWith("#wait ")) {
+			wait = Integer.parseInt(line.substring(6).trim());
+		} else if (line.startsWith("#score ") && mc.level != null) {
+			// a sidebar line set here only (names with spaces, which /scoreboard will not take): #score Zombies Left=24
+			String[] kv = line.substring(7).split("=", 2);
+			var board = mc.level.getScoreboard();
+			var objective = board.getDisplayObjective(net.minecraft.world.scores.DisplaySlot.SIDEBAR);
+			if (objective != null) {
+				board.getOrCreatePlayerScore(net.minecraft.world.scores.ScoreHolder.forNameOnly(kv[0].trim()), objective)
+					.set(Integer.parseInt(kv[1].trim()));
+			}
+		} else if (line.startsWith("#shot ")) {
+			String name = line.substring(6).trim();
+			Screenshot.grab(mc.gameDirectory, name + ".png", mc.gameRenderer.mainRenderTarget(), 1,
+				message -> com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] shot {} saved", name));
+		}
+	}
+}
