@@ -77,7 +77,22 @@ public final class GunSounds {
 			});
 			return;
 		}
-		switch (style) {
+		switch (GunAnim.reloadStyle(style, gunId) != style ? GunAnim.Style.RIFLE : style) {
+			case RIFLE -> {
+				if (style == GunAnim.Style.BOLT) {
+					// a bolt-action with a magazine (the DSR 50): the magazine changed, then the bolt worked
+					at(id, ticks * 0.25F, "mag_out");
+					at(id, ticks * 0.7F, "mag_in");
+					at(id, ticks * 0.74F, "bolt_open");
+					at(id, ticks * 0.92F, "bolt_close");
+					break;
+				}
+				at(id, ticks * 0.25F, "mag_out");
+				at(id, ticks * 0.7F, "mag_in");
+				if (GunFirstPerson.hasMagazine(gunId)) {
+					at(id, ticks * 0.86F, "charge");
+				}
+			}
 			case BOLT -> {
 				at(id, ticks * 0.06F, "bolt_open");
 				for (float p : new float[] {0.125F, 0.375F, 0.625F, 0.875F}) at(id, ticks * p, "shell");
@@ -109,12 +124,17 @@ public final class GunSounds {
 		}
 	}
 
-	/** The I key's inspect: a rattle as it's turned each way. */
+	/** The I key's inspect: the gun's own (GunInspect): a rattle as it's turned, and its magazine, bolt, cylinder... */
 	public static void inspect(int entity) {
 		Minecraft mc = Minecraft.getInstance();
-		GUN.set(mc.level != null && mc.level.getEntity(entity) instanceof LivingEntity holder ? GunAnim.gunId(holder.getMainHandItem()) : null);
-		at(entity, GunAnim.INSPECT_TICKS * 0.12F, "inspect");
-		at(entity, GunAnim.INSPECT_TICKS * 0.5F, "inspect");
+		var stack = mc.level != null && mc.level.getEntity(entity) instanceof LivingEntity holder ? holder.getMainHandItem() : null;
+		String gunId = stack == null ? null : GunAnim.gunId(stack);
+		GunAnim.Style style = stack == null ? null : GunAnim.style(stack);
+		GUN.set(gunId);
+		float ticks = GunAnim.lookTicks(entity);
+		for (GunInspect.Cue cue : GunInspect.cues(gunId, style == null ? GunAnim.Style.RIFLE : style)) {
+			at(entity, ticks * cue.at(), cue.sound());
+		}
 	}
 
 	/** The gun brought up to aim down the sights, or lowered: right now, at this player (only they hear it). The

@@ -108,12 +108,16 @@ public final class GunFirstPerson {
 		MAG.put("thompson", new float[] {0.240F, 0.005F});
 		MAG.put("mp40", new float[] {0.285F, -0.068F});
 		MAG.put("stg44", new float[] {0.319F, -0.047F});
+		MAG.put("m1_garand", new float[] {0.188F, 0.141F});
 		MAG.put("gewehr43", new float[] {0.225F, -0.056F});
 		MAG.put("bar", new float[] {0.247F, -0.158F});
 		MAG.put("fg42", new float[] {0.075F, 0.180F});
 		MAG.put("type100", new float[] {0.315F, 0.069F});
 		MAG.put("ptrs41", new float[] {0.435F, 0.075F});
-		MAG.put("s12", new float[] {0.281F, 0.009F});
+		MAG.put("b23r", new float[] {0.000F, -0.125F});
+		MAG.put("five_seven", new float[] {-0.007F, -0.110F});
+		MAG.put("kap40", new float[] {-0.011F, -0.103F});
+		MAG.put("s12", new float[] {0.281F, -0.046F});
 		MAG.put("an94", new float[] {0.309F, -0.044F});
 		MAG.put("m16a1", new float[] {0.188F, -0.019F});
 		MAG.put("fal", new float[] {0.206F, -0.011F});
@@ -132,8 +136,8 @@ public final class GunFirstPerson {
 		MAG.put("barrett", new float[] {0.263F, 0.053F});
 		MAG.put("dsr50", new float[] {-0.341F, 0.000F});
 		MAG.put("svu", new float[] {-0.263F, -0.075F});
-		MAG.put("wunderwaffe", new float[] {0.270F, 0.169F});
 		MAG.put("m1_carbine", new float[] {0.169F, -0.019F});
+		MAG.put("wunderwaffe", new float[] {0.270F, 0.169F});
 	}
 
 	/** The working parts (mzguns:<id>_moving: a bolt handle, a pump, a cylinder): centre from the grip (ahead, up, right). */
@@ -149,6 +153,12 @@ public final class GunFirstPerson {
 		MOVING.put("springfield", new float[] {0.052F, 0.049F, 0.068F});
 		MOVING.put("arisaka", new float[] {0.052F, 0.049F, 0.068F});
 	}
+
+	/** Magazines on top of the gun (lifted off upwards), and on its left side (pulled out to the left in an inspect). */
+	private static final java.util.Set<String> MAG_TOP = java.util.Set.of("pdw57", "m1_garand"),
+		MAG_LEFT = java.util.Set.of("fg42", "type100", "wunderwaffe");
+	/** How far an inspect pulls a magazine out (blocks). */
+	private static final float MAG_CHECK = 0.07F;
 
 	/** Whether this gun's magazine is its own part (it comes out in a reload). */
 	public static boolean hasMagazine(String gunId) {
@@ -488,6 +498,36 @@ public final class GunFirstPerson {
 				msg(c.getSource(), "arm reach " + (ikOff ? "OFF (plain arms)" : "on"));
 				return 1;
 			}))
+			// (seeing the animations without a server: a reload or the inspect started here, or held still part way)
+			.then(lit("reload").then(arg("ticks", 200).executes(c -> {
+				GunAnim.debugReload(Minecraft.getInstance().player.getId(), f(c, "ticks"));
+				return 1;
+			})))
+			.then(lit("inspect").executes(c -> {
+				int me = Minecraft.getInstance().player.getId();
+				GunAnim.inspect(me);
+				GunSounds.inspect(me);
+				msg(c.getSource(), "inspect of " + GunAnim.lookGun(me) + " (" + GunAnim.lookTicks(me) + " ticks)");
+				return 1;
+			}))
+			.then(lit("freeze").then(lit("reload").then(arg("ticks", 200).then(arg("at", 1).executes(c -> {
+				int me = Minecraft.getInstance().player.getId();
+				GunAnim.debugReload(me, f(c, "ticks"));
+				GunAnim.debugHold(f(c, "at") * f(c, "ticks"));
+				return 1;
+			})))).then(lit("inspect").then(arg("at", 1).executes(c -> {
+				int me = Minecraft.getInstance().player.getId();
+				GunAnim.debugHold(-1);
+				GunAnim.debugReload(me, 0); // (no reload, look or shot in the way)
+				GunAnim.stopLook(me);
+				GunAnim.inspect(me);
+				GunAnim.debugHold(f(c, "at") * GunAnim.lookTicks(me));
+				msg(c.getSource(), "inspect of " + GunAnim.lookGun(me) + " held at " + f(c, "at"));
+				return 1;
+			}))).then(lit("off").executes(c -> {
+				GunAnim.debugHold(-1);
+				return 1;
+			})))
 			.then(lit("reset").executes(c -> {
 				DBG_HOLD.clear();
 				DBG_DIRS.clear();
@@ -606,78 +646,102 @@ public final class GunFirstPerson {
 			hz = Mth.lerp(aim, h.z, ads.z);
 		// (firing brings a sprinting gun back up)
 		float run = sprint * (1 - aim) * (1 - GunAnim.firing(id));
+		String gunId = GunAnim.gunId(stack);
+		// an inspect (the I key) of another gun: the gun in hand was changed, it's over
+		if (GunAnim.look(id) >= 0 && !GunAnim.lookIsPickup(id) && !java.util.Objects.equals(GunAnim.lookGun(id), gunId)) {
+			GunAnim.stopLook(id);
+		}
 		float[] look = GunAnim.lookPose(id);
-		Vector3f gripView = new Vector3f(side * (hx - 0.08F * run + look[0]), hy - 0.1F * run - 0.05F * e + (0.025F * r - 0.008F * b) * k - 0.02F * c
-			+ look[1] - 0.65F * lowered, hz + 0.13F * r * k + 0.05F * run + 0.04F * e + look[2]);
+		// how it's reloaded (the DSR 50: a bolt-action that changes magazines)
+		GunAnim.Style rs = GunAnim.reloadStyle(style, gunId);
+		Vector3f gripView = new Vector3f(side * (hx - 0.08F * run + look[GunInspect.RIGHT]), hy - 0.1F * run - 0.05F * e + (0.025F * r - 0.008F * b) * k - 0.02F * c
+			+ look[GunInspect.UP] - 0.65F * lowered, hz + 0.13F * r * k + 0.05F * run + 0.04F * e + look[GunInspect.BACK]);
 		Vector3f grip = entry.transformPosition(new Vector3f(gripView));
 		// (the pose stack's root isn't the camera's view: the camera's turn is in `entry`, so ahead and up come from it)
 		Vector3f forward = entry.transformPosition(new Vector3f(0, 0, -AIM)).sub(grip).normalize();
 		Vector3f up = entry.transformDirection(new Vector3f(0, 1, 0)).normalize();
 		float[] t = GunAnim.gunTilt(id, style, run);
 		t[1] *= 1 - 0.4F * aim;
-		t[0] += look[3];
-		t[1] += look[4] - 35 * lowered;
-		t[2] += look[5] + 25 * lowered;
+		t[0] += look[GunInspect.YAW];
+		t[1] += look[GunInspect.PITCH] - 35 * lowered;
+		t[2] += look[GunInspect.ROLL] + 25 * lowered;
 		GunAnim.tilt(forward, up, side * t[0], t[1], side * t[2]);
+		// ---- an inspect's toss and spins move the gun alone: the gun hand keeps its hold (grip, up), the gun is drawn at
+		// gunView / gunGrip, turned to gunFwd / gunUp
+		Vector3f gunView = new Vector3f(gripView).add(0, look[GunInspect.TOSS], 0);
+		Vector3f gunGrip = entry.transformPosition(new Vector3f(gunView));
+		Vector3f gunFwd = new Vector3f(forward), gunUp = new Vector3f(up);
+		if (look[GunInspect.SPIN_PITCH] != 0 || look[GunInspect.SPIN_ROLL] != 0) {
+			GunAnim.tilt(gunFwd, gunUp, 0, look[GunInspect.SPIN_PITCH], side * look[GunInspect.SPIN_ROLL]);
+		}
+		Vector3f fn = new Vector3f(gunFwd).normalize(), un = new Vector3f(gunUp).normalize();
+		Vector3f rn = new Vector3f(fn).cross(un).normalize();
 		// ---- the magazine: where it sits in the gun, and whether it's out of it (in the other hand) right now
-		String gunId = GunAnim.gunId(stack);
 		float[] magData = gunId == null ? null : MAG.get(gunId);
-		boolean magGun = magData != null && style != GunAnim.Style.BOLT && style != GunAnim.Style.PUMP
-			&& style != GunAnim.Style.DOUBLE && style != GunAnim.Style.REVOLVER;
+		boolean magGun = magData != null && rs != GunAnim.Style.BOLT && rs != GunAnim.Style.PUMP
+			&& rs != GunAnim.Style.DOUBLE && rs != GunAnim.Style.REVOLVER;
 		Vector3f magSeat = null;
 		if (magGun) {
-			Vector3f fn = new Vector3f(forward).normalize(), un = new Vector3f(up).normalize();
-			magSeat = new Vector3f(grip).add(new Vector3f(fn).mul(magData[0])).add(new Vector3f(un).mul(magData[1]));
+			magSeat = new Vector3f(gunGrip).add(new Vector3f(fn).mul(magData[0])).add(new Vector3f(un).mul(magData[1]));
 		}
 		// out from when the hand pulls it (a quarter in) until the new one is pushed home (seven tenths in)
 		boolean magOut = magGun && p >= 0.25F && p < 0.7F;
+		// an inspect's magazine check: pulled a little way out (down, or off the top or side it sits on) and pushed home
+		Vector3f magCheck = null;
+		if (magGun && !magOut && look[GunInspect.MAG_PULL] > 0.001F) {
+			Vector3f dir = MAG_TOP.contains(gunId) ? new Vector3f(un) : MAG_LEFT.contains(gunId) ? new Vector3f(rn).negate() : new Vector3f(un).negate();
+			magCheck = dir.mul(MAG_CHECK * look[GunInspect.MAG_PULL]);
+		}
 		ItemDisplayContext ctx = side > 0 ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
 		poseStack.pushPose();
-		poseStack.translate(gripView.x, gripView.y, gripView.z);
-		GunAnim.align(poseStack, forward, up);
+		poseStack.translate(gunView.x, gunView.y, gunView.z);
+		GunAnim.align(poseStack, gunFwd, gunUp);
+		// a break-action opened: in a reload, or an inspect's look into it
+		float work = look[GunInspect.WORK];
 		float[] hinge = gunId == null || style != GunAnim.Style.DOUBLE ? null : HINGE.get(gunId);
-		boolean broken = hinge != null && e > 0.001F;
-		// the working part: a bolt drawn back (between shots, and open all through a reload), a pump racked between shots,
-		// a revolver's cylinder swung out to the left in a reload
+		float brk = Math.max(e, work);
+		boolean broken = hinge != null && brk > 0.001F;
+		// the working part: a bolt drawn back (between shots, all through a reload, or in an inspect), a pump racked between
+		// shots (or part way in an inspect), a revolver's cylinder swung out to the left (a reload, an inspect)
 		boolean works = gunId != null && MOVING.containsKey(gunId)
 			&& (style == GunAnim.Style.BOLT || style == GunAnim.Style.PUMP || style == GunAnim.Style.REVOLVER);
 		Vector3f workOff = null;
 		if (works) {
-			Vector3f fn = new Vector3f(forward).normalize(), un = new Vector3f(up).normalize();
-			Vector3f rn = new Vector3f(fn).cross(un).normalize();
 			workOff = switch (style) {
 				case BOLT -> {
-					float open = Math.max(c, e);
+					// (a bolt-action with a magazine works its bolt once the new magazine is in, at the end of the reload)
+					float reloadOpen = rs == style ? e : p < 0 ? 0 : GunAnim.smooth((p - 0.72F) / 0.06F) * (1 - GunAnim.smooth((p - 0.9F) / 0.06F));
+					float open = Math.max(Math.max(c, reloadOpen), work);
 					// up and back: the handle lifted, then drawn back
 					yield new Vector3f(fn).mul(-0.14F * Math.max(0, open - 0.2F) / 0.8F).add(new Vector3f(un).mul(0.025F * Math.min(1, open * 4)));
 				}
-				case PUMP -> new Vector3f(fn).mul(-0.14F * c);
-				default -> new Vector3f(rn).mul(-side * 0.075F * e).add(new Vector3f(un).mul(-0.02F * e));
+				case PUMP -> new Vector3f(fn).mul(-0.14F * Math.max(c, work));
+				default -> new Vector3f(rn).mul(-side * 0.075F * Math.max(e, work)).add(new Vector3f(un).mul(-0.02F * Math.max(e, work)));
 			};
-			if (workOff.lengthSquared() < 1.0E-8F) {
-				workOff = null;
+			if (workOff.lengthSquared() < 1.0E-8F || magOut || magCheck != null) {
+				workOff = null; // (the magazine-less model has the working part in place)
 			}
 		}
-		mc.getItemModelResolver().updateForTopItem(GUN, broken ? part(stack, gunId, "frame") : magOut ? part(stack, gunId, "nomag")
+		mc.getItemModelResolver().updateForTopItem(GUN, broken ? part(stack, gunId, "frame") : magOut || magCheck != null ? part(stack, gunId, "nomag")
 			: workOff != null ? part(stack, gunId, "fixed") : stack, ctx, mc.level, mc.player, id);
 		GUN.submit(poseStack, collector, light, OverlayTexture.NO_OVERLAY, 0);
 		poseStack.popPose();
 		if (workOff != null) {
 			Vector3f off = toEntry.transformDirection(new Vector3f(workOff));
 			poseStack.pushPose();
-			poseStack.translate(gripView.x + off.x, gripView.y + off.y, gripView.z + off.z);
-			GunAnim.align(poseStack, forward, up);
+			poseStack.translate(gunView.x + off.x, gunView.y + off.y, gunView.z + off.z);
+			GunAnim.align(poseStack, gunFwd, gunUp);
 			mc.getItemModelResolver().updateForTopItem(MAG_STATE, part(stack, gunId, "moving"), ctx, mc.level, mc.player, id);
 			MAG_STATE.submit(poseStack, collector, light, OverlayTexture.NO_OVERLAY, 0);
 			poseStack.popPose();
 		}
+		Vector3f pin = null;
+		org.joml.Quaternionf swing = null;
 		if (broken) {
 			// the barrels swung down about the hinge (the gun's right-hand axis through it), muzzles down, breech up
-			Vector3f fn = new Vector3f(forward).normalize(), un = new Vector3f(up).normalize();
-			Vector3f right = new Vector3f(fn).cross(un).normalize();
-			Vector3f pin = new Vector3f(grip).add(new Vector3f(fn).mul(hinge[0])).add(new Vector3f(un).mul(hinge[1]));
-			org.joml.Quaternionf swing = new org.joml.Quaternionf().fromAxisAngleRad(right, -BREAK_OPEN * e * Mth.DEG_TO_RAD);
-			Vector3f bGrip = swing.transform(new Vector3f(grip).sub(pin)).add(pin);
+			pin = new Vector3f(gunGrip).add(new Vector3f(fn).mul(hinge[0])).add(new Vector3f(un).mul(hinge[1]));
+			swing = new org.joml.Quaternionf().fromAxisAngleRad(rn, -BREAK_OPEN * brk * Mth.DEG_TO_RAD);
+			Vector3f bGrip = swing.transform(new Vector3f(gunGrip).sub(pin)).add(pin);
 			Vector3f bView = toEntry.transformPosition(new Vector3f(bGrip));
 			poseStack.pushPose();
 			poseStack.translate(bView.x, bView.y, bView.z);
@@ -688,23 +752,59 @@ public final class GunFirstPerson {
 		}
 
 		// ---- the gun hand on the grip, the other on the gun ahead (or on the magazine in a reload)
-		Vector3f otherWant = GunAnim.otherHand(id, style, grip, forward, up, magSeat);
-		if (magOut && GunAnim.reloadHand(p, style) < 1.9F) {
+		Vector3f otherWant = GunAnim.otherHand(id, rs, gunGrip, gunFwd, gunUp, magSeat, gunId != null && MAG_TOP.contains(gunId));
+		if (magOut && GunAnim.reloadHand(p, rs) < 1.9F) {
 			// the magazine in the hand: moved from its place in the gun by as much as the hand has moved from there
 			Vector3f off = toEntry.transformDirection(new Vector3f(otherWant).sub(magSeat));
 			poseStack.pushPose();
-			poseStack.translate(gripView.x + off.x, gripView.y + off.y, gripView.z + off.z);
-			GunAnim.align(poseStack, forward, up);
+			poseStack.translate(gunView.x + off.x, gunView.y + off.y, gunView.z + off.z);
+			GunAnim.align(poseStack, gunFwd, gunUp);
 			mc.getItemModelResolver().updateForTopItem(MAG_STATE, part(stack, gunId, "mag"), ctx, mc.level, mc.player, id);
 			MAG_STATE.submit(poseStack, collector, light, OverlayTexture.NO_OVERLAY, 0);
 			poseStack.popPose();
+		}
+		// ---- an inspect: the other hand on the magazine it checks (and the magazine pulled with it), or on the working part
+		float magHand = magGun && p < 0 ? look[GunInspect.MAG_HAND] : 0;
+		if (magHand > 0) {
+			otherWant.lerp(new Vector3f(magSeat).add(magCheck != null ? magCheck : new Vector3f()), magHand);
+		}
+		if (magCheck != null) {
+			Vector3f off = toEntry.transformDirection(new Vector3f(magCheck));
+			poseStack.pushPose();
+			poseStack.translate(gunView.x + off.x, gunView.y + off.y, gunView.z + off.z);
+			GunAnim.align(poseStack, gunFwd, gunUp);
+			mc.getItemModelResolver().updateForTopItem(MAG_STATE, part(stack, gunId, "mag"), ctx, mc.level, mc.player, id);
+			MAG_STATE.submit(poseStack, collector, light, OverlayTexture.NO_OVERLAY, 0);
+			poseStack.popPose();
+		}
+		float workHand = p < 0 ? look[GunInspect.WORK_HAND] : 0;
+		if (workHand > 0) {
+			float[] mv = gunId == null ? null : MOVING.get(gunId);
+			if (style == GunAnim.Style.PUMP) {
+				otherWant.add(new Vector3f(fn).mul(-0.12F * work)); // (the hand is on the pump: drawn back with it)
+			} else if (style == GunAnim.Style.DOUBLE && swing != null) {
+				otherWant.sub(pin);
+				swing.transform(otherWant);
+				otherWant.add(pin); // (the hand under the fore-end: swung down with the barrels)
+			} else if (mv != null) {
+				// the bolt handle, or under the cylinder
+				Vector3f at = new Vector3f(gunGrip).add(new Vector3f(fn).mul(mv[0])).add(new Vector3f(un).mul(mv[1])).add(new Vector3f(rn).mul(mv[2]));
+				if (style == GunAnim.Style.BOLT) {
+					at.add(new Vector3f(rn).mul(0.03F));
+				} else {
+					at.add(new Vector3f(rn).mul(-side * 0.075F * work)).add(new Vector3f(un).mul(-0.06F));
+				}
+				otherWant.lerp(at, workHand);
+			}
 		}
 		Dirs d = dirs(style);
 		Vector3f upE = toEntry.transformDirection(new Vector3f(up)).normalize();
 		GUN_ARM.attach(poseStack, arms, model, playerState, mainArm, side, h.gunElbow, toEntry.transformPosition(new Vector3f(grip)),
 			new Vector3f(side * d.gun.x, d.gun.y, d.gun.z), upE, entry);
 		boolean oneHand = style == GunAnim.Style.PISTOL || style == GunAnim.Style.REVOLVER;
-		if (!oneHand || e > 0.02F) {
+		// (a pistol's other hand comes up for a reload, or for an inspect's magazine, slide or cylinder)
+		float inspectHand = Math.max(Math.max(magHand, workHand), look[GunInspect.CHARGE]);
+		if (!oneHand || e > 0.02F || inspectHand > 0.02F) {
 			OTHER_ARM.attach(poseStack, arms, model, playerState, mainArm.getOpposite(), -side, h.otherElbow,
 				toEntry.transformPosition(new Vector3f(otherWant)), new Vector3f(-side * d.other.x, d.other.y, d.other.z), upE, entry);
 		}

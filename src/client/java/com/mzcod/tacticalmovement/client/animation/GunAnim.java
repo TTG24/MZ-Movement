@@ -99,10 +99,9 @@ public final class GunAnim {
 		/** Cracking the knuckles while the gun is in the Pack-a-Punch (PapPayload). */
 		float crackAt = -1000, crackTicks = 1;
 		boolean pickup;
+		/** The gun the I key's inspect is of (each has its own: GunInspect). */
+		String lookGun;
 	}
-
-	/** How long the I key's inspect takes (ticks). */
-	public static final float INSPECT_TICKS = 50;
 
 	private static final Map<Integer, Anim> ANIMS = new HashMap<>();
 
@@ -206,10 +205,35 @@ public final class GunAnim {
 
 	private static final long CLOCK_START = System.nanoTime();
 
+	/** The clock held still here (/gundbg hold), or NaN. */
+	private static float held = Float.NaN;
+
 	/** The animations' clock, in ticks (50 ms) of real time. */
 	private static float now() {
-		Minecraft mc = Minecraft.getInstance();
+		if (!Float.isNaN(held)) {
+			return held;
+		}
 		return (System.nanoTime() - CLOCK_START) / 50_000_000.0F;
+	}
+
+	/** Debug (/gundbg reload): a reload of this many ticks starts now, as if the server had said so (0: none, and no
+	 *  look or shot either). */
+	static void debugReload(int entityId, float ticks) {
+		held = Float.NaN;
+		Anim a = ANIMS.computeIfAbsent(entityId, k -> new Anim());
+		a.reloadAt = ticks > 0 ? now() : -1000;
+		a.reloadTicks = Math.max(1, ticks);
+		a.lookAt = -1000;
+		a.shotAt = -1000;
+	}
+
+	/** Debug (/gundbg hold): the animations' clock held still this many ticks after now (an animation just started is
+	 *  shown that far in, for a screenshot); negative: running again. */
+	static void debugHold(float ticks) {
+		held = Float.NaN;
+		if (ticks >= 0) {
+			held = now() + ticks;
+		}
 	}
 
 	/** How far into drinking a perk (0..1), or -1. */
@@ -222,15 +246,38 @@ public final class GunAnim {
 		return p < 0 || p >= 1 ? -1 : p;
 	}
 
-	/** The I key: look the held gun over (not while firing, reloading or drinking). */
+	/** The I key: look the held gun over, its own way (GunInspect; not while firing, reloading or drinking). */
 	public static void inspect(int entityId) {
 		Anim a = ANIMS.computeIfAbsent(entityId, k -> new Anim());
 		if (reload(entityId) >= 0 || drink(entityId) >= 0 || look(entityId) >= 0 || now() - a.shotAt < 8) {
 			return;
 		}
+		Minecraft mc = Minecraft.getInstance();
+		a.lookGun = mc.level != null && mc.level.getEntity(entityId) instanceof net.minecraft.world.entity.LivingEntity holder
+			? gunId(holder.getMainHandItem()) : null;
 		a.lookAt = now();
-		a.lookTicks = INSPECT_TICKS;
+		a.lookTicks = GunInspect.ticks(a.lookGun);
 		a.pickup = false;
+	}
+
+	/** The gun being inspected (the I key's), or null. */
+	public static String lookGun(int entityId) {
+		Anim a = ANIMS.get(entityId);
+		return a == null ? null : a.lookGun;
+	}
+
+	/** How long the current look takes (ticks). */
+	public static float lookTicks(int entityId) {
+		Anim a = ANIMS.get(entityId);
+		return a == null ? 1 : a.lookTicks;
+	}
+
+	/** Ends a look (the gun in hand changed). */
+	public static void stopLook(int entityId) {
+		Anim a = ANIMS.get(entityId);
+		if (a != null) {
+			a.lookAt = -1000;
+		}
 	}
 
 	/** How far into looking the gun over (0..1), or -1. */
@@ -250,26 +297,19 @@ public final class GunAnim {
 	}
 
 	/**
-	 * The look's pose: {right, up, back (blocks), yaw, pitch, roll (degrees), charge (0..1: the other hand on the charging
-	 * handle)}. The I key: turned to show its left side, then over to its right and top. A new gun: brought up from
-	 * below, turned to look at, and its charging handle pulled.
+	 * The look's pose, GunInspect's channels: {right, up, back (blocks), yaw, pitch, roll (degrees), charge (0..1: the
+	 * other hand on the charging handle), and the I key's actions (magazine, working part, spins, toss)}. The I key: the
+	 * gun's own inspect (GunInspect). A new gun: brought up from below, turned to look at, and its charging handle pulled.
 	 */
 	public static float[] lookPose(int entityId) {
 		float p = look(entityId);
-		float[] out = new float[7];
+		float[] out = new float[GunInspect.CHANNELS];
 		if (p < 0) {
 			return out;
 		}
 		float w = Math.min(smooth(p / 0.15F), smooth((1 - p) / 0.15F));
 		if (!lookIsPickup(entityId)) {
-			float s1 = smooth((p - 0.08F) / 0.17F) * (1 - smooth((p - 0.45F) / 0.15F));
-			float s2 = smooth((p - 0.45F) / 0.15F) * (1 - smooth((p - 0.8F) / 0.15F));
-			out[0] = -0.1F * w;
-			out[1] = 0.05F * w;
-			out[2] = 0.08F * w;
-			out[3] = 35 * s1 - 25 * s2;
-			out[4] = 10 * s1 + 18 * s2;
-			out[5] = -55 * s1 + 45 * s2;
+			GunInspect.pose(lookGun(entityId), p, out);
 			return out;
 		}
 		float rise = 1 - smooth(p / 0.22F);
@@ -358,6 +398,14 @@ public final class GunAnim {
 		return p < 0 || p >= 1 ? -1 : p;
 	}
 
+	/**
+	 * How a gun is reloaded: as its style, except a bolt-action with a magazine of its own (the DSR 50), which changes
+	 * magazines like a rifle (its bolt held open meanwhile) instead of feeding rounds in at the top.
+	 */
+	public static Style reloadStyle(Style style, String gunId) {
+		return style == Style.BOLT && GunFirstPerson.hasMagazine(gunId) ? Style.RIFLE : style;
+	}
+
 	/** The reload's weight: in over the first tenth, out over the last. */
 	public static float reloadWeight(float p) {
 		return p < 0 ? 0 : smooth(Math.min(p / 0.1F, (1 - p) / 0.1F));
@@ -392,6 +440,12 @@ public final class GunAnim {
 				return 0;
 			}
 		}
+	}
+
+	/** The quadratic curve from a to c bowed towards b, at s (0..1). */
+	static Vector3f bezier(Vector3f a, Vector3f b, Vector3f c, float s) {
+		float t = 1 - s;
+		return new Vector3f(a).mul(t * t).add(new Vector3f(b).mul(2 * s * t)).add(new Vector3f(c).mul(s * s));
 	}
 
 	static float smooth(float x) {
@@ -481,10 +535,12 @@ public final class GunAnim {
 
 	/** Both arms on the gun in third person (called after the player model's own setupAnim). */
 	public static void applyModel(AvatarRenderState state, PlayerModel model, float sprint) {
-		Style style = style(state.mainArm == net.minecraft.world.entity.HumanoidArm.LEFT ? state.leftHandItemStack : state.rightHandItemStack);
+		ItemStack held = state.mainArm == net.minecraft.world.entity.HumanoidArm.LEFT ? state.leftHandItemStack : state.rightHandItemStack;
+		Style style = style(held);
 		if (style == null) {
 			return;
 		}
+		Style reloadAs = reloadStyle(style, gunId(held));
 		sprint *= 1 - firing(state.id);
 		boolean rightHanded = state.mainArm != net.minecraft.world.entity.HumanoidArm.LEFT;
 		var gunArm = rightHanded ? model.rightArm : model.leftArm;
@@ -492,7 +548,7 @@ public final class GunAnim {
 		float side = rightHanded ? 1 : -1;
 		float headX = state.xRot * Mth.DEG_TO_RAD, headY = state.yRot * Mth.DEG_TO_RAD;
 		float r = recoil(state.id), c = cycle(state.id, style), p = reload(state.id), e = reloadWeight(p);
-		float hand = reloadHand(p, style);
+		float hand = reloadHand(p, reloadAs);
 		float aim = 1 - sprint;
 		// Aiming: the gun arm along the look, the other reaching across to hold it ahead (a pistol: both hands on the grip)
 		float otherYaw = side * (style.fore > 0 ? 0.62F : 0.38F);
@@ -505,7 +561,7 @@ public final class GunAnim {
 		// Reloading: the other hand down to the magazine and away (or up to the top, feeding rounds)
 		if (p >= 0) {
 			float down = Math.min(1, hand), away = Math.max(0, hand - 1);
-			boolean top = style == Style.BOLT || style == Style.PUMP || style == Style.DOUBLE;
+			boolean top = reloadAs == Style.BOLT || reloadAs == Style.PUMP || reloadAs == Style.DOUBLE;
 			otherArm.xRot = Mth.lerp(down, otherArm.xRot, top ? -1.25F : -0.55F) + 0.45F * away;
 			otherArm.yRot = Mth.lerp(down, otherArm.yRot, side * (top ? 0.45F : 0.3F)) - side * 0.2F * away;
 		}
@@ -552,6 +608,12 @@ public final class GunAnim {
 	}
 
 	public static Vector3f otherHand(int entityId, Style style, Vector3f grip, Vector3f forward, Vector3f up, Vector3f magAt) {
+		return otherHand(entityId, style, grip, forward, up, magAt, false);
+	}
+
+	/** topMag: the magazine sits on top of the gun (the PDW-57's, the Garand's clip): the hand comes to it over the top,
+	 *  and it's lifted off upwards before it's taken away (not pulled down through the gun). */
+	public static Vector3f otherHand(int entityId, Style style, Vector3f grip, Vector3f forward, Vector3f up, Vector3f magAt, boolean topMag) {
 		Vector3f f = new Vector3f(forward).normalize();
 		Vector3f u = new Vector3f(up).normalize();
 		Vector3f r = new Vector3f(f).cross(u).normalize();
@@ -579,7 +641,15 @@ public final class GunAnim {
 			}
 			// pulled out and down, out of sight
 			Vector3f below = new Vector3f(mag).add(0, -0.45F, 0.1F);
-			if (hand <= 1) {
+			if (topMag && magAt != null && !top) {
+				// over the top: each way a curve bowed up, so it never passes through the gun
+				Vector3f lift = new Vector3f(u).mul(0.3F);
+				if (hand <= 1) {
+					at.set(bezier(at, new Vector3f(at).add(mag).mul(0.5F).add(lift), mag, hand));
+				} else {
+					at.set(bezier(mag, new Vector3f(mag).add(lift).add(new Vector3f(r).mul(0.12F)), below, hand - 1));
+				}
+			} else if (hand <= 1) {
 				at.lerp(mag, hand);
 			} else {
 				at.set(mag).lerp(below, hand - 1);
