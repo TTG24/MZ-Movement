@@ -103,7 +103,7 @@ public final class GameHud {
 				}
 			});
 		}
-		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("game_hud"), GameHud::render);
+		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("game_hud"), HudSway.wrap(GameHud::render));
 	}
 
 	private static void reset() {
@@ -157,8 +157,10 @@ public final class GameHud {
 		weaponCard(g, font, player, inv, weapons, selected, held, heldStack, w, h, now, dt, fade);
 		prompt(g, font, held, w, h, now, fade);
 		int above = cornerTop(h);
-		above = zombies(g, font, mc, w, h, now, fade, above);
-		above = perks(g, font, inv, slots, perks, h, now, fade, above);
+		// the chat open over the bottom-left corner (ChatFeed's cards): its perks and zombies fade out of their way
+		float corner = fade * (1 - ChatFeed.openAmount());
+		above = zombies(g, font, mc, w, h, now, corner, above);
+		above = perks(g, font, inv, slots, perks, h, now, corner, above);
 		link(g, font, mc, w, fade);
 		ChatFeed.renderFeed(g, font, w, above, now, fade);
 	}
@@ -209,6 +211,56 @@ public final class GameHud {
 		} catch (NumberFormatException e) {
 			return 0;
 		}
+	}
+
+	/** The bottle of each perk (PERKS order) as PerkDrink shows it: the guns pack's mzguns:perk_<perk> model. */
+	private static final String[] PERK_MODELS = {"juggernog", "speed_cola", "quick_revive", "double_tap", "stamin_up",
+		"phd_flopper", "deadshot_daiq", "mule_kick", "electric_c"};
+	private static final float BOTTLE_SCALE = 1.15F;
+	private static final Map<String, ItemStack> BOTTLES = new HashMap<>();
+	private static Object bottlesFor;
+
+	/** The perk's bottle, or null when the guns pack (and so the model) is not loaded. */
+	private static ItemStack bottle(String perk) {
+		Minecraft mc = Minecraft.getInstance();
+		if (bottlesFor != mc.getResourceManager()) {
+			BOTTLES.clear();                                     // packs reloaded: look again
+			bottlesFor = mc.getResourceManager();
+		}
+		return BOTTLES.computeIfAbsent(perk, p -> {
+			String model = PERK_MODELS[perkIndex(p)];
+			Identifier id = Identifier.fromNamespaceAndPath("mzguns", "perk_" + model);
+			if (mc.getResourceManager().getResource(Identifier.fromNamespaceAndPath("mzguns", "items/perk_" + model + ".json")).isEmpty()) {
+				return ItemStack.EMPTY;
+			}
+			ItemStack stack = new ItemStack(net.minecraft.world.item.Items.GLASS_BOTTLE);
+			stack.set(DataComponents.ITEM_MODEL, id);
+			return stack;
+		}).isEmpty() ? null : BOTTLES.get(perk);
+	}
+
+	/**
+	 * The mouse wheel in a game (MouseScrollWeaponsMixin): the next slot holding a weapon (not empty, not a perk) the way
+	 * the wheel turned, round and round; -1 outside a game or with nothing to go to (the vanilla wheel then).
+	 */
+	public static int nextWeaponSlot(double wheel, int current) {
+		Minecraft mc = Minecraft.getInstance();
+		int step = (int) Math.signum(wheel);
+		if (!PlayerHud.inGame() || mc.player == null || step == 0) {
+			return -1;
+		}
+		Inventory inv = mc.player.getInventory();
+		for (int k = 1; k <= 9; k++) {
+			int slot = Math.floorMod(current - step * k, 9);
+			ItemStack stack = inv.getItem(slot);
+			if (!stack.isEmpty()) {
+				String name = ChatFormatting.stripFormatting(stack.getHoverName().getString());
+				if (name == null || perkIndex(name.trim()) < 0) {
+					return slot;
+				}
+			}
+		}
+		return -1;
 	}
 
 	private static int perkIndex(String name) {
@@ -470,6 +522,9 @@ public final class GameHud {
 			// pops in big, dips a little under its size, settles
 			float scale = 1 + 0.7F * (1 - pop) * (1 - pop) * Mth.cos(pop * Mth.PI * 2.5F);
 			float a = fade * Mth.clamp(s / 0.12F, 0, 1);
+			if (a <= 0.02F) {
+				continue;                                        // the bottle would not fade with it
+			}
 			float shine = (1 - pop) * 0.8F;
 			var pose = g.pose();
 			pose.pushMatrix();
@@ -486,7 +541,17 @@ public final class GameHud {
 			if (shine > 0.01F) {
 				g.fill(1, 1, PERK - 1, PERK - 1, argb(a * shine, 0xFFFFFF));
 			}
-			g.item(inv.getItem(perkSlots.get(i)), 1, 1);
+			// the perk's own bottle from the server's gun pack (a little bigger than the tile), or the plain item without it
+			ItemStack bottle = bottle(perk);
+			if (bottle != null) {
+				pose.pushMatrix();
+				pose.translate(PERK / 2.0F, PERK / 2.0F);
+				pose.scale(BOTTLE_SCALE * a, BOTTLE_SCALE * a);                 // shrinks away as its tile fades
+				g.item(bottle, -8, -8);
+				pose.popMatrix();
+			} else {
+				g.item(inv.getItem(perkSlots.get(i)), 1, 1);
+			}
 			pose.popMatrix();
 		}
 		// the newest perk's name beside the row for a few seconds

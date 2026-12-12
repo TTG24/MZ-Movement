@@ -5,6 +5,7 @@
 	"client": [
 		"AvatarRenderStateMixin",
 		"ChatScreenFancyMixin",
+		"MouseScrollWeaponsMixin",
 		"AvatarRenderStateMixin$State",
 		"AvatarRendererMixin",
 		"PlayerModelMixin",

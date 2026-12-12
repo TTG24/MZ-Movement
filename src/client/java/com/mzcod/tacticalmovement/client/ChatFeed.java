@@ -22,7 +22,8 @@ import java.util.List;
 //    little, its edge flashing), pushes the older ones up (they glide), and after a few seconds drifts up and fades out.
 //  * Chat open (T): the whole history (up to MAX_HISTORY), scrolled with the wheel. The cards cascade in as it opens. The
 //    card under the mouse lifts towards it: it grows a little, its shadow drops further, its edge and body brighten, while
-//    the others dim. Text in the cards keeps its hover tooltips and clicks (ChatScreenFancyMixin).
+//    the others dim. The whole stack leans a little towards the mouse, the cards nearest it the most. Text in the cards
+//    keeps its hover tooltips and clicks (ChatScreenFancyMixin).
 //  * The chat's input line becomes a dark band with a red edge to match.
 // Outside a game the vanilla chat is left alone.
 public final class ChatFeed {
@@ -41,6 +42,8 @@ public final class ChatFeed {
 		float feedY = Float.NaN, openY = Float.NaN;
 		/** 0..1: the mouse over it (eased). */
 		float hover;
+		/** How far it leans towards the mouse this frame (gui px). */
+		float followX, followY;
 		private List<FormattedCharSequence> lines = List.of();
 		private int linesFor = -1;
 		int lineW;
@@ -79,6 +82,9 @@ public final class ChatFeed {
 	private static final List<Card> CARDS = new ArrayList<>();
 	private static final List<Drawn> DRAWN = new ArrayList<>();
 	private static long lastFrame, lastOpenFrame, openedAt;
+	/** The open stack's lean towards the mouse (eased, gui px): FOLLOW px per px away, at most FOLLOW_MAX. */
+	private static float followX, followY;
+	private static final float FOLLOW = 0.03F, FOLLOW_MAX = 6.0F;
 	private static int scroll;
 	/** Dev client only (DevCommands #mouse): a pretend mouse for the cards, so hovering can be tried without the real one. */
 	public static int devMouseX = -1, devMouseY = -1;
@@ -110,6 +116,19 @@ public final class ChatFeed {
 		if (scroll > 0) {
 			scroll++;                                            // scrolled back: stay on the same messages
 		}
+	}
+
+	private static float openShown;
+	private static long openShownAt;
+
+	/** 0..1: the chat open (eased), for what sits under its cards to fade out of their way (RoundHud, GameHud's perks). */
+	public static float openAmount() {
+		long now = System.nanoTime();
+		float dt = openShownAt == 0 ? 0 : Mth.clamp((now - openShownAt) / 1.0E9F, 0, 0.1F);
+		openShownAt = now;
+		boolean open = active() && Minecraft.getInstance().gui.screen() instanceof ChatScreen;
+		openShown += ((open ? 1 : 0) - openShown) * Math.min(1, dt * 10);
+		return openShown;
 	}
 
 	/** True while the chat cards are drawn instead of the vanilla chat (in a game). */
@@ -173,6 +192,7 @@ public final class ChatFeed {
 			// just opened: start at the newest, and cascade in
 			openedAt = now;
 			scroll = 0;
+			followX = followY = 0;
 			for (Card c : CARDS) {
 				c.openY = Float.NaN;
 				c.hover = 0;
@@ -202,11 +222,24 @@ public final class ChatFeed {
 			bottom = target - GAP;
 		}
 
+		// the stack leans a little towards the mouse, the cards nearest it the most
+		float stackTop = shown.get(shown.size() - 1).openY, stackBottom = h - 14 - 8;
+		float targetX = Mth.clamp((mouseX - (CORNER + width / 2.0F)) * FOLLOW, -FOLLOW_MAX, FOLLOW_MAX);
+		float targetY = Mth.clamp((mouseY - (stackTop + stackBottom) / 2.0F) * FOLLOW, -FOLLOW_MAX * 0.7F, FOLLOW_MAX * 0.7F);
+		followX += (targetX - followX) * Math.min(1, dt * 6);
+		followY += (targetY - followY) * Math.min(1, dt * 6);
+		for (Card c : shown) {
+			float near = 1 - Mth.clamp(Math.abs(c.openY + c.height() / 2.0F - mouseY) / 90.0F, 0, 1);
+			float lean = 0.6F + 0.4F * near;
+			c.followX = followX * lean;
+			c.followY = followY * lean;
+		}
+
 		// the one under the mouse (as it sits now, not grown)
 		Card hovered = null;
 		for (Card c : shown) {
-			float x0 = CORNER - 2, x1 = x0 + c.width() + 16;
-			if (mouseX >= x0 && mouseX < x1 && mouseY >= c.openY && mouseY < c.openY + c.height()) {
+			float x0 = CORNER - 2 + c.followX, x1 = x0 + c.width() + 16, y0 = c.openY + c.followY;
+			if (mouseX >= x0 && mouseX < x1 && mouseY >= y0 && mouseY < y0 + c.height()) {
 				hovered = c;
 			}
 		}
@@ -219,13 +252,14 @@ public final class ChatFeed {
 			}
 			float in = backOut(Mth.clamp((since(openedAt, now) - k * 0.03F) / 0.32F, 0, 1));
 			float alpha = Mth.clamp(in * 3, 0, 1) * (hovered != null ? 0.72F : 1.0F);
-			draw(g, text, c, CORNER - 2 + (1 - in) * -24, c.openY, 0.92F + 0.08F * in, alpha, c.hover, 0, now, true);
+			draw(g, text, c, CORNER - 2 + (1 - in) * -24 + c.followX, c.openY + c.followY, 0.92F + 0.08F * in, alpha, c.hover, 0, now, true);
 		}
 		if (hovered != null) {
 			g.nextStratum();
 			int k = shown.indexOf(hovered);
 			float in = backOut(Mth.clamp((since(openedAt, now) - k * 0.03F) / 0.32F, 0, 1));
-			draw(g, text, hovered, CORNER - 2 + (1 - in) * -24, hovered.openY, 0.92F + 0.08F * in, 1, hovered.hover, 0, now, true);
+			draw(g, text, hovered, CORNER - 2 + (1 - in) * -24 + hovered.followX, hovered.openY + hovered.followY, 0.92F + 0.08F * in, 1,
+				hovered.hover, 0, now, true);
 		}
 
 		// more above or below: a thin red track on the left with the part in view lit

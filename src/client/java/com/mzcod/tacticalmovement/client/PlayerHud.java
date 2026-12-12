@@ -151,7 +151,8 @@ public final class PlayerHud {
 		});
 		// the blood on the screen's edges goes under the rest of the HUD (with the vanilla vignette and pumpkin)
 		HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS, TacticalMovement.id("hurt_edges"), PlayerHud::renderEdges);
-		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("player_panel"), PlayerHud::render);
+		// moves with the player (HudSway) by whole pixels, so the 3D portrait (which cannot follow fractions) stays in its frame
+		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("player_panel"), HudSway.wrap(PlayerHud::render, true));
 		// The panel shows the health: no hearts, hunger or armour while it is up
 		for (Identifier vanilla : List.of(VanillaHudElements.HEALTH_BAR, VanillaHudElements.FOOD_BAR, VanillaHudElements.ARMOR_BAR)) {
 			HudElementRegistry.replaceElement(vanilla, element -> (g, delta) -> {
@@ -723,7 +724,9 @@ public final class PlayerHud {
 		float middle = PORTRAIT_MIDDLE + slump - breath * (0.008F + 0.03F * hurt) + knock * 0.03F;
 		Quaternionf tilt = new Quaternionf().rotateX((4.0F + hurt * 9.0F + downedShown * 8.0F) * Mth.DEG_TO_RAD);
 		Quaternionf upright = new Quaternionf().rotateZ(Mth.PI).mul(tilt);
-		g.entity(state, PORTRAIT_SCALE, new Vector3f(0.0F, middle, 0.0F), upright, tilt, x0, y0, x1, y1);
+		// the 3D picture is placed in screen pixels, without the pose: shift it by the pose's offset (HudSway) by hand
+		int dx = Math.round(g.pose().m20()), dy = Math.round(g.pose().m21());
+		g.entity(state, PORTRAIT_SCALE, new Vector3f(0.0F, middle, 0.0F), upright, tilt, x0 + dx, y0 + dy, x1 + dx, y1 + dy);
 	}
 
 	private static float smooth(float a, float b, float x) {

@@ -56,7 +56,7 @@ public final class PowerUpHud {
 			RUNNING.addAll(next);
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> RUNNING.clear());
-		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("powerups"), PowerUpHud::render);
+		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("powerups"), HudSway.wrap(PowerUpHud::render));
 	}
 
 	private static void render(GuiGraphicsExtractor g, DeltaTracker delta) {

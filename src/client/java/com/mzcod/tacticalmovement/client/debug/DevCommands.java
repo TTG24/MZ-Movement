@@ -15,11 +15,16 @@ import java.util.Deque;
 // one every few ticks, then deletes it, so the HUD and such can be set up and looked at without typing into the window.
 //  * "/command" is sent like a typed command (client commands such as /tacticaledbg included)
 //  * "#slot <0-8>" picks a hotbar slot, "#wait <ticks>" waits, "#shot <name>" saves screenshots/<name>.png
+//  * "#spin <deg a tick> <ticks>" turns the view, "#forward on|off" holds the walk key, "#wheel <n>" steps like the
+//    mouse wheel does in a game (GameHud.nextWeaponSlot) and logs the slot
 //  * "#chat" / "#close" opens / closes the chat, "#mouse <x> <y>" (gui px, or "off") a pretend mouse for the chat cards
 //  * "#score <name>=<value>" sets a line of the sidebar on this side only (for names /scoreboard will not take)
 public final class DevCommands {
 	private static final Deque<String> QUEUE = new ArrayDeque<>();
 	private static int wait, poll;
+	/** #spin: degrees a tick still to turn, for how many more ticks. */
+	private static float spinPerTick;
+	private static int spinTicks;
 
 	private DevCommands() {
 	}
@@ -48,6 +53,10 @@ public final class DevCommands {
 				} catch (IOException ignored) {
 				}
 			}
+		}
+		if (spinTicks > 0) {
+			spinTicks--;
+			mc.player.setYRot(mc.player.getYRot() + spinPerTick);
 		}
 		if (wait > 0) {
 			wait--;
@@ -78,6 +87,19 @@ public final class DevCommands {
 				board.getOrCreatePlayerScore(net.minecraft.world.scores.ScoreHolder.forNameOnly(kv[0].trim()), objective)
 					.set(Integer.parseInt(kv[1].trim()));
 			}
+		} else if (line.startsWith("#spin ")) {
+			String[] a = line.substring(6).trim().split("\\s+");
+			spinPerTick = Float.parseFloat(a[0]);
+			spinTicks = Integer.parseInt(a[1]);
+		} else if (line.startsWith("#forward ")) {
+			mc.options.keyUp.setDown(line.endsWith("on"));
+		} else if (line.startsWith("#wheel ")) {
+			int next = com.mzcod.tacticalmovement.client.GameHud.nextWeaponSlot(Double.parseDouble(line.substring(7).trim()),
+				mc.player.getInventory().getSelectedSlot());
+			if (next >= 0) {
+				mc.player.getInventory().setSelectedSlot(next);
+			}
+			com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] wheel -> slot {}", next);
 		} else if (line.equals("#chat")) {
 			mc.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false));
 		} else if (line.equals("#close")) {

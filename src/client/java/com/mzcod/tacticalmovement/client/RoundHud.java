@@ -74,7 +74,7 @@ public final class RoundHud {
 			round = 0;
 			ended = false;
 		});
-		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("round"), RoundHud::render);
+		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("round"), HudSway.wrap(RoundHud::render));
 	}
 
 	private static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
@@ -122,6 +122,11 @@ public final class RoundHud {
 		int alpha = introPhase ? (since < 0.4F ? Math.round(255 * since / 0.4F) : 255)
 			: ended ? Math.round(255 * Mth.clamp(1 - (since - BLINK_TIME) / FADE_OUT, 0, 1))
 			: intro ? 255 : Math.round(255 * Mth.clamp(since / RETURN_FADE, 0, 1));
+		// the chat open over the corner (ChatFeed's cards): out of their way
+		alpha = Math.round(alpha * (1 - ChatFeed.openAmount()));
+		if (alpha <= 2) {
+			return;
+		}
 
 		if (number) {
 			// A new round's number is white at first and turns red, like a new mark
