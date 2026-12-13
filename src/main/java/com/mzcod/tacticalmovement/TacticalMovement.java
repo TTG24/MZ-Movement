@@ -64,6 +64,8 @@ public final class TacticalMovement implements ModInitializer {
 			com.mzcod.tacticalmovement.network.LatchPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(com.mzcod.tacticalmovement.network.AreasPayload.TYPE,
 			com.mzcod.tacticalmovement.network.AreasPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(com.mzcod.tacticalmovement.network.SandPayload.TYPE,
+			com.mzcod.tacticalmovement.network.SandPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(com.mzcod.tacticalmovement.network.HitQueryPayload.TYPE,
 			com.mzcod.tacticalmovement.network.HitQueryPayload.STREAM_CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(com.mzcod.tacticalmovement.network.HitReplyPayload.TYPE,

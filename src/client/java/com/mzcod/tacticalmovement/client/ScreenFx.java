@@ -2,6 +2,7 @@ package com.mzcod.tacticalmovement.client;
 
 import com.mzcod.tacticalmovement.TacticalMovement;
 import com.mzcod.tacticalmovement.network.AreasPayload;
+import com.mzcod.tacticalmovement.network.SandPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -25,6 +26,7 @@ import java.util.List;
  * <li>scratch: a denizen on your head (ZombieKinds.latchedOn): steady while it is there, flaring with each scratch (each
  * time you are hurt);</li>
  * <li>snow, fire, water, dust, mist: standing in one of the Ambience plugin's areas (AreasPayload);</li>
+ * <li>sand: a sandstorm area, its density on its own message (SandPayload) because the areas one is full;</li>
  * <li>fog: the smoke of a fog area (SmokeFog, which picks its own file and isn't turned off by the off switch).</li>
  * </ul>
  *
@@ -33,7 +35,7 @@ import java.util.List;
  */
 public final class ScreenFx {
 	public enum Fx {
-		BILE, SCREAM, SCRATCH, SNOW, FIRE, WATER, DUST, MIST, FOG;
+		BILE, SCREAM, SCRATCH, SNOW, FIRE, WATER, DUST, MIST, SAND, FOG;
 
 		private final Identifier[] files = new Identifier[STEPS];
 
@@ -72,6 +74,8 @@ public final class ScreenFx {
 
 	/** Per area effect, 0 or the density in tenths (1 to 100). */
 	private static final byte[] area = new byte[AREAS.length];
+	/** The sandstorm's density (SandPayload), 0 or in tenths; the areas message has no room for a seventh. */
+	private static byte sand;
 	private static long areaAt;
 	private static long screamAt;
 	private static float screamPower;
@@ -93,6 +97,10 @@ public final class ScreenFx {
 			area[4] = p.mist();
 			areaAt = System.nanoTime();
 			SmokeFog.area(p.fog());
+		});
+		ClientPlayNetworking.registerGlobalReceiver(SandPayload.TYPE, (p, context) -> {
+			sand = p.sand();
+			areaAt = System.nanoTime();
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
 		ClientTickEvents.END_CLIENT_TICK.register(ScreenFx::tick);
@@ -147,6 +155,7 @@ public final class ScreenFx {
 		java.util.Arrays.fill(STRENGTH, 0);
 		java.util.Arrays.fill(FORCED_UNTIL, 0);
 		java.util.Arrays.fill(area, (byte) 0);
+		sand = 0;
 		screamAt = 0;
 	}
 
@@ -205,19 +214,29 @@ public final class ScreenFx {
 			case FOG -> {
 				return 0; // SmokeFog picks its own file
 			}
+			case SAND -> {
+				if (now - areaAt > AREA_LAPSE) {
+					return 0;
+				}
+				return density(sand);
+			}
 			default -> {
 				if (now - areaAt > AREA_LAPSE) {
 					return 0;
 				}
 				for (int k = 0; k < AREAS.length; k++) {
 					if (AREAS[k] == fx) {
-						// below density 1 it fades out toward nothing
-						return area[k] <= 0 ? 0 : area[k] < 10 ? 0.415F * area[k] / 10.0F : 0.35F + 0.65F * Math.min(100, area[k]) / 100.0F;
+						return density(area[k]);
 					}
 				}
 				return 0;
 			}
 		}
+	}
+
+	/** An area effect's strength at a density in tenths: below density 1 it fades out toward nothing. */
+	private static float density(byte tenths) {
+		return tenths <= 0 ? 0 : tenths < 10 ? 0.415F * tenths / 10.0F : 0.35F + 0.65F * Math.min(100, tenths) / 100.0F;
 	}
 
 	private static void apply(Minecraft mc) {
@@ -233,6 +252,7 @@ public final class ScreenFx {
 		for (Fx fx : AREAS) {
 			add(want, fx);
 		}
+		add(want, Fx.SAND);
 		add(want, Fx.SCREAM);
 		add(want, Fx.BILE);
 		add(want, Fx.SCRATCH);

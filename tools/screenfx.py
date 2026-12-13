@@ -10,7 +10,7 @@ import json
 import math
 import os
 
-EFFECTS = ('bile', 'scream', 'scratch', 'snow', 'fire', 'water', 'dust', 'mist')
+EFFECTS = ('bile', 'scream', 'scratch', 'snow', 'fire', 'water', 'dust', 'mist', 'sand')
 STEPS = 20  # must match ScreenFx.STEPS
 # must match SmokeFog.RUNGS, LADDER_FAR and LADDER_NEAR
 FOG_RUNGS = 201

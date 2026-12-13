@@ -1,3 +1,18 @@
+# MZ-Movement 1.8.32
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.18 and
+MZMovementPlugin 0.4.9.
+
+Sand on the screen in a sandstorm.
+
+## New since 1.8.31
+
+- **Sand on the screen.** In one of the Ambience plugin's sandstorm areas a warm sand haze blows in from the edges,
+  sand is driven sideways by the wind in long streaks, and the odd gust sweeps a brighter band across; the colours go warm and
+  the corners dim. It scales with the area's density like the other area effects and fades with them. The plugin sends
+  the sand's density on its own message (the areas message is full), so it works with Ambience 1.10.2 and newer.
+  `/tacticaledbg screenfx sand` previews it.
+
 # MZ-Movement 1.8.31
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.18 and
