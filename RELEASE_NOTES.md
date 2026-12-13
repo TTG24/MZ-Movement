@@ -1,3 +1,18 @@
+# MZ-Movement 1.8.33
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.19 and
+MZMovementPlugin 0.4.15.
+
+Cleaner hits and falls: no more vanilla grunts and landing thuds doubling up our own sounds.
+
+## New since 1.8.32
+
+- **One clean grunt per hit.** Hitting a zombie used to double the grunt: the server's hurt packet played on top of
+  the hit sound we play ourselves. The vanilla hurt grunt is gone; the grunt now plays locally, once per hit, with
+  the server's own once-per-hit hurt sound.
+- **No landing thud under falls.** The vanilla thud that played under every fall is gone, so a fall is heard only
+  through our own fall sounds — and the server's landing sound now actually plays when you land.
+
 # MZ-Movement 1.8.32
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.18 and
