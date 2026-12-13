@@ -24,6 +24,7 @@
 		"PlayerModelKneeMixin",
 		"AbstractClientPlayerFovMixin",
 		"ClientSoundPacketMixin",
+		"ClientFallThudMixin",
 		"LocalPlayerNoclipMixin",
 		"PlayerNoclipPoseMixin",
 		"CameraCutsceneMixin",
