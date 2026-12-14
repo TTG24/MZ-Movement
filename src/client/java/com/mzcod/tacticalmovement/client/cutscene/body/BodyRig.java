@@ -307,34 +307,90 @@ public final class BodyRig {
 	}
 
 	/**
-	 * Debug (/tacticaledbg human): a human torso, an hourglass: the waist narrower than the chest and the hips (the shoulders
-	 * and the hips keep the box's width, so the arms and the legs still meet it), the skin's pixels where they were.
+	 * Debug (/tacticaledbg human): a human body's proportions on the skin's boxes, the skin's pixels where they were: the
+	 * torso an hourglass (shoulders, a narrower waist, wider hips), the legs widening at the top to meet the hips and shaped
+	 * thigh, knee, calf and ankle, the arms tapering from the shoulder to the wrist. Every part is the same sections drawn
+	 * with their right and front axes scaled, so clothing (rigid and cloth) follows the same shape.
 	 */
 	public static boolean humanBody;
-	/** The waist: how much narrower (share of the width / depth) at its narrowest row, and how far up and down it reaches. */
-	private static final float WAIST_IN_WIDTH = 0.12F, WAIST_IN_DEPTH = 0.06F, WAIST_ROW = 7.5F, WAIST_REACH = 4.5F;
 
-	/** How wide the torso is drawn at row (share of its 8 pixels): 1, or less at the waist in human mode. */
+	/** The torso's width at row (share of its 8 pixels): narrowing from the shoulders to the waist (row 7.5), out to the hips. */
 	public static float waistWidth(float row) {
-		return 1 - WAIST_IN_WIDTH * waistBell(row);
-	}
-
-	/** How deep the torso is drawn at row (share of its 4 pixels). */
-	public static float waistDepth(float row) {
-		return 1 - WAIST_IN_DEPTH * waistBell(row);
-	}
-
-	/** 1 at the waist's narrowest row, easing (cos^2) to 0 by WAIST_REACH above and below; 0 outside human mode. */
-	private static float waistBell(float row) {
 		if (!humanBody) {
-			return 0;
+			return 1;
 		}
-		float t = Math.abs(row - WAIST_ROW) / WAIST_REACH;
+		return 1 - 0.14F * bell(row, 7.5F, 4.5F) + 0.06F * smooth((row - 8.5F) / 3);
+	}
+
+	/** The torso's depth at row (share of its 4 pixels). */
+	public static float waistDepth(float row) {
+		if (!humanBody) {
+			return 1;
+		}
+		return 1 - 0.07F * bell(row, 7.5F, 4.5F) + 0.04F * smooth((row - 8.5F) / 3);
+	}
+
+	/** How much wider the hips are than the box (the torso's width at its bottom row), which the legs' tops match. */
+	public static float hipWidth() {
+		return waistWidth(12);
+	}
+
+	/** A leg's width at row down it (share of 4 pixels): the hips' width at the top, the thigh tapering to the knee (6), the
+	 * calf, a slim ankle. */
+	private static float legWidth(float row) {
+		return profile(row, new float[] {0, hipWidth(), 3, 1.0F, 6, 0.9F, 8, 0.95F, 12, 0.8F});
+	}
+
+	private static float legDepth(float row) {
+		return profile(row, new float[] {0, waistDepth(12), 3, 1.0F, 6, 0.9F, 8, 1.0F, 12, 0.85F});
+	}
+
+	/** An arm's width at row down it: tapering from the shoulder to the wrist. */
+	private static float armWidth(float row) {
+		return profile(row, new float[] {0, 1.0F, 6, 0.9F, 12, 0.85F});
+	}
+
+	/** Piecewise smooth (smoothstep between the given rows) through (row, value) pairs. */
+	private static float profile(float row, float[] rv) {
+		if (row <= rv[0]) {
+			return rv[1];
+		}
+		for (int i = 2; i < rv.length; i += 2) {
+			if (row <= rv[i]) {
+				float t = (row - rv[i - 2]) / (rv[i] - rv[i - 2]);
+				return rv[i - 1] + (rv[i + 1] - rv[i - 1]) * t * t * (3 - 2 * t);
+			}
+		}
+		return rv[rv.length - 1];
+	}
+
+	/** 1 at centre, easing (cos^2) to 0 by reach either side. */
+	private static float bell(float row, float centre, float reach) {
+		float t = Math.abs(row - centre) / reach;
 		if (!(t < 1)) {
 			return 0;
 		}
 		float c = (float) Math.cos(Math.PI / 2 * t);
 		return c * c;
+	}
+
+	private static float smooth(float t) {
+		t = t < 0 ? 0 : (t > 1 ? 1 : t);
+		return t * t * (3 - 2 * t);
+	}
+
+	/** A limb's sections with their width and depth scaled by row (human mode), so the boxes and the clothing take its shape. */
+	private static Section[] shapeLimb(Section[] s, boolean leg) {
+		if (!humanBody) {
+			return s;
+		}
+		Section[] out = new Section[s.length];
+		for (int i = 0; i < s.length; i++) {
+			Section x = s[i];
+			float w = leg ? legWidth(x.row) : armWidth(x.row), d = leg ? legDepth(x.row) : armWidth(x.row);
+			out[i] = new Section(x.c, x.r.scale(w), x.u, x.f.scale(d), x.row);
+		}
+		return out;
 	}
 
 	/** One arm on its own (first person): shoulder, elbow, hand, the way its front faces; its skin and sleeve. */
@@ -490,26 +546,27 @@ public final class BodyRig {
 		Section[] s = right ? limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1))
 			: limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1));
 		if (!joinLimbs || j.cR == null) {
-			return s;
+			return shapeLimb(s, false);
 		}
 		// The arm's top sits on the torso: level with the torso's top, its centre (4 + armWidth / 2) pixels to the side,
 		// wherever the arm's own pivot has gone; the arm turns about the point 2 pixels below its top
 		Vec3 top = j.torsoTop != null ? j.torsoTop : j.neck;
 		Vec3 socket = top.add(j.cR.scale((right ? 1 : -1) * (4 + j.armWidth / 2) / 16.0));
 		Vec3 pivot = s[0].c.subtract(s[0].u.scale(2 / 16.0));
-		return join(s, socket, pivot, 2, j.cR, j.cU, j.cF);
+		return shapeLimb(join(s, socket, pivot, 2, j.cR, j.cU, j.cF), false);
 	}
 
 	/** A leg's sections (hip to foot), joined to the pelvis when joinLimbs is on. */
 	private static Section[] legSections(Joints j, boolean right) {
 		Section[] s = right ? limb(j.hipR, j.kneeR, j.footR, j.kneePoleR) : limb(j.hipL, j.kneeL, j.footL, j.kneePoleL);
 		if (!joinLimbs || j.pR == null) {
-			return s;
+			return shapeLimb(s, true);
 		}
 		// The leg's top sits under the torso (1.9 pixels to the side of the pelvis, as the model places the legs), so torso
 		// and legs are one piece even when the body leans (sneaking) and the legs' own pivots move away; it turns about its top
-		Vec3 socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * 1.9 / 16.0));
-		return join(s, socket, s[0].c, 0, j.pR, j.pU, j.pF);
+		// (in human mode the hips are wider: the legs sit as much further out as they are wider)
+		Vec3 socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * 1.9 * hipWidth() / 16.0));
+		return shapeLimb(join(s, socket, s[0].c, 0, j.pR, j.pU, j.pF), true);
 	}
 
 	/**

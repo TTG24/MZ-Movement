@@ -24,8 +24,10 @@ import org.joml.Vector3f;
  * and still cheap; cells the figure leaves flat are not drawn (the body's own box is there).
  */
 public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
-	/** Grid step (pixels) over the faces: a quarter pixel, so the curves are smooth. */
-	private static final float STEP = 0.25F;
+	/** Grid step (pixels) over the faces when the skin shows: an eighth of a pixel, so the curves are smooth (about 19,000
+	 * points, some 0.35 ms a frame; only the local player has the figure). Under clothes it cannot be seen, so a coarse
+	 * half-pixel grid does there. */
+	private static final float FINE = 0.125F, COARSE = 0.5F;
 	/** Drawn this far off the flat face (pixels), so the bumps' flat edges never fight with it. */
 	private static final float PROUD = 0.02F;
 	/** How much smaller (pixels) the figure is drawn under a cloth shirt or pants (as PlayerRig draws the body). */
@@ -68,7 +70,7 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 			poseStack.popPose();
 			return;
 		}
-		Grid skinGrid = SKIN.build(base);
+		Grid skinGrid = (covered ? SKIN_COVERED : SKIN).build(base);
 		Grid jacketGrid = jacket ? JACKET.build(0.25F) : null;
 		collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(skin), (pose, vc) -> {
 			skinGrid.draw(pose, vc, light, 20);
@@ -81,8 +83,7 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 
 	/** The torso's four faces in the figure's convention: x toward the wearer's right, z toward the back. */
 	private static final int FRONT = 0, BACK = 1, RIGHT = 2, LEFT = 3;
-	private static final int ROWS = Math.round(12 / STEP) + 1;
-	private static final Grid SKIN = new Grid(), JACKET = new Grid();
+	private static final Grid SKIN = new Grid(FINE), JACKET = new Grid(FINE), SKIN_COVERED = new Grid(COARSE);
 
 	/** One layer's grid over the four faces: positions (the part's frame, pixels), normals and whether the figure moved each
 	 * point, worked out once a frame. */
@@ -91,10 +92,14 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 		private final float[][] nx = new float[4][], ny = new float[4][], nz = new float[4][];
 		private final boolean[][] moved = new boolean[4][];
 		private final float[] out = new float[3];
+		private final float step;
+		private final int rows;
 
-		Grid() {
+		Grid(float step) {
+			this.step = step;
+			this.rows = Math.round(12 / step) + 1;
 			for (int f = 0; f < 4; f++) {
-				int n = cols(f) * ROWS;
+				int n = cols(f) * rows;
 				px[f] = new float[n];
 				py[f] = new float[n];
 				pz[f] = new float[n];
@@ -106,15 +111,15 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 		}
 
 		/** Columns of face f: across the front and back x -4..4, across a side z -2..2. */
-		static int cols(int f) {
-			return Math.round((f <= BACK ? 8 : 4) / STEP) + 1;
+		int cols(int f) {
+			return Math.round((f <= BACK ? 8 : 4) / step) + 1;
 		}
 
 		/** Across-face coordinate of column c: the front runs from the wearer's right (x 4) to left, the back from left to
 		 * right, the right side from the back (z 2) to the front, the left side from the front to the back; so each face's
 		 * texture u grows with c. */
-		static float across(int f, int c) {
-			float a = c * STEP;
+		float across(int f, int c) {
+			float a = c * step;
 			return switch (f) {
 				case FRONT -> 4 - a;
 				case BACK -> -4 + a;
@@ -128,8 +133,8 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 			float grow = inflate + PROUD;
 			for (int f = 0; f < 4; f++) {
 				int cols = cols(f);
-				for (int r = 0; r < ROWS; r++) {
-					float row = r * STEP;
+				for (int r = 0; r < rows; r++) {
+					float row = r * step;
 					for (int c = 0; c < cols; c++) {
 						float a = across(f, c);
 						float x = f == FRONT || f == BACK ? a : f == RIGHT ? 4 : -4;
@@ -147,8 +152,8 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 				}
 				// normals from the neighbours, pointing out of the body
 				float ox = f == RIGHT ? -1 : f == LEFT ? 1 : 0, oz = f == FRONT ? -1 : f == BACK ? 1 : 0;
-				for (int r = 0; r < ROWS; r++) {
-					int r0 = Math.max(0, r - 1), r1 = Math.min(ROWS - 1, r + 1);
+				for (int r = 0; r < rows; r++) {
+					int r0 = Math.max(0, r - 1), r1 = Math.min(rows - 1, r + 1);
 					for (int c = 0; c < cols; c++) {
 						int c0 = Math.max(0, c - 1), c1 = Math.min(cols - 1, c + 1);
 						int a0 = r * cols + c0, a1 = r * cols + c1, b0 = r0 * cols + c, b1 = r1 * cols + c;
@@ -183,16 +188,16 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 			for (int f = 0; f < 4; f++) {
 				int cols = cols(f);
 				float u0 = f == FRONT ? 20 : f == BACK ? 32 : f == RIGHT ? 16 : 28;
-				for (int r = 0; r + 1 < ROWS; r++) {
+				for (int r = 0; r + 1 < rows; r++) {
 					for (int c = 0; c + 1 < cols; c++) {
 						int i00 = r * cols + c, i01 = i00 + 1, i10 = i00 + cols, i11 = i10 + 1;
 						if (!moved[f][i00] && !moved[f][i01] && !moved[f][i10] && !moved[f][i11]) {
 							continue;
 						}
-						vertex(pose, vc, light, f, i00, u0 + c * STEP, v0 + r * STEP);
-						vertex(pose, vc, light, f, i01, u0 + (c + 1) * STEP, v0 + r * STEP);
-						vertex(pose, vc, light, f, i11, u0 + (c + 1) * STEP, v0 + (r + 1) * STEP);
-						vertex(pose, vc, light, f, i10, u0 + c * STEP, v0 + (r + 1) * STEP);
+						vertex(pose, vc, light, f, i00, u0 + c * step, v0 + r * step);
+						vertex(pose, vc, light, f, i01, u0 + (c + 1) * step, v0 + r * step);
+						vertex(pose, vc, light, f, i11, u0 + (c + 1) * step, v0 + (r + 1) * step);
+						vertex(pose, vc, light, f, i10, u0 + c * step, v0 + (r + 1) * step);
 					}
 				}
 			}

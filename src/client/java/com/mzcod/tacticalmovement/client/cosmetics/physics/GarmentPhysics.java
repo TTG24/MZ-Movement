@@ -37,11 +37,16 @@ public final class GarmentPhysics {
 	/** On the debug figure the cloth may hang this share of its usual distance from the body (it hugs the figure). */
 	private static final float FIGURE_FIT = 0.3F;
 	/** Extra room (pixels) the cloth keeps over the bust and the seat, so its straight grid edges clear the round shapes. */
-	private static final float SHAPE_MARGIN = 0.35F;
+	private static final float SHAPE_MARGIN = 0.45F;
 	/** How far either side (pixels) the cloth over the seat looks for its highest point, to bridge the cleft. */
-	private static final float BRIDGE_PX = 1.5F;
+	private static final float BRIDGE_PX = 1.0F;
 	/** On the debug figure the cloth's pull back onto the body is this much firmer. */
-	private static final float FIGURE_SPRING = 1.5F;
+	private static final float FIGURE_SPRING = 3F;
+	/** The pants' torso piece's inflate (pixels) under a cloth shirt: 0.3 px under the shirt's 0.4, still above the skin
+	 * (drawn 0.25 px smaller under cloth). */
+	private static final float PANTS_UNDER_SHIRT_INFLATE = 0.1F;
+	/** On the debug figure the cloth's sway against the body dies this fast (1/s; other cloth 10), so it holds its shape. */
+	private static final float FIGURE_RELATIVE_DAMPING = 30F;
 	/** Pant legs: sway relative to the leg dies three times as fast as other cloth's (SkinCloth.relativeDamping 10). */
 	private static final float LEG_RELATIVE_DAMPING = 30F;
 	/** Pant legs may hang this share of their usual distance from the leg, so a cuff cannot ride up off it. */
@@ -52,6 +57,10 @@ public final class GarmentPhysics {
 
 	/** One simulated tube: a part of one garment on one player. */
 	private static final class Tube {
+		/** Per point: whether the figure shaped it this frame. */
+		final boolean[] shaped;
+		/** On the debug figure: drawn as smooth patches. */
+		boolean smooth;
 		final SkinCloth sim;
 		final int cols, rows, sections;
 		final float[] mx, my, mz, mnx, mny, mnz, rowPx, uv = new float[8];
@@ -76,6 +85,7 @@ public final class GarmentPhysics {
 			mnx = new float[n];
 			mny = new float[n];
 			mnz = new float[n];
+			shaped = new boolean[n];
 			rowPx = new float[rows];
 		}
 	}
@@ -166,6 +176,7 @@ public final class GarmentPhysics {
 					t.rowPx[r] = GarmentSurface.rowPixels(sections, n, rows, r) - GarmentSurface.rowPixels(sections, n, rows, 0);
 				}
 				profile(t, part, garment);
+				t.smooth = curvy;
 				if (part.body() == BodyRig.GarmentPart.LEG_R || part.body() == BodyRig.GarmentPart.LEG_L) {
 					// Pant legs follow the leg closely: a striding leg swings back faster than a loose cuff can follow, and the
 					// lagging cuff uncovered the leg under it (it looked like the skin clipping through the pants)
@@ -175,12 +186,19 @@ public final class GarmentPhysics {
 					}
 				}
 				if (curvy) {
-					// and it hugs the figure: a fifth of the room to hang away from the body and a firmer pull back onto it, so the
-					// shirt and pants follow the bust and the seat instead of hanging off them like a bell
-					for (int i = 0; i < t.sim.maxDist.length; i++) {
-						t.sim.maxDist[i] *= FIGURE_FIT;
-						t.sim.spring[i] = Math.min(60, t.sim.spring[i] * FIGURE_SPRING);
+					// On the figure the torso piece is skin-tight, like a fitted top: every point over the torso itself rides its
+					// rest point exactly (the figure's surface plus the garment's inflate and a margin), so it follows the bust and
+					// the seat precisely and can never clip or lag; only a hem below the torso stays loose cloth, hugging closer.
+					for (int r = 0; r < rows; r++) {
+						boolean onTorso = t.rowPx[r] <= 12.01F;
+						for (int c = 0; c < cols; c++) {
+							int i = r * cols + c;
+							t.sim.maxDist[i] = onTorso ? 0 : t.sim.maxDist[i] * FIGURE_FIT;
+							t.sim.spring[i] = Math.min(60, t.sim.spring[i] * FIGURE_SPRING);
+						}
 					}
+					// and keeps its smooth shape: sway against the body dies fast, so it does not crease or dent over the curves
+					t.sim.relativeDamping = FIGURE_RELATIVE_DAMPING;
 				}
 				GarmentSurface.corners(cols, part.w(), part.d(), t.corners);
 			}
@@ -190,7 +208,11 @@ public final class GarmentPhysics {
 				t.oz = Math.floor(state.z);
 				t.placed = false;
 			}
-			rest(t, sections, n, gw, part, piece.inflate, cam, fig, step);
+			// Under a cloth shirt the pants' torso piece sits closer in: at their usual 0.3 px it was 0.1 px under the shirt's
+			// 0.4, and walking made the two cloths swap places in flickering specks on the front
+			float inflate = !shirt && part.body() == BodyRig.GarmentPart.TORSO && wearsCloth(state, true) ? PANTS_UNDER_SHIRT_INFLATE
+				: piece.inflate;
+			rest(t, sections, n, gw, part, inflate, cam, fig, step);
 			// not drawn for a moment (first person, a menu): snap onto the body rather than fly from where it was left
 			if (t.placed && now - t.lastStep > GAP_NS) {
 				t.placed = false;
@@ -296,6 +318,7 @@ public final class GarmentPhysics {
 		if (!Figure.hasFigure()) {
 			return;
 		}
+		t.shaped[i] = false;
 		Figure.body(x, row, z, SEAT_D);
 		float dX = SEAT_D[0] - x, dRow = SEAT_D[1] - row, dZ = SEAT_D[2] - z;
 		if (z >= 2 || z <= -2) {
@@ -310,19 +333,12 @@ public final class GarmentPhysics {
 				Figure.body(x + k * BRIDGE_PX / 2, row, z, SEAT_D);
 				dZ = sign * Math.max(sign * dZ, sign * (SEAT_D[2] - z));
 			}
-			if (z <= -2) {
-				// and a shirt hangs straight down off the bust instead of tucking in under it (where gravity folds the skin):
-				// it stands as far out as the bust does anywhere up to BRIDGE_PX above
-				for (int k = 1; k <= 2; k++) {
-					Figure.body(x, row - k * BRIDGE_PX / 2, z, SEAT_D);
-					dZ = Math.min(dZ, SEAT_D[2] - z);
-				}
-			}
 		}
 		float len = (float) Math.sqrt(dX * dX + dRow * dRow + dZ * dZ);
 		if (!(len > 1e-5F)) {
 			return;
 		}
+		t.shaped[i] = true;
 		// the torso's frame at this row (sections: centre, right, up, front, row; 13 floats each), between the two sections
 		// around it
 		int s0 = 0;
@@ -357,6 +373,12 @@ public final class GarmentPhysics {
 			for (int c = 0; c < cols; c++) {
 				int c1 = (c + 1) % cols;
 				GarmentSurface.cellUv(c, r, cols, t.rows, sections, n, part.w(), part.d(), part.u0(), part.v0(), t.uv);
+				if (t.smooth) {
+					// every cell of a garment on the figure is a smooth patch: no flat cells beside curved ones, so no hairline
+					// cracks between them (they showed the pants or the skin behind as flickering specks)
+					patch(t, r, c, vc, light, overlay, color);
+					continue;
+				}
 				vertex(s, r * cols + c, cam, t.uv[0], t.uv[1], vc, light, overlay, color);
 				vertex(s, r * cols + c1, cam, t.uv[2], t.uv[3], vc, light, overlay, color);
 				vertex(s, (r + 1) * cols + c1, cam, t.uv[4], t.uv[5], vc, light, overlay, color);
@@ -377,6 +399,113 @@ public final class GarmentPhysics {
 		vertex(s, base + k[1], cam, u0 + d + 2 * w, v0, vc, light, overlay, color);
 		vertex(s, base + k[2], cam, u0 + d + 2 * w, v0 + d, vc, light, overlay, color);
 		vertex(s, base + k[3], cam, u0 + d + w, v0 + d, vc, light, overlay, color);
+	}
+
+	/** How many pieces a cell of a garment on the figure is cut into each way when drawn (patch): 2 on the half-pixel
+	 * grid draws the cloth every quarter pixel along smooth curves. */
+	private static final int PATCH = 2;
+	private static final float[] PX = new float[(PATCH + 1) * (PATCH + 1) * 3], PN = new float[(PATCH + 1) * (PATCH + 1) * 3];
+	private static final float[] Q = new float[12], DQ = new float[12];
+
+	/**
+	 * A cell over the figure, drawn as a smooth PATCH x PATCH patch: a Catmull-Rom surface through the cell's corners and
+	 * their neighbours (rows clamped at the ends, columns wrapping round the tube), so the cloth curves over the bust and the
+	 * seat as smoothly as the skin under it does, with no more points to simulate. It passes through the simulated points,
+	 * and between them it bulges as the shape does instead of cutting straight across. Normals come from the patch's own
+	 * slopes; the texture is spread bilinearly over the cell (t.uv, set by the caller).
+	 */
+	private static void patch(Tube t, int r, int c, VertexConsumer vc, int light, int overlay, int color) {
+		SkinCloth s = t.sim;
+		int cols = t.cols, rows = t.rows;
+		int[] rr = {Math.max(0, r - 1), r, r + 1, Math.min(rows - 1, r + 2)};
+		int[] cc = {(c - 1 + cols) % cols, c, (c + 1) % cols, (c + 2) % cols};
+		// the corner normal tells which way is out
+		s.normal(r * cols + c, NORMAL);
+		float ox = NORMAL[0], oy = NORMAL[1], oz = NORMAL[2];
+		for (int a = 0; a <= PATCH; a++) {
+			float v = (float) a / PATCH;
+			for (int b = 0; b <= PATCH; b++) {
+				float u = (float) b / PATCH;
+				// along each of the 4 rows across (u), then down (v); and the slopes both ways
+				for (int k = 0; k < 4; k++) {
+					int o0 = rr[k] * cols;
+					for (int d = 0; d < 3; d++) {
+						float[] arr = d == 0 ? s.drawX : d == 1 ? s.drawY : s.drawZ;
+						float p0 = arr[o0 + cc[0]], p1 = arr[o0 + cc[1]], p2 = arr[o0 + cc[2]], p3 = arr[o0 + cc[3]];
+						Q[k * 3 + d] = cr(p0, p1, p2, p3, u);
+						DQ[k * 3 + d] = crd(p0, p1, p2, p3, u);
+					}
+				}
+				int o = (a * (PATCH + 1) + b) * 3;
+				float dux = 0, duy = 0, duz = 0, dvx = 0, dvy = 0, dvz = 0;
+				for (int d = 0; d < 3; d++) {
+					PX[o + d] = cr(Q[d], Q[3 + d], Q[6 + d], Q[9 + d], v);
+					float du = cr(DQ[d], DQ[3 + d], DQ[6 + d], DQ[9 + d], v);
+					float dv = crd(Q[d], Q[3 + d], Q[6 + d], Q[9 + d], v);
+					if (d == 0) {
+						dux = du;
+						dvx = dv;
+					} else if (d == 1) {
+						duy = du;
+						dvy = dv;
+					} else {
+						duz = du;
+						dvz = dv;
+					}
+				}
+				float nx = duy * dvz - duz * dvy, ny = duz * dvx - dux * dvz, nz = dux * dvy - duy * dvx;
+				float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+				if (len > 1e-9F) {
+					if (nx * ox + ny * oy + nz * oz < 0) {
+						len = -len;
+					}
+					PN[o] = nx / len;
+					PN[o + 1] = ny / len;
+					PN[o + 2] = nz / len;
+				} else {
+					PN[o] = ox;
+					PN[o + 1] = oy;
+					PN[o + 2] = oz;
+				}
+			}
+		}
+		float[] uv = t.uv;
+		for (int a = 0; a < PATCH; a++) {
+			for (int b = 0; b < PATCH; b++) {
+				patchVertex(a, b, uv, vc, light, overlay, color);
+				patchVertex(a, b + 1, uv, vc, light, overlay, color);
+				patchVertex(a + 1, b + 1, uv, vc, light, overlay, color);
+				patchVertex(a + 1, b, uv, vc, light, overlay, color);
+			}
+		}
+	}
+
+	/** One patch vertex: its position and normal from the patch, its texture bilinear over the cell's corners
+	 * (uv: (c,r), (c+1,r), (c+1,r+1), (c,r+1)). */
+	private static void patchVertex(int a, int b, float[] uv, VertexConsumer vc, int light, int overlay, int color) {
+		int o = (a * (PATCH + 1) + b) * 3;
+		float u = (float) b / PATCH, v = (float) a / PATCH;
+		float tu = (uv[0] * (1 - u) + uv[2] * u) * (1 - v) + (uv[6] * (1 - u) + uv[4] * u) * v;
+		float tv = (uv[1] * (1 - u) + uv[3] * u) * (1 - v) + (uv[7] * (1 - u) + uv[5] * u) * v;
+		vc.addVertex(PX[o] + offX, PX[o + 1] + offY, PX[o + 2] + offZ, color, tu / 64.0F, tv / 32.0F, overlay, light, PN[o], PN[o + 1],
+			PN[o + 2]);
+	}
+
+	/** Catmull-Rom between p1 and p2 at t (0..1), with p0 and p3 their neighbours. */
+	private static float cr(float p0, float p1, float p2, float p3, float t) {
+		// exactly the end points at the ends, so neighbouring patches share their edges bit for bit (no hairline cracks)
+		if (t <= 0) {
+			return p1;
+		}
+		if (t >= 1) {
+			return p2;
+		}
+		return 0.5F * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+	}
+
+	/** Its slope in t. */
+	private static float crd(float p0, float p1, float p2, float p3, float t) {
+		return 0.5F * ((-p0 + p2) + 2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * t + 3 * (-p0 + 3 * p1 - 3 * p2 + p3) * t * t);
 	}
 
 	/** Where the tube's origin is from the camera (set before drawing it), so cloth coordinates become camera ones. */
