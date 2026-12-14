@@ -41,6 +41,11 @@ public final class GarmentPhysics {
 		final int[] corners = new int[4];
 		long lastStep;
 		boolean placed;
+		/**
+		 * The cloth is simulated relative to this block (near the wearer), not in raw world coordinates: far from the world's
+		 * origin those are large floats whose rounding made the garment shake a little every frame.
+		 */
+		double ox, oy, oz;
 
 		Tube(int cols, int rows, int sections) {
 			this.cols = cols;
@@ -137,7 +142,13 @@ public final class GarmentPhysics {
 				profile(t, part, garment);
 				GarmentSurface.corners(cols, part.w(), part.d(), t.corners);
 			}
-			rest(t, sections, n, gw, part, piece.inflate, cam);
+			if (!t.placed || Math.abs(t.ox - state.x) > 32 || Math.abs(t.oy - state.y) > 32 || Math.abs(t.oz - state.z) > 32) {
+				t.ox = Math.floor(state.x);
+				t.oy = Math.floor(state.y);
+				t.oz = Math.floor(state.z);
+				t.placed = false;
+			}
+			rest(t, sections, n, gw, part, piece.inflate, cam, part.body() == BodyRig.GarmentPart.TORSO && Figure.active(state.id));
 			if (!t.placed) {
 				t.sim.snap();
 				t.placed = true;
@@ -170,15 +181,18 @@ public final class GarmentPhysics {
 	}
 
 	/** The rest surface this frame: built in the joints' space as BodyRig would draw it, then moved into the world. */
-	private static void rest(Tube t, float[] sections, int n, float gw, Part part, float inflate, Vec3 cam) {
+	private static void rest(Tube t, float[] sections, int n, float gw, Part part, float inflate, Vec3 cam, boolean figure) {
 		GarmentSurface.build(sections, n, gw, part.w(), part.d(), part.u0(), part.v0(), inflate, t.cols, t.rows, t.mx, t.my, t.mz, t.mnx, t.mny,
 			t.mnz);
+		if (figure) {
+			figure(t);
+		}
 		SkinCloth s = t.sim;
 		for (int i = 0; i < t.mx.length; i++) {
 			M.transformPosition(t.mx[i], t.my[i], t.mz[i], V);
-			s.tx[i] = (float) (V.x + cam.x);
-			s.ty[i] = (float) (V.y + cam.y);
-			s.tz[i] = (float) (V.z + cam.z);
+			s.tx[i] = (float) (V.x + (cam.x - t.ox));
+			s.ty[i] = (float) (V.y + (cam.y - t.oy));
+			s.tz[i] = (float) (V.z + (cam.z - t.oz));
 			N.transform(t.mnx[i], t.mny[i], t.mnz[i], V).normalize();
 			s.nx[i] = V.x;
 			s.ny[i] = V.y;
@@ -186,9 +200,55 @@ public final class GarmentPhysics {
 		}
 	}
 
+	/**
+	 * The debug figure (Figure): the garment's torso rests on the bust and the seat, pushed out along the face's normal by
+	 * the same shape (and this frame's bounce) the body is drawn with, so the cloth always covers it. Front columns run
+	 * from the +R corner (x = 4) to -R (x = -4); back columns from -R to +R.
+	 */
+	private static void figure(Tube t) {
+		int[] k = t.corners;
+		for (int r = 0; r < t.rows; r++) {
+			float row = t.rowPx[r];
+			for (int c = 0; c < t.cols; c++) {
+				float b;
+				if (c >= k[0] && c <= k[1] && k[1] > k[0]) {
+					b = cover(FigureShape.Face.FRONT, 4 - 8.0F * (c - k[0]) / (k[1] - k[0]), row);
+				} else if (c >= k[2] && c <= k[3] && k[3] > k[2]) {
+					b = cover(FigureShape.Face.BACK, -4 + 8.0F * (c - k[2]) / (k[3] - k[2]), row);
+				} else {
+					continue;
+				}
+				if (b > 0) {
+					int i = r * t.cols + c;
+					t.mx[i] += t.mnx[i] * b / 16;
+					t.my[i] += t.mny[i] * b / 16;
+					t.mz[i] += t.mnz[i] * b / 16;
+				}
+			}
+		}
+	}
+
+	/**
+	 * The figure's height the cloth must clear at a grid point: the highest point of the shape within the grid's spacing around
+	 * it. The grid (about 1.5 px) is coarser than the bust's curve, so resting on the shape at the points alone let the cloth
+	 * cut straight across under the peaks and the skin showed through.
+	 */
+	private static float cover(FigureShape.Face face, float x, float row) {
+		float h = STEP_PIXELS * 0.75F, best = 0;
+		for (int i = -2; i <= 2; i++) {
+			for (int j = -2; j <= 2; j++) {
+				best = Math.max(best, Figure.bump(face, x + i * h / 2, row + j * h / 2));
+			}
+		}
+		return best;
+	}
+
 	/** Draws the simulated tube with the garment's texture (BodyRig's layout), capped top and bottom like box(). */
 	private static void emit(Tube t, float[] sections, int n, Part part, Vec3 cam, VertexConsumer vc, int light, int overlay, int color) {
 		SkinCloth s = t.sim;
+		offX = (float) (t.ox - cam.x);
+		offY = (float) (t.oy - cam.y);
+		offZ = (float) (t.oz - cam.z);
 		int cols = t.cols;
 		for (int r = 0; r + 1 < t.rows; r++) {
 			for (int c = 0; c < cols; c++) {
@@ -216,10 +276,13 @@ public final class GarmentPhysics {
 		vertex(s, base + k[3], cam, u0 + d + w, v0 + d, vc, light, overlay, color);
 	}
 
+	/** Where the tube's origin is from the camera (set before drawing it), so cloth coordinates become camera ones. */
+	private static float offX, offY, offZ;
+
 	private static void vertex(SkinCloth s, int i, Vec3 cam, float u, float v, VertexConsumer vc, int light, int overlay, int color) {
 		s.normal(i, NORMAL);
 		// the texture coordinates are pixels of a 64 x 32 garment texture, as BodyRig's clothing uses
-		vc.addVertex((float) (s.x[i] - cam.x), (float) (s.y[i] - cam.y), (float) (s.z[i] - cam.z), color, u / 64.0F, v / 32.0F, overlay, light,
+		vc.addVertex(s.x[i] + offX, s.y[i] + offY, s.z[i] + offZ, color, u / 64.0F, v / 32.0F, overlay, light,
 			NORMAL[0], NORMAL[1], NORMAL[2]);
 	}
 

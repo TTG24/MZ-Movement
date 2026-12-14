@@ -5,8 +5,10 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
  * part (a 'tube' of the BodyRig), where every point has a REST point on the tube surface (where the rigid garment
  * would be) and an outward normal there. The simulated point follows its rest point with inertia, gravity, air drag
  * and wind, but may stray from it only up to a per-point MAX DISTANCE, is pulled back by a per-point SPRING, and may
- * never sink inside the body: it must stay on the outer side of its rest point's tangent plane. Pure Java on purpose:
- * no Minecraft types, so the self-check in tools/cloth-tests can run it standalone.
+ * never sink inside the body: it must stay on the outer side of its rest point's tangent plane. It also damps each
+ * point's velocity RELATIVE TO ITS REST POINT'S velocity (see {@link #relativeDamping}), so a garment on a walking
+ * body rides the body instead of keeping world-space momentum and bouncing inside its max-distance spheres. Pure Java
+ * on purpose: no Minecraft types, so the self-check in tools/cloth-tests can run it standalone.
  *
  * <p>Units are blocks, time is seconds, +Y up. Point i is row * cols + col; row 0 is the top of the part. When wrap is
  * true the last column is the neighbour of column 0 (a ring around the limb); when false the grid is an open panel
@@ -71,6 +73,16 @@ public final class SkinCloth {
 	public final float[] maxDist;
 	/** Per point: pull toward the rest point, in 1/s (0..60); higher = snappier. */
 	public final float[] spring;
+	/**
+	 * Damps each point's velocity RELATIVE TO ITS REST POINT'S velocity, in 1/s: every substep the point's sway
+	 * away from the body decays like exp(-relativeDamping * t), so a garment rides a walking body instead of keeping
+	 * world-space momentum and bouncing inside its max-distance spheres (the walking-leg jiggle). 0 = off;
+	 * non-finite values are treated as 0. Wind, gravity and the spring still act normally, so a loose hem still
+	 * trails and swings, just without the high-frequency bounce. The rest points are written once per frame; they
+	 * are interpolated across the substeps (from the previous step's rest points to this frame's), so every substep
+	 * sees smooth body motion from the first substep on instead of a one-frame jump.
+	 */
+	public float relativeDamping = 10f;
 
 	private final int[] linkA, linkB;
 	private final float[] linkRest, linkStiff;
@@ -79,6 +91,9 @@ public final class SkinCloth {
 	private final int linkCount;
 	/** The rest points as of the last step(), so the teleport guard can tell how far they moved since. */
 	private final float[] prevX, prevY, prevZ;
+	/** The rest points as of the PREVIOUS step(), kept through the substeps of this one for the relative damping's
+	 * rest velocity (prevX is overwritten with this frame's rest points before the substeps run). */
+	private final float[] prevRestX, prevRestY, prevRestZ;
 	private boolean restSeen;
 
 	public SkinCloth(int cols, int rows, boolean wrap) {
@@ -106,6 +121,9 @@ public final class SkinCloth {
 		prevX = new float[n];
 		prevY = new float[n];
 		prevZ = new float[n];
+		prevRestX = new float[n];
+		prevRestY = new float[n];
+		prevRestZ = new float[n];
 		linkCount = countLinks();
 		linkA = new int[linkCount];
 		linkB = new int[linkCount];
@@ -220,6 +238,12 @@ public final class SkinCloth {
 				}
 			}
 		}
+		boolean hadPrevRest = restSeen;
+		if (hadPrevRest) { // keep the previous step's rest points for the relative damping (prevX is about to be
+			System.arraycopy(prevX, 0, prevRestX, 0, x.length); // overwritten with this frame's rest points)
+			System.arraycopy(prevY, 0, prevRestY, 0, x.length);
+			System.arraycopy(prevZ, 0, prevRestZ, 0, x.length);
+		}
 		System.arraycopy(tx, 0, prevX, 0, x.length);
 		System.arraycopy(ty, 0, prevY, 0, x.length);
 		System.arraycopy(tz, 0, prevZ, 0, x.length);
@@ -247,8 +271,19 @@ public final class SkinCloth {
 		gs = Math.max(-MAX_GRAVITY_SCALE, Math.min(MAX_GRAVITY_SCALE, gs));
 		float gy = GRAVITY * gs;
 		float wx = clampWind(forces.windX()), wy = clampWind(forces.windY()), wz = clampWind(forces.windZ());
+		// Relative damping: the share of the velocity RELATIVE TO THE REST POINT that survives one substep. The
+		// exponential makes it frame-rate independent, like the air drag above.
+		float relDamp = 1f;
+		float rd = relativeDamping;
+		if (Float.isFinite(rd) && rd > 0f)
+			relDamp = (float) Math.exp(-rd * sub);
+		// The rest points are written once per frame; interpolating them linearly across the substeps (previous
+		// step's rest points to this frame's) gives every point a constant rest velocity (rest - prevRest) / t, so
+		// the substeps see smooth body motion from the first substep on instead of a one-frame jump. rvScale turns
+		// that velocity into the per-substep displacement of the interpolated rest point.
+		float rvScale = hadPrevRest ? sub / t : 0f;
 		for (int s = 0; s < substeps; s++)
-			substep(sub, sub * sub, damp, gy, wx, wy, wz);
+			substep(sub, sub * sub, damp, gy, wx, wy, wz, relDamp, rvScale);
 		if (anyNonFinite()) snap();
 	}
 
@@ -257,7 +292,8 @@ public final class SkinCloth {
 		return Math.max(-MAX_WIND, Math.min(MAX_WIND, w));
 	}
 
-	private void substep(float sub, float sub2, float damp, float gy, float wx, float wy, float wz) {
+	private void substep(float sub, float sub2, float damp, float gy, float wx, float wy, float wz, float relDamp,
+			float rvScale) {
 		float wsubx = wx * sub, wsuby = wy * sub, wsubz = wz * sub;
 		for (int i = 0; i < x.length; i++) {
 			// Air drag pulls a point's velocity toward the air's velocity, not toward zero: in still air that is the
@@ -265,6 +301,18 @@ public final class SkinCloth {
 			float vx = wsubx + (x[i] - px[i] - wsubx) * damp;
 			float vy = wsuby + (y[i] - py[i] - wsuby) * damp;
 			float vz = wsubz + (z[i] - pz[i] - wsubz) * damp;
+			if (relDamp < 1f) {
+				// Relative damping: kill the point's sway RELATIVE TO THE BODY, not its world velocity. A point on
+				// a walking leg keeps its share of the body's motion (the rest point's, interpolated across the
+				// frame: rvScale * (rest - prevRest) is the rest point's displacement over this substep) and only
+				// the sway relative to that dies out, so the leg's stride no longer bounces the garment around.
+				float rdx = (tx[i] - prevRestX[i]) * rvScale;
+				float rdy = (ty[i] - prevRestY[i]) * rvScale;
+				float rdz = (tz[i] - prevRestZ[i]) * rvScale;
+				vx = rdx + (vx - rdx) * relDamp;
+				vy = rdy + (vy - rdy) * relDamp;
+				vz = rdz + (vz - rdz) * relDamp;
+			}
 			// The spring is a real force toward the rest point (spring² * distance, so the pull rate in 1/s equals
 			// the spring value); drag damps it and the sphere contact stays inelastic, so the garment settles.
 			float s = spring[i];

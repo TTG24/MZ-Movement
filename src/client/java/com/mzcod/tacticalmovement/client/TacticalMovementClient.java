@@ -76,6 +76,8 @@ public final class TacticalMovementClient implements ClientModInitializer {
 			(entityType, renderer, helper, context) -> {
 				// Players (and mannequins): cosmetic clothing on the bending body
 				if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> avatar) {
+					// (the debug figure first: clothing drapes over it)
+					helper.register(new com.mzcod.tacticalmovement.client.cosmetics.physics.FigureLayer(avatar));
 					helper.register(new com.mzcod.tacticalmovement.client.cosmetics.ClothingLayer(avatar, context));
 				}
 				if (entityType == net.minecraft.world.entity.EntityTypes.ZOMBIE) {
@@ -592,6 +594,23 @@ public final class TacticalMovementClient implements ClientModInitializer {
 						return 1;
 					})))
 				.then(screenFxCommand())
+				// /tacticaledbg figure <bust 0-1> <hips 0-1> | off: a feminine figure for your own player, with soft physics, that
+				// shirts and pants drape over (debug)
+				.then(ClientCommands.literal("figure")
+					.then(ClientCommands.literal("off").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.off();
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "figure off");
+						return 1;
+					}))
+					.then(ClientCommands.argument("bust", FloatArgumentType.floatArg(0.0F, 1.0F))
+						.then(ClientCommands.argument("hips", FloatArgumentType.floatArg(0.0F, 1.0F)).executes(ctx -> {
+							float b = FloatArgumentType.getFloat(ctx, "bust"), h = FloatArgumentType.getFloat(ctx, "hips");
+							com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.set(b, h);
+							com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+							send(ctx, "figure: bust " + b + ", hips " + h);
+							return 1;
+						}))))
 				// /tacticaledbg cloth on|off: cloaks as simulated cloth, or the rigid cloak (to compare)
 				.then(ClientCommands.literal("cloth")
 					.then(ClientCommands.literal("on").executes(ctx -> {

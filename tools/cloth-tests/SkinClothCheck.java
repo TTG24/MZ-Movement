@@ -19,6 +19,7 @@ public class SkinClothCheck {
 		gluedPointsSurviveRotation();
 		looseHemLagsSwingsAndDies();
 		windPushesLoosePoints();
+		walkingLegDoesNotJiggle();
 		fuzzNeverNaNsOrEscapes();
 		teleportSnaps();
 		surfaceNormalSanity();
@@ -70,6 +71,39 @@ public class SkinClothCheck {
 				c.nx[i] = (float) (nx * cos + nz * sin);
 				c.ny[i] = 0f;
 				c.nz[i] = (float) (-nx * sin + nz * cos);
+			}
+	}
+
+	/**
+	 * Writes rest points and outward normals for a vertical leg-like tube: a square cross-section of half-extent a
+	 * centred on the leg axis, rows hanging down from the hip at (0, hipY, 0), the whole tube rotated by `angle`
+	 * radians about the X axis through the hip (the leg swings forward/back in the sagittal plane, like walking).
+	 * The normals rotate with the tube.
+	 */
+	static void legRests(SkinCloth c, double hipY, double a, double h, double angle) {
+		double cos = Math.cos(angle), sin = Math.sin(angle);
+		for (int r = 0; r < c.rows; r++)
+			for (int col = 0; col < c.cols; col++) {
+				double s = ((double) col / c.cols) * 8 * a; // position around the square perimeter
+				double lx, lz, nx, nz;
+				if (s < 2 * a) {
+					lx = a; lz = -a + s; nx = 1; nz = 0;
+				} else if (s < 4 * a) {
+					lz = a; lx = a - (s - 2 * a); nx = 0; nz = 1;
+				} else if (s < 6 * a) {
+					lx = -a; lz = a - (s - 4 * a); nx = -1; nz = 0;
+				} else {
+					lz = -a; lx = -a + (s - 6 * a); nx = 0; nz = -1;
+				}
+				double ly = -r * h; // hangs below the hip
+				int i = r * c.cols + col;
+				// rotate (y, z) about the X axis through the hip
+				c.tx[i] = (float) lx;
+				c.ty[i] = (float) (hipY + ly * cos - lz * sin);
+				c.tz[i] = (float) (ly * sin + lz * cos);
+				c.nx[i] = (float) nx;
+				c.ny[i] = (float) (-nz * sin);
+				c.nz[i] = (float) (nz * cos);
 			}
 	}
 
@@ -342,7 +376,101 @@ public class SkinClothCheck {
 		ok("wind-pushes-loose-points");
 	}
 
-	/** (7) 20,000 random steps (random dt 0..0.1, random box jumps up to 1 block, random springs 0..60, plus
+	/** (7) A walking leg jiggles less with relative damping. A vertical leg-like tube (4x4 pixel box, 12 pixels
+	 * long) whose rest points swing about the hip like a walking leg (angle = 0.5 rad * sin(2*pi*1.0*t), 60 fps for
+	 * 4 s): the jiggle is the mean over points and frames of |second difference over frames of (p - rest)|, the
+	 * high-frequency motion relative to the body. With relativeDamping 0 (the old behaviour) the points keep their
+	 * world momentum, overshoot inside their max-distance spheres and bounce; with the default (10) the sway
+	 * relative to the body dies out. The default must be at most 40% of the old jiggle, and the loose bottom row
+	 * must still lag its rest points at peak swing (the garment still moves, it is not glued).
+	 *
+	 * <p>The run uses no gravity and no air drag on purpose: this check isolates the stride-driven bounce (the
+	 * bug). Gravity sags the hem onto the link network, which holds it ~0.02 off the 0.08-block spheres so the
+	 * spheres are barely touched, and air drag damps the bounce itself; with the defaults of the other checks the
+	 * old behaviour hardly jiggles at all in this setup and the metric would measure nothing. Here the steady-state
+	 * jiggle drops to ~22% of the old; with gravity and drag on the old setup jiggles less to begin with and the
+	 * relative damping still helps, but less dramatically. */
+	static void walkingLegDoesNotJiggle() {
+		float[] oldRun = runWalkingLeg(0f);
+		float[] newRun = runWalkingLeg(10f); // the default
+		float ratio = newRun[0] / oldRun[0];
+		System.out.println("walking-leg jiggle: relativeDamping 0 = " + oldRun[0] + ", default 10 = " + newRun[0]
+				+ " (" + Math.round(ratio * 100) + "% of old); steady-state (after the 0.5 s start-up): "
+				+ oldRun[2] + " -> " + newRun[2] + " (" + Math.round(newRun[2] / oldRun[2] * 100)
+				+ "% of old); bottom-row lag at peak swing " + newRun[1]);
+		if (!(ratio <= 0.4f))
+			throw new AssertionError("walking-leg: relative damping barely helped, new jiggle is "
+					+ Math.round(ratio * 100) + "% of the old");
+		if (!(newRun[1] > 0.01f))
+			throw new AssertionError("walking-leg: bottom row glued to its rest points at peak swing (lag "
+					+ newRun[1] + ")");
+		ok("walking-leg-does-not-jiggle");
+	}
+
+	/** One 4 s walking-leg run; returns {mean jiggle over all frames, bottom-row lag at the first peak swing,
+	 * mean jiggle over the steady-state frames only (from 0.5 s on)}. */
+	static float[] runWalkingLeg(float relDamp) {
+		SkinCloth c = new SkinCloth(4, 4, true); // 4x4 pixel box (a = 1/8 block), 12 pixels long (0.75 blocks)
+		for (int i = 0; i < c.maxDist.length; i++) {
+			int r = i / c.cols;
+			float fr = (float) r / (c.rows - 1); // 0 at the hip, 1 at the ankle
+			c.maxDist[i] = 0.02f + 0.06f * fr; // 0.02 at the top .. 0.08 at the bottom
+			c.spring[i] = 45f - 35f * fr; // 45 at the top .. 10 at the bottom
+		}
+		c.relativeDamping = relDamp;
+		c.snap();
+		F f = new F();
+		f.gs = 0f; // isolate the stride-driven bounce: see the check's javadoc
+		f.drag = 0f;
+		int frames = 240; // 4 s at 60 fps
+		int n = c.x.length;
+		double[] o2 = new double[n * 3], o1 = new double[n * 3]; // (p - rest) two and one frames ago
+		double jiggleSum = 0;
+		int jiggleCount = 0;
+		double jiggleLate = 0;
+		int jiggleLateCount = 0;
+		float peakLag = 0f;
+		int peakFrame = (int) Math.round(0.25 / DT); // t = 0.25 s: the first peak of the swing
+		int lateFrame = 30; // from 0.5 s on: past the start-up transient of the snapped, suddenly-moving leg
+		for (int frame = 0; frame < frames; frame++) {
+			double t = frame * DT;
+			double angle = 0.5 * Math.sin(2 * Math.PI * 1.0 * t);
+			legRests(c, 0.9, 0.125, 0.25, angle);
+			c.step(DT, f);
+			assertFinite(c, "walking-leg");
+			assertSphere(c, "walking-leg");
+			assertOutsideBody(c, "walking-leg");
+			int base = (c.rows - 1) * c.cols; // the loose bottom row
+			for (int i = 0; i < n; i++) {
+				double ox = c.x[i] - c.tx[i], oy = c.y[i] - c.ty[i], oz = c.z[i] - c.tz[i];
+				if (frame == peakFrame && i >= base)
+					peakLag = Math.max(peakLag, (float) Math.sqrt(ox * ox + oy * oy + oz * oz));
+				int j = i * 3;
+				if (frame >= 2) {
+					// second difference over frames of (p - rest): the high-frequency motion relative to the body
+					double ax = ox - 2 * o1[j] + o2[j];
+					double ay = oy - 2 * o1[j + 1] + o2[j + 1];
+					double az = oz - 2 * o1[j + 2] + o2[j + 2];
+					double m2 = Math.sqrt(ax * ax + ay * ay + az * az);
+					jiggleSum += m2;
+					jiggleCount++;
+					if (frame >= lateFrame) {
+						jiggleLate += m2;
+						jiggleLateCount++;
+					}
+				}
+				o2[j] = o1[j];
+				o2[j + 1] = o1[j + 1];
+				o2[j + 2] = o1[j + 2];
+				o1[j] = ox;
+				o1[j + 1] = oy;
+				o1[j + 2] = oz;
+			}
+		}
+		return new float[] { (float) (jiggleSum / jiggleCount), peakLag, (float) (jiggleLate / jiggleLateCount) };
+	}
+
+	/** (8) 20,000 random steps (random dt 0..0.1, random box jumps up to 1 block, random springs 0..60, plus
 	 * corrupted normals/distances/springs/forces and occasional teleports) never give NaN and never leave a point
 	 * outside its sphere by more than 0.001. */
 	static void fuzzNeverNaNsOrEscapes() {
@@ -419,7 +547,7 @@ public class SkinClothCheck {
 		}
 	}
 
-	/** (8) A teleport of 5 blocks between steps snaps the cloth onto its rest points. */
+	/** (9) A teleport of 5 blocks between steps snaps the cloth onto its rest points. */
 	static void teleportSnaps() {
 		SkinCloth c = new SkinCloth(8, 3, true);
 		ringRests(c, 0, 0, 0, 0.3, 1.2, 0.15, 0);

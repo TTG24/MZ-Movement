@@ -1,0 +1,196 @@
+package com.mzcod.tacticalmovement.client.cosmetics.physics;
+
+/**
+ * The soft physics of the debug figure: each soft part (bust and seat) is a small damped spring in the torso's own
+ * frame, driven by the torso's acceleration, so the parts lag when the body speeds up or lands and then spring back.
+ * Gravity is deliberately not modelled: the rest shape already includes it, only motion is turned into jiggle. The
+ * offsets given to {@code FigureShape} are in pixels: {@code dx} across the body along R, {@code dy} down the torso
+ * along -U, and {@code lift} a height scale (1 = rest). Pure Java: no Minecraft types, no allocation inside update,
+ * and never a NaN out (non-finite inputs are treated as 0).
+ */
+public final class FigureJiggle {
+
+	/** The two soft parts of the figure. */
+	public enum Part { BUST, SEAT }
+
+	// --- spring tuning: offset'' = -k*offset - c*offset' + drive, with k = w*w and c = 2*zeta*w ---
+
+	private static final float BUST_FREQ = 3.5f; // Hz, soft and bouncy: a few visible rebounds after a jump
+	private static final float BUST_DAMP = 0.35f;
+	private static final float SEAT_FREQ = 4.5f; // Hz, a touch stiffer so the seat settles sooner
+	private static final float SEAT_DAMP = 0.45f;
+
+	/** Spring acceleration (px/s^2) given per (block/s^2) of torso acceleration along that axis. */
+	private static final float DRIVE = 8.0f;
+	/** Per-axis clamp on the measured acceleration (blocks/s^2): one freak frame cannot wind the spring up. */
+	private static final float ACC_CLAMP = 250.0f;
+	/** Time constant of the acceleration smoothing, seconds: frame-time noise must not shake the parts. */
+	private static final float ACC_TAU = 0.05f;
+	/** A position jump larger than this in one call is a teleport: record it, do not kick the springs. */
+	private static final float TELEPORT_SQ = 4.0f; // 2 blocks, squared
+
+	// --- soft output bounds; the accessors ease towards these with tanh, never a hard clip that would stick ---
+
+	private static final float DX_MAX = 0.6f;
+	private static final float DY_MAX = 0.9f;
+	// lift = 1 - 0.125*t - 0.025*t*t with t = tanh(dy/DY_MAX) in (-1, 1): pushed fully down (t -> 1) flattens to
+	// 0.85, fully risen (t -> -1) lifts to 1.10, and the whole range stays inside the 0.85..1.15 bound.
+
+	private static final float MAX_DT = 0.05f; // a lag spike advances at most this much
+	private static final float SUB_DT = 1.0f / 240.0f; // largest spring substep, seconds
+
+	private float bustX, bustY, bustVX, bustVY; // spring state, pixels and pixels/s
+	private float seatX, seatY, seatVX, seatVY;
+
+	private float lastX, lastY, lastZ; // last recorded torso position, world blocks
+	private float velX, velY, velZ; // velocity estimate from the last position delta
+	private float accX, accY, accZ; // smoothed acceleration estimate, world axes
+	private float lastDt = 1.0f / 60.0f; // dt of the previous call, for the acceleration difference
+	private boolean haveLast; // we have a position to difference against
+	private boolean justRecorded; // the previous call only recorded (first call or teleport)
+
+	/** Scales all responses; 0 = no physics. */
+	public float strength = 1.0f;
+
+	/**
+	 * Advance the springs by dt seconds. px/py/pz is the torso reference point in world blocks; R, U, F are the torso
+	 * frame axes (right, up, forward) in world space. dt is clamped to 0.05 and split into substeps of at most 1/240;
+	 * dt <= 0 or non-finite does nothing. The first call, and any call after a jump of more than 2 blocks, only
+	 * records the state so a teleport never kicks the springs.
+	 */
+	public void update(float dt, float px, float py, float pz, float rx, float ry, float rz, float ux, float uy,
+			float uz, float fx, float fy, float fz) {
+		if (!Float.isFinite(dt) || dt <= 0.0f) {
+			return;
+		}
+		if (dt > MAX_DT) {
+			dt = MAX_DT;
+		}
+
+		float pxv = fin(px), pyv = fin(py), pzv = fin(pz);
+		float rxv = fin(rx), ryv = fin(ry), rzv = fin(rz);
+		float uxv = fin(ux), uyv = fin(uy), uzv = fin(uz);
+		// F is not needed: the drive lies in the R-U plane, and ignoring F keeps the physics well behaved even if the
+		// caller hands in a frame that is not perfectly orthonormal.
+
+		// First call or teleport: record only, no kick.
+		float jx = pxv - lastX, jy = pyv - lastY, jz = pzv - lastZ;
+		if (!haveLast || jx * jx + jy * jy + jz * jz > TELEPORT_SQ) {
+			lastX = pxv;
+			lastY = pyv;
+			lastZ = pzv;
+			velX = velY = velZ = 0.0f;
+			accX = accY = accZ = 0.0f;
+			haveLast = true;
+			justRecorded = true;
+			lastDt = dt;
+			return;
+		}
+
+		// Acceleration of the torso this frame: difference of the velocity estimates, world axes.
+		float vNowX = (pxv - lastX) / dt;
+		float vNowY = (pyv - lastY) / dt;
+		float vNowZ = (pzv - lastZ) / dt;
+		float aX = 0.0f, aY = 0.0f, aZ = 0.0f;
+		if (!justRecorded && lastDt > 0.0f) {
+			aX = clampAcc((vNowX - velX) / lastDt);
+			aY = clampAcc((vNowY - velY) / lastDt);
+			aZ = clampAcc((vNowZ - velZ) / lastDt);
+		}
+
+		lastX = pxv;
+		lastY = pyv;
+		lastZ = pzv;
+		velX = vNowX;
+		velY = vNowY;
+		velZ = vNowZ;
+		lastDt = dt;
+		justRecorded = false;
+
+		// Integrate in substeps so a low frame rate cannot change the feel of a bounce.
+		int steps = (int) Math.ceil(dt / SUB_DT);
+		float h = dt / steps;
+		// EMA towards this frame's acceleration, converged by elapsed time so the smoothing itself is frame-rate
+		// independent.
+		float alpha = 1.0f - (float) Math.exp(-h / ACC_TAU);
+		float s = fin(strength) * DRIVE;
+		float bustK = omega(BUST_FREQ) * omega(BUST_FREQ);
+		float bustC = 2.0f * BUST_DAMP * omega(BUST_FREQ);
+		float seatK = omega(SEAT_FREQ) * omega(SEAT_FREQ);
+		float seatC = 2.0f * SEAT_DAMP * omega(SEAT_FREQ);
+
+		for (int i = 0; i < steps; i++) {
+			accX += (aX - accX) * alpha;
+			accY += (aY - accY) * alpha;
+			accZ += (aZ - accZ) * alpha;
+			// Project onto the torso frame. dy runs along -U, so a torso accelerating up (+U) drives dy positive
+			// (the part lags down); dx runs along +R, so accelerating right drives dx negative (lag left).
+			float aU = (accX * uxv + accY * uyv + accZ * uzv) * s;
+			float aR = (accX * rxv + accY * ryv + accZ * rzv) * s;
+			float driveY = aU;
+			float driveX = -aR;
+
+			bustVX += (-bustK * bustX - bustC * bustVX + driveX) * h;
+			bustVY += (-bustK * bustY - bustC * bustVY + driveY) * h;
+			bustX += bustVX * h;
+			bustY += bustVY * h;
+
+			seatVX += (-seatK * seatX - seatC * seatVX + driveX) * h;
+			seatVY += (-seatK * seatY - seatC * seatVY + driveY) * h;
+			seatX += seatVX * h;
+			seatY += seatVY * h;
+
+			// A NaN anywhere would poison every later frame; drop the part back to rest instead.
+			if (!Float.isFinite(bustX) || !Float.isFinite(bustY) || !Float.isFinite(bustVX) || !Float.isFinite(bustVY)) {
+				bustX = bustY = bustVX = bustVY = 0.0f;
+			}
+			if (!Float.isFinite(seatX) || !Float.isFinite(seatY) || !Float.isFinite(seatVX) || !Float.isFinite(seatVY)) {
+				seatX = seatY = seatVX = seatVY = 0.0f;
+			}
+		}
+	}
+
+	/** Current offset across the body along R, pixels, soft-limited to +-0.6. */
+	public float dx(Part p) {
+		float x = p == Part.BUST ? bustX : seatX;
+		return DX_MAX * (float) Math.tanh(x / DX_MAX);
+	}
+
+	/** Current offset down the torso along -U, pixels, soft-limited to +-0.9. */
+	public float dy(Part p) {
+		float y = p == Part.BUST ? bustY : seatY;
+		return DY_MAX * (float) Math.tanh(y / DY_MAX);
+	}
+
+	/** Height scale of the part: 1 = rest, flattened towards 0.85 when pushed down, lifted towards 1.1 when risen. */
+	public float lift(Part p) {
+		float y = p == Part.BUST ? bustY : seatY;
+		float t = (float) Math.tanh(y / DY_MAX);
+		return 1.0f - 0.125f * t - 0.025f * t * t;
+	}
+
+	/** Back to rest, no velocity; the next update only records. */
+	public void reset() {
+		bustX = bustY = bustVX = bustVY = 0.0f;
+		seatX = seatY = seatVX = seatVY = 0.0f;
+		velX = velY = velZ = 0.0f;
+		accX = accY = accZ = 0.0f;
+		haveLast = false;
+		justRecorded = false;
+	}
+
+	private static float omega(float freqHz) {
+		return (float) (Math.PI * 2.0) * freqHz;
+	}
+
+	private static float fin(float v) {
+		return Float.isFinite(v) ? v : 0.0f;
+	}
+
+	private static float clampAcc(float a) {
+		if (a > ACC_CLAMP) {
+			return ACC_CLAMP;
+		}
+		return a < -ACC_CLAMP ? -ACC_CLAMP : a;
+	}
+}
