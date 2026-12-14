@@ -17,6 +17,7 @@ import java.util.Deque;
 //  * "#slot <0-8>" picks a hotbar slot, "#wait <ticks>" waits, "#shot <name>" saves screenshots/<name>.png
 //  * "#spin <deg a tick> <ticks>" turns the view, "#forward on|off" holds the walk key, "#wheel <n>" steps like the
 //    mouse wheel does in a game (GameHud.nextWeaponSlot) and logs the slot
+//  * "#key shift|back|jump|left|right on|off" holds that key
 //  * "#camera first|back|front" sets the view (back: behind the player, to look at a cloak)
 //  * "#chat" / "#close" opens / closes the chat, "#mouse <x> <y>" (gui px, or "off") a pretend mouse for the chat cards
 //  * "#score <name>=<value>" sets a line of the sidebar on this side only (for names /scoreboard will not take)
@@ -98,6 +99,21 @@ public final class DevCommands {
 				: v.equals("front") ? net.minecraft.client.CameraType.THIRD_PERSON_FRONT : net.minecraft.client.CameraType.FIRST_PERSON);
 		} else if (line.startsWith("#forward ")) {
 			mc.options.keyUp.setDown(line.endsWith("on"));
+		} else if (line.startsWith("#key ")) {
+			// "#key shift|back|jump|left|right on|off" holds that key (sneaking, walking backwards...)
+			String[] k = line.substring(5).trim().split("\\s+");
+			var o = mc.options;
+			var key = switch (k[0]) {
+				case "shift" -> o.keyShift;
+				case "back" -> o.keyDown;
+				case "jump" -> o.keyJump;
+				case "left" -> o.keyLeft;
+				case "right" -> o.keyRight;
+				default -> null;
+			};
+			if (key != null && k.length > 1) {
+				key.setDown(k[1].equals("on"));
+			}
 		} else if (line.startsWith("#wheel ")) {
 			int next = com.mzcod.tacticalmovement.client.GameHud.nextWeaponSlot(Double.parseDouble(line.substring(7).trim()),
 				mc.player.getInventory().getSelectedSlot());

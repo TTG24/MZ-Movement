@@ -168,6 +168,18 @@ public final class ClothCloaks {
 	/** The torso, legs and arms as boxes in the sheet's coordinates, posed as the player is drawn this frame. */
 	private static void bodyShapes(PoseStack poseStack, PlayerModel body, Wearer w, float offX, float offY, float offZ) {
 		bodyShapes(poseStack, body, w.colliders, offX, offY, offZ, BODY_PAD);
+		// A wall at the chest the cloak may not cross: without it a fast turn or a jump flipped it over the shoulders to the
+		// front. The plane is the front of the torso (the model faces -z), facing back, so the cloak may still hang beside
+		// the arms but never in front of the chest.
+		poseStack.pushPose();
+		body.root().translateAndRotate(poseStack);
+		body.body.translateAndRotate(poseStack);
+		Matrix4f m = poseStack.last().pose();
+		m.transformPosition(0, 6.0F / 16, -2.0F / 16, V);
+		float px = V.x - offX, py = V.y - offY, pz = V.z - offZ;
+		m.transformDirection(0, 0, 1, V);
+		poseStack.popPose();
+		w.colliders.addPlane(px, py, pz, V.x, V.y, V.z);
 	}
 
 	/**

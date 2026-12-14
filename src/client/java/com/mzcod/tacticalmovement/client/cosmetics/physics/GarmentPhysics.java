@@ -124,7 +124,7 @@ public final class GarmentPhysics {
 			float gw = part.arm() ? j.armWidth : part.w();
 			float[] sections = BodyRig.garmentSections(j, part.body());
 			int n = sections.length / GarmentSurface.STRIDE;
-			int cols = GarmentSurface.cols(gw, part.d(), STEP_PIXELS);
+			int cols = GarmentSurface.cols(part.w(), part.d(), STEP_PIXELS);
 			int rows = GarmentSurface.rows(sections, n, STEP_PIXELS);
 			String key = state.id + ":" + piece + ":" + part.body() + ":" + garment.fit() + ":" + gw;
 			Tube t = TUBES.get(key);
@@ -135,7 +135,7 @@ public final class GarmentPhysics {
 					t.rowPx[r] = GarmentSurface.rowPixels(sections, n, rows, r) - GarmentSurface.rowPixels(sections, n, rows, 0);
 				}
 				profile(t, part, garment);
-				GarmentSurface.corners(cols, gw, part.d(), t.corners);
+				GarmentSurface.corners(cols, part.w(), part.d(), t.corners);
 			}
 			rest(t, sections, n, gw, part, piece.inflate, cam);
 			if (!t.placed) {
@@ -186,7 +186,7 @@ public final class GarmentPhysics {
 		}
 	}
 
-	/** Draws the simulated tube with the garment's texture (BodyRig's layout), and the tops of the sleeves. */
+	/** Draws the simulated tube with the garment's texture (BodyRig's layout), capped top and bottom like box(). */
 	private static void emit(Tube t, float[] sections, int n, Part part, Vec3 cam, VertexConsumer vc, int light, int overlay, int color) {
 		SkinCloth s = t.sim;
 		int cols = t.cols;
@@ -200,15 +200,20 @@ public final class GarmentPhysics {
 				vertex(s, (r + 1) * cols + c, cam, t.uv[6], t.uv[7], vc, light, overlay, color);
 			}
 		}
-		if (part.arm()) {
-			// the top of the sleeve over the shoulder, as box() draws it: +R at u0+d, -R at u0+d+w; -F at v0, +F at v0+d
-			int[] k = t.corners;
-			float u0 = part.u0(), v0 = part.v0(), w = part.w(), d = part.d();
-			vertex(s, k[3], cam, u0 + d, v0, vc, light, overlay, color);
-			vertex(s, k[2], cam, u0 + d + w, v0, vc, light, overlay, color);
-			vertex(s, k[1], cam, u0 + d + w, v0 + d, vc, light, overlay, color);
-			vertex(s, k[0], cam, u0 + d, v0 + d, vc, light, overlay, color);
-		}
+		// the top cap over the shoulders, as box() draws it: +R at u0+d, -R at u0+d+w; -F at v0, +F at v0+d.
+		// t.corners is in box()'s q[i] order (+R+F, -R+F, -R-F, +R-F); box()'s top quad is q[3], q[2], q[1], q[0].
+		int[] k = t.corners;
+		float u0 = part.u0(), v0 = part.v0(), w = part.w(), d = part.d();
+		vertex(s, k[3], cam, u0 + d, v0, vc, light, overlay, color);
+		vertex(s, k[2], cam, u0 + d + w, v0, vc, light, overlay, color);
+		vertex(s, k[1], cam, u0 + d + w, v0 + d, vc, light, overlay, color);
+		vertex(s, k[0], cam, u0 + d, v0 + d, vc, light, overlay, color);
+		// the bottom cap, as box() draws it: +R at u0+d+w, -R at u0+d+2w; +F at v0, -F at v0+d, on the last row.
+		int base = (t.rows - 1) * cols;
+		vertex(s, base + k[0], cam, u0 + d + w, v0, vc, light, overlay, color);
+		vertex(s, base + k[1], cam, u0 + d + 2 * w, v0, vc, light, overlay, color);
+		vertex(s, base + k[2], cam, u0 + d + 2 * w, v0 + d, vc, light, overlay, color);
+		vertex(s, base + k[3], cam, u0 + d + w, v0 + d, vc, light, overlay, color);
 	}
 
 	private static void vertex(SkinCloth s, int i, Vec3 cam, float u, float v, VertexConsumer vc, int light, int overlay, int color) {

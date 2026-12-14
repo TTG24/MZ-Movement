@@ -15,6 +15,7 @@ public final class ClothColliders implements ClothSim.Collider {
 	private static final int BOX = 0;
 	private static final int CAPSULE = 1;
 	private static final int SPHERE = 2;
+	private static final int PLANE = 3;
 
 	// Block push-out faces, in tie-break order: 0=-X 1=+X 2=-Y 3=+Y 4=-Z 5=+Z.
 	private static final int[] FACE_DX = {-1, 1, 0, 0, 0, 0};
@@ -124,6 +125,28 @@ public final class ClothColliders implements ClothSim.Collider {
 	}
 
 	/**
+	 * A half-space: the plane through (px,py,pz) with normal (nx,ny,nz). Points on the negative side (including
+	 * ones that crossed to the other side) are pushed back along n to `margin` clear of the plane. The normal is
+	 * normalised here; a zero-length normal is ignored (no shape added). Used for the chest wall a cloak must not
+	 * flip over the shoulders.
+	 */
+	public void addPlane(float px, float py, float pz, float nx, float ny, float nz) {
+		float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+		if (len < 1e-6f || count >= MAX_SHAPES) {
+			return;
+		}
+		int o = count * STRIDE;
+		kind[count] = PLANE;
+		shape[o] = px;
+		shape[o + 1] = py;
+		shape[o + 2] = pz;
+		shape[o + 3] = nx / len;
+		shape[o + 4] = ny / len;
+		shape[o + 5] = nz / len;
+		count++;
+	}
+
+	/**
 	 * Pushes every non-pinned point out of the body shapes and the solid blocks, then bleeds off tangential
 	 * motion at the contact (friction), so the cloth drags along a wall instead of sliding forever. Row 0 (the
 	 * pinned shoulders) is never touched.
@@ -229,6 +252,20 @@ public final class ClothColliders implements ClothSim.Collider {
 							hnX = ux;
 							hnY = uy;
 							hnZ = uz;
+							hit = true;
+						}
+					}
+					case PLANE -> {
+						// Normal is already unit length: the signed distance from the plane is the dot product.
+						float d = (nx - shape[o]) * shape[o + 3] + (ny - shape[o + 1]) * shape[o + 4] + (nz - shape[o + 2]) * shape[o + 5];
+						if (d < margin) {
+							float push = margin - d;
+							nx += shape[o + 3] * push;
+							ny += shape[o + 4] * push;
+							nz += shape[o + 5] * push;
+							hnX = shape[o + 3];
+							hnY = shape[o + 4];
+							hnZ = shape[o + 5];
 							hit = true;
 						}
 					}

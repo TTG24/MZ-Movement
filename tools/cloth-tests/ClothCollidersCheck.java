@@ -21,6 +21,13 @@ public class ClothCollidersCheck {
 		floorFriction();
 		pinnedRowNeverMoves();
 		clearEmptiesShapes();
+		planePushesToMargin();
+		planeAllowedSideUntouched();
+		planePinnedRowNeverMoves();
+		planeCleared();
+		tiltedPlane();
+		planeFriction();
+		zeroNormalPlaneIgnored();
 		System.out.println("All checks passed.");
 	}
 
@@ -199,6 +206,122 @@ public class ClothCollidersCheck {
 			throw new AssertionError("clearEmptiesShapes: point moved after clear(), shapes not emptied");
 		}
 		ok("clearEmptiesShapes");
+	}
+
+	/** (8) A point behind a chest plane is pushed along the normal to plane + margin; x and y are untouched. */
+	static void planePushesToMargin() {
+		ClothColliders col = new ClothColliders();
+		col.addPlane(0, 0, 0, 0, 0, 1); // plane z = 0, allowed side is +z
+		ClothSim cloth = onePoint(0.3f, 1.0f, -0.1f);
+		col.collide(cloth);
+		near("planePushesToMargin x", cloth.x[4], 0.3f);
+		near("planePushesToMargin y", cloth.y[4], 1.0f);
+		near("planePushesToMargin z", cloth.z[4], 0.0f + MARGIN);
+		ok("planePushesToMargin");
+	}
+
+	/** (9) A point already on the allowed side, more than `margin` away, is not touched. */
+	static void planeAllowedSideUntouched() {
+		ClothColliders col = new ClothColliders();
+		col.addPlane(0, 0, 0, 0, 0, 1);
+		ClothSim cloth = onePoint(0.3f, 1.0f, 0.5f);
+		col.collide(cloth);
+		near("planeAllowedSide x", cloth.x[4], 0.3f);
+		near("planeAllowedSide y", cloth.y[4], 1.0f);
+		near("planeAllowedSide z", cloth.z[4], 0.5f);
+		ok("planeAllowedSideUntouched");
+	}
+
+	/** (10) Pinned row 0 never moves even when every pinned point sits behind the plane. */
+	static void planePinnedRowNeverMoves() {
+		ClothColliders col = new ClothColliders();
+		col.addPlane(0, 0, 0, 0, 0, 1);
+		ClothSim cloth = new ClothSim(3, 3);
+		for (int i = 0; i < cloth.x.length; i++) {
+			cloth.x[i] = cloth.px[i] = 0.1f * i;
+			cloth.y[i] = cloth.py[i] = 1.0f;
+			cloth.z[i] = cloth.pz[i] = -0.5f; // the whole cloth is behind the plane
+		}
+		float[] bx = cloth.x.clone(), by = cloth.y.clone(), bz = cloth.z.clone();
+		col.collide(cloth);
+		for (int i = 0; i < cloth.cols; i++) {
+			if (cloth.x[i] != bx[i] || cloth.y[i] != by[i] || cloth.z[i] != bz[i]) {
+				throw new AssertionError("planePinnedRowNeverMoves: pinned point " + i + " moved");
+			}
+		}
+		boolean anyMoved = false;
+		for (int i = cloth.cols; i < cloth.x.length; i++) {
+			if (cloth.x[i] != bx[i] || cloth.y[i] != by[i] || cloth.z[i] != bz[i]) {
+				anyMoved = true;
+			}
+		}
+		if (!anyMoved) {
+			throw new AssertionError("planePinnedRowNeverMoves: nothing moved, the test proves nothing");
+		}
+		ok("planePinnedRowNeverMoves");
+	}
+
+	/** (11) clear() removes the plane: points pass straight through afterwards. */
+	static void planeCleared() {
+		ClothColliders col = new ClothColliders();
+		col.addPlane(0, 0, 0, 0, 0, 1);
+		ClothSim cloth = onePoint(0.3f, 1.0f, -0.1f);
+		col.collide(cloth);
+		if (cloth.z[4] == -0.1f) {
+			throw new AssertionError("planeCleared: plane did not collide before clear()");
+		}
+		col.clear();
+		ClothSim cloth2 = onePoint(0.3f, 1.0f, -0.1f);
+		col.collide(cloth2);
+		if (cloth2.x[4] != 0.3f || cloth2.y[4] != 1.0f || cloth2.z[4] != -0.1f) {
+			throw new AssertionError("planeCleared: point moved after clear(), plane not removed");
+		}
+		ok("planeCleared");
+	}
+
+	/** (12) A plane whose normal is not axis-aligned: the push is along the unit normal, distance to the plane is margin. */
+	static void tiltedPlane() {
+		float s = (float) Math.sqrt(0.5);
+		ClothColliders col = new ClothColliders();
+		// Plane through the origin with normal (s, 0, s). A non-unit normal must still work: addPlane normalises.
+		col.addPlane(0, 0, 0, s * 2, 0, s * 2);
+		ClothSim cloth = onePoint(0.3f, 1.0f, -0.3f); // signed distance 0: exactly on the plane
+		col.collide(cloth);
+		float d = cloth.x[4] * s + cloth.z[4] * s; // distance along the unit normal
+		near("tiltedPlane distance to plane", d, 0.0f + MARGIN);
+		near("tiltedPlane y", cloth.y[4], 1.0f);
+		// The push is purely along the normal: x and z move by equal amounts.
+		near("tiltedPlane x", cloth.x[4], 0.3f + s * MARGIN);
+		near("tiltedPlane z", cloth.z[4], -0.3f + s * MARGIN);
+		ok("tiltedPlane");
+	}
+
+	/** (13) Friction applies to plane contacts: tangential speed along the surface is reduced by `friction`. */
+	static void planeFriction() {
+		ClothColliders col = new ClothColliders();
+		col.addPlane(0, 0, 0, 0, 0, 1);
+		ClothSim cloth = onePoint(0.5f, 1.0f, -0.1f); // behind the plane, sliding along +x
+		cloth.px[4] = 0.4f; // tangential speed 0.1 along x, none along y
+		col.collide(cloth);
+		near("planeFriction z (resting on the plane + margin)", cloth.z[4], 0.0f + MARGIN);
+		near("planeFriction x unchanged", cloth.x[4], 0.5f);
+		near("planeFriction y unchanged", cloth.y[4], 1.0f);
+		// Friction 0.3 keeps 70% of the tangential speed: 0.1 -> 0.07.
+		near("planeFriction tangential speed kept", cloth.x[4] - cloth.px[4], 0.07f);
+		near("planeFriction no y drift", cloth.y[4] - cloth.py[4], 0.0f);
+		ok("planeFriction");
+	}
+
+	/** (14) A zero-length normal adds no plane: points pass through where it would have been. */
+	static void zeroNormalPlaneIgnored() {
+		ClothColliders col = new ClothColliders();
+		col.addPlane(0, 0, 0, 0, 0, 0);
+		ClothSim cloth = onePoint(0.3f, 1.0f, -0.5f);
+		col.collide(cloth);
+		if (cloth.z[4] != -0.5f) {
+			throw new AssertionError("zeroNormalPlaneIgnored: degenerate plane collided (z=" + cloth.z[4] + ")");
+		}
+		ok("zeroNormalPlaneIgnored");
 	}
 
 	static long key(int x, int y, int z) {
