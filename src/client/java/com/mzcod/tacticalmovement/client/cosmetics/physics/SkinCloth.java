@@ -536,8 +536,9 @@ public final class SkinCloth {
 		int c1 = wrap ? (c + 1) % cols : (c < cols - 1 ? c + 1 : c);
 		int r0 = r > 0 ? r - 1 : r, r1 = r < rows - 1 ? r + 1 : r;
 		int iu0 = r * cols + c0, iu1 = r * cols + c1, iv0 = r0 * cols + c, iv1 = r1 * cols + c;
-		float ux = x[iu1] - x[iu0], uy = y[iu1] - y[iu0], uz = z[iu1] - z[iu0];
-		float vx = x[iv1] - x[iv0], vy = y[iv1] - y[iv0], vz = z[iv1] - z[iv0];
+		// from the drawn positions, so the lighting matches the surface that is drawn
+		float ux = drawX[iu1] - drawX[iu0], uy = drawY[iu1] - drawY[iu0], uz = drawZ[iu1] - drawZ[iu0];
+		float vx = drawX[iv1] - drawX[iv0], vy = drawY[iv1] - drawY[iv0], vz = drawZ[iv1] - drawZ[iv0];
 		float nxv = uy * vz - uz * vy, nyv = uz * vx - ux * vz, nzv = ux * vy - uy * vx;
 		float len2 = nxv * nxv + nyv * nyv + nzv * nzv;
 		float rx = nx[i], ry = ny[i], rz = nz[i];

@@ -31,8 +31,9 @@ import java.util.Map;
 public final class GarmentPhysics {
 	/** Grid density: about one point per this many pixels. */
 	private static final float STEP_PIXELS = 1.5F;
-	/** Grid step (pixels) of the torso and legs on the debug figure: fine enough to follow its curves. */
-	private static final float FIGURE_STEP_PIXELS = 1.0F;
+	/** Grid step (pixels) of the torso cloth on the debug figure: half a pixel, so the shirt and the pants' waist are
+	 * smooth over the bust and the seat (about 0.35 ms a frame per piece; only the local player has the figure). */
+	private static final float FIGURE_STEP_PIXELS = 0.5F;
 	/** On the debug figure the cloth may hang this share of its usual distance from the body (it hugs the figure). */
 	private static final float FIGURE_FIT = 0.3F;
 	/** Extra room (pixels) the cloth keeps over the seat, so its straight grid edges clear the round cheeks. */
@@ -157,8 +158,7 @@ public final class GarmentPhysics {
 			float[] sections = BodyRig.garmentSections(j, part.body());
 			int n = sections.length / GarmentSurface.STRIDE;
 			// on the debug figure the torso and legs get a finer grid, so the cloth can follow its curves closely
-			boolean curvy = fig && (part.body() == BodyRig.GarmentPart.TORSO || part.body() == BodyRig.GarmentPart.LEG_R
-				|| part.body() == BodyRig.GarmentPart.LEG_L);
+			boolean curvy = fig && part.body() == BodyRig.GarmentPart.TORSO;
 			float step = curvy ? FIGURE_STEP_PIXELS : STEP_PIXELS;
 			int cols = GarmentSurface.cols(part.w(), part.d(), step);
 			int rows = GarmentSurface.rows(sections, n, step);
@@ -351,10 +351,11 @@ public final class GarmentPhysics {
 	 * cut straight across under the peaks and the skin showed through.
 	 */
 	private static float cover(FigureShape.Face face, float x, float row, float step) {
+		// 3 x 3 samples over +-h: on the fine figure grid that covers the curve between grid points
 		float h = step * COVER, best = 0;
-		for (int i = -2; i <= 2; i++) {
-			for (int j = -2; j <= 2; j++) {
-				best = Math.max(best, Figure.bump(face, x + i * h / 2, row + j * h / 2));
+		for (int i = -1; i <= 1; i++) {
+			for (int j = -1; j <= 1; j++) {
+				best = Math.max(best, Figure.bump(face, x + i * h, row + j * h));
 			}
 		}
 		return best;
