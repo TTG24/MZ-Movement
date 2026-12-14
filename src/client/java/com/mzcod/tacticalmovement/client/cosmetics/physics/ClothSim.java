@@ -67,6 +67,21 @@ public final class ClothSim {
 	private final float[] scratchN;
 	/** False until reset() has laid the sheet out; step() does nothing before then rather than flying from zero. */
 	private boolean placed;
+	/**
+	 * Simulated time owed to the sheet (s), always under one substep after a step(): frames are spent as whole,
+	 * fixed 1/120 s substeps, because the solver's sag and stiffness depend on the substep size, and a size that
+	 * followed the frame time made a hanging cloak pump at every wobble of a 120 fps cap (one 8.3 ms substep, then
+	 * two 4.2 ms ones). The sheet therefore runs up to one substep behind the frame: the pins are placed at each
+	 * substep's own moment, and the drawn positions (drawX) are carried forward over what is still owed.
+	 */
+	private float acc;
+	/** The pins as of the previous step(), so a substep can place them at its own moment of the frame. */
+	private final float[] lastPinX, lastPinY, lastPinZ;
+	/** Where the top row is held during the current substep. */
+	private final float[] holdX, holdY, holdZ;
+	/** Where to DRAW each point this frame: the simulated position carried forward by its velocity over the time the
+	 * sheet still owes, with the top row exactly on this frame's pins. Written by reset() and step(). */
+	public final float[] drawX, drawY, drawZ;
 
 	public ClothSim(int cols, int rows, float width, float height) {
 		if (cols < 2 || rows < 2) throw new IllegalArgumentException("a cloth sheet needs at least 2 x 2 points");
@@ -87,6 +102,15 @@ public final class ClothSim {
 		anchorX = new float[cols];
 		anchorY = new float[cols];
 		anchorZ = new float[cols];
+		lastPinX = new float[cols];
+		lastPinY = new float[cols];
+		lastPinZ = new float[cols];
+		holdX = new float[cols];
+		holdY = new float[cols];
+		holdZ = new float[cols];
+		drawX = new float[n];
+		drawY = new float[n];
+		drawZ = new float[n];
 		spacingX = width / (cols - 1);
 		spacingY = height / (rows - 1);
 		int count = cols * (rows - 1) + rows * (cols - 1) // structural
@@ -164,6 +188,9 @@ public final class ClothSim {
 			pinX[c] = ax[c];
 			pinY[c] = ay[c];
 			pinZ[c] = az[c];
+			lastPinX[c] = ax[c];
+			lastPinY[c] = ay[c];
+			lastPinZ[c] = az[c];
 		}
 		for (int r = 0; r < rows; r++) {
 			float d = r * spacingY;
@@ -178,11 +205,15 @@ public final class ClothSim {
 			}
 		}
 		placed = true;
+		acc = 0f;
+		updateDraw();
 	}
 
 	/**
-	 * Says where the top-row point at col is held this step. The caller calls this for every column before each
-	 * step, with the shoulder positions from the current pose; row 0 never moves on its own.
+	 * Says where the top-row point at col is held at the end of this frame. The caller calls this for every column
+	 * before each step, with the shoulder positions from the current pose; row 0 never moves on its own. The
+	 * substeps move it there over the frame (from the previous step's pins), so the cloth sees the shoulders move
+	 * smoothly rather than jump once a frame.
 	 */
 	public void pin(int col, float ax, float ay, float az) {
 		if (col < 0 || col >= cols) throw new IndexOutOfBoundsException("col " + col + " not in 0.." + (cols - 1));
@@ -192,34 +223,60 @@ public final class ClothSim {
 		anchorX[col] = ax;
 		anchorY[col] = ay;
 		anchorZ[col] = az;
-		int i = col; // row 0: hold it there at once, with no stored velocity
-		x[i] = ax;
-		y[i] = ay;
-		z[i] = az;
-		px[i] = ax;
-		py[i] = ay;
-		pz[i] = az;
 	}
 	/**
 	 * Advances the sheet by dt seconds: verlet flight with gravity, drag and wind, then link projection with the
-	 * collider pushing points out after every iteration. Long frames are clamped to 50 ms and split into substeps of
-	 * at most 1/120 s, so a stutter cannot fling the cloth. Allocates nothing; a non-positive or non-finite dt is a
-	 * no-op, and so is a null forces (the sheet simply waits for a real one).
+	 * collider pushing points out after every iteration. Time is spent as whole 1/120 s substeps from a carried
+	 * budget (see acc), with the pins placed at each substep's own moment; a frame too short for a substep only
+	 * carries the drawn positions forward. Long frames are clamped to 50 ms, so a stutter cannot fling the cloth.
+	 * Allocates nothing; a non-positive or non-finite dt is a no-op, and so is a null forces (the sheet simply waits
+	 * for a real one).
 	 */
 	public void step(float dt, Forces forces, Collider collider) {
 		if (!placed || forces == null || !(dt > 0f)) return;
 		float t = Math.min(dt, MAX_DT);
-		int substeps = (int) Math.ceil(t / MAX_SUBSTEP);
-		float sub = t / substeps;
+		float owed = acc; // the substeps start this far before the frame began
+		acc += t;
+		int substeps = (int) (acc / MAX_SUBSTEP);
+		acc = Math.max(0f, acc - substeps * MAX_SUBSTEP);
 		float drag = forces.drag();
 		if (!Float.isFinite(drag) || drag < 0f) drag = 0f;
 		else if (drag > 1f) drag = 1f;
-		// drag is the share of speed lost per 1/120 s; scale it to the substep so the feel does not depend on the
-		// frame rate
-		float damp = (float) Math.pow(1f - drag, sub * 120f);
-		for (int s = 0; s < substeps; s++)
-			substep(sub, sub * sub, damp, forces, collider);
-		recoverIfRunaway();
+		// drag is the share of speed lost per 1/120 s, and every substep is exactly 1/120 s
+		float damp = 1f - drag;
+		for (int s = 0; s < substeps; s++) {
+			// how far through this frame the end of the substep falls (just below 0 = still in the previous one)
+			float u = ((s + 1) * MAX_SUBSTEP - owed) / t;
+			for (int c = 0; c < cols; c++) {
+				holdX[c] = lastPinX[c] + (pinX[c] - lastPinX[c]) * u;
+				holdY[c] = lastPinY[c] + (pinY[c] - lastPinY[c]) * u;
+				holdZ[c] = lastPinZ[c] + (pinZ[c] - lastPinZ[c]) * u;
+			}
+			substep(MAX_SUBSTEP, MAX_SUBSTEP * MAX_SUBSTEP, damp, forces, collider);
+		}
+		System.arraycopy(pinX, 0, lastPinX, 0, cols);
+		System.arraycopy(pinY, 0, lastPinY, 0, cols);
+		System.arraycopy(pinZ, 0, lastPinZ, 0, cols);
+		if (substeps > 0) recoverIfRunaway();
+		updateDraw();
+	}
+
+	/** drawX/Y/Z: each point carried forward by its last substep's motion over the time still owed (a fraction of a
+	 * substep), the top row on this frame's pins, so what is drawn keeps up with the body every frame. */
+	private void updateDraw() {
+		float a = acc / MAX_SUBSTEP;
+		if (!(a >= 0f)) a = 0f;
+		else if (a > 1f) a = 1f;
+		for (int c = 0; c < cols; c++) {
+			drawX[c] = pinX[c];
+			drawY[c] = pinY[c];
+			drawZ[c] = pinZ[c];
+		}
+		for (int i = cols; i < x.length; i++) {
+			drawX[i] = x[i] + (x[i] - px[i]) * a;
+			drawY[i] = y[i] + (y[i] - py[i]) * a;
+			drawZ[i] = z[i] + (z[i] - pz[i]) * a;
+		}
 	}
 
 	private void substep(float sub, float sub2, float damp, Forces forces, Collider collider) {
@@ -241,9 +298,9 @@ public final class ClothSim {
 		float maxStep = MAX_SPEED * sub, maxStep2 = maxStep * maxStep;
 		// the pinned row rides the anchors exactly, with no velocity of its own
 		for (int c = 0; c < cols; c++) {
-			x[c] = pinX[c];
-			y[c] = pinY[c];
-			z[c] = pinZ[c];
+			x[c] = holdX[c];
+			y[c] = holdY[c];
+			z[c] = holdZ[c];
 			px[c] = x[c];
 			py[c] = y[c];
 			pz[c] = z[c];
@@ -284,9 +341,9 @@ public final class ClothSim {
 			if (collider != null) collider.collide(this);
 			// a collider must not drag the shoulders off their anchors: pinned points never move
 			for (int c = 0; c < cols; c++) {
-				x[c] = pinX[c];
-				y[c] = pinY[c];
-				z[c] = pinZ[c];
+				x[c] = holdX[c];
+				y[c] = holdY[c];
+				z[c] = holdZ[c];
 				px[c] = x[c];
 				py[c] = y[c];
 				pz[c] = z[c];

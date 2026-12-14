@@ -17,6 +17,10 @@ public class FigureJiggleCheck {
 	private static final float JUMP_BRAKE = 0.15f;
 	private static final float JUMP_LAND = JUMP_RISE_END + JUMP_BRAKE;
 
+	// Walk animation: a normal walk rate advances the phase by 15 units per second, one leg cycle
+	// (2*pi/0.6662 = 9.42 units) every ~0.63 s, a footfall every ~0.31 s.
+	private static final float WALK_PHASE_RATE = 15.0f;
+
 	public static void main(String[] args) {
 		restStaysZero();
 		jumpOscillatesAndSettles();
@@ -28,7 +32,12 @@ public class FigureJiggleCheck {
 		strengthZeroGivesNoMotion();
 		randomNeverNaNs();
 		frameRateIndependent();
-		System.out.println("ALL " + 10 + " CHECKS PASSED");
+		standingWithStrideStaysAtRest();
+		strideWalkingJigglesAndAlternates();
+		strideAmplitudeGrowsWithSpeed();
+		strideStopsSettleToRest();
+		strideFrameRateIndependent();
+		System.out.println("ALL " + 15 + " CHECKS PASSED");
 	}
 
 	// --- the jump: y(t) as described above ---
@@ -363,6 +372,133 @@ public class FigureJiggleCheck {
 		expect(Math.abs(r30[2] - r144[2]) < 0.1f, "frame rate: settle times close (30:" + r30[2] + " 144:" + r144[2]
 				+ ")");
 		ok("frameRateIndependent");
+	}
+
+	// --- stride: the walk phase drives footfall kicks and a sway through the springs ---
+
+	/**
+	 * Runs the stride at the given fps and speed with a still torso for tEnd seconds; returns steady-state (second
+	 * half) peaks |dy| BUST, |dy| SEAT, |dx| SEAT, |dx| BUST, and the number of seat-dx sign alternations (steps)
+	 * over the whole run, counting only samples far enough from zero to trust the sign.
+	 */
+	private static float[] runStride(FigureJiggle j, float fps, float speed, float tEnd) {
+		float dt = 1.0f / fps;
+		float tSteady = tEnd * 0.5f;
+		float peakBustDy = 0, peakSeatDy = 0, peakSeatDx = 0, peakBustDx = 0;
+		int alternations = 0;
+		int lastSign = 0;
+		for (float t = 0; t < tEnd; t += dt) {
+			j.stride(t * WALK_PHASE_RATE, speed);
+			j.update(dt, 0, 0, 0, RX, RY, RZ, UX, UY, UZ, FX, FY, FZ);
+			float sx = j.dx(Part.SEAT);
+			if (Math.abs(sx) > 0.002f) {
+				int sign = sx < 0.0f ? -1 : 1;
+				if (lastSign != 0 && sign != lastSign) {
+					alternations++;
+				}
+				lastSign = sign;
+			}
+			if (t >= tSteady) {
+				float bd = Math.abs(j.dy(Part.BUST));
+				float sd = Math.abs(j.dy(Part.SEAT));
+				float sdx = Math.abs(sx);
+				float bdx = Math.abs(j.dx(Part.BUST));
+				if (bd > peakBustDy) {
+					peakBustDy = bd;
+				}
+				if (sd > peakSeatDy) {
+					peakSeatDy = sd;
+				}
+				if (sdx > peakSeatDx) {
+					peakSeatDx = sdx;
+				}
+				if (bdx > peakBustDx) {
+					peakBustDx = bdx;
+				}
+			}
+		}
+		return new float[] { peakBustDy, peakSeatDy, peakSeatDx, peakBustDx, alternations };
+	}
+
+	private static void standingWithStrideStaysAtRest() {
+		FigureJiggle j = new FigureJiggle();
+		float dt = 1.0f / 60.0f;
+		for (float t = 0; t < 2.0f; t += dt) {
+			// Speed 0 with the phase still advancing (idle animation): no stride forcing at all.
+			j.stride(t * WALK_PHASE_RATE, 0.0f);
+			j.update(dt, 0, 0, 0, RX, RY, RZ, UX, UY, UZ, FX, FY, FZ);
+			for (Part p : Part.values()) {
+				expect(j.dx(p) == 0.0f && j.dy(p) == 0.0f && j.lift(p) == 1.0f,
+						"standing with stride: exactly at rest for " + p);
+			}
+		}
+		// Non-finite stride inputs count as 0: still perfectly calm.
+		j.stride(Float.NaN, Float.NaN);
+		j.stride(Float.POSITIVE_INFINITY, 3.0f);
+		j.stride(Float.NEGATIVE_INFINITY, -2.0f);
+		for (int i = 0; i < 60; i++) {
+			j.update(dt, 0, 0, 0, RX, RY, RZ, UX, UY, UZ, FX, FY, FZ);
+			for (Part p : Part.values()) {
+				expect(j.dx(p) == 0.0f && j.dy(p) == 0.0f, "standing with stride: non-finite stride is 0");
+			}
+		}
+		ok("standingWithStrideStaysAtRest");
+	}
+
+	private static void strideWalkingJigglesAndAlternates() {
+		float[] r = runStride(new FigureJiggle(), 60, 0.6f, 4.0f);
+		float bustDy = r[0], seatDx = r[2];
+		expect(bustDy > 0.1f, "stride walk: bust dy amplitude visible (> 0.1), got " + bustDy);
+		expect(bustDy < 0.9f, "stride walk: bust dy below the bound, got " + bustDy);
+		expect(r[1] > 0.05f && r[1] < 0.9f, "stride walk: seat dy in range, got " + r[1]);
+		expect(r[3] < 0.6f && r[3] < seatDx, "stride walk: bust sways much less than the seat, got " + r[3]
+				+ " vs " + seatDx);
+		// ~12.7 footfalls in 4 s at the walk rate; the seat dx must alternate sign with each step.
+		expect(r[4] >= 8, "stride walk: seat dx alternates each step, alternations " + (int) r[4]);
+		ok("strideWalkingJigglesAndAlternates");
+	}
+
+	private static void strideAmplitudeGrowsWithSpeed() {
+		float[] slow = runStride(new FigureJiggle(), 60, 0.3f, 4.0f);
+		float[] fast = runStride(new FigureJiggle(), 60, 1.0f, 4.0f);
+		float ratio = fast[0] / slow[0];
+		expect(ratio > 2.5f && ratio < 4.2f,
+				"stride: bust dy grows about linearly with speed (0.3 -> 1.0), ratio " + ratio);
+		expect(fast[2] > slow[2] * 2.5f, "stride: seat dx grows with speed");
+		ok("strideAmplitudeGrowsWithSpeed");
+	}
+
+	private static void strideStopsSettleToRest() {
+		FigureJiggle j = new FigureJiggle();
+		float dt = 1.0f / 60.0f;
+		for (float t = 0; t < 2.0f; t += dt) {
+			j.stride(t * WALK_PHASE_RATE, 0.8f);
+			j.update(dt, 0, 0, 0, RX, RY, RZ, UX, UY, UZ, FX, FY, FZ);
+		}
+		// Stop: speed to 0 (the phase may keep advancing, an idle animation); back to rest within ~1 s.
+		float t0 = 2.0f;
+		for (float t = t0; t < t0 + 1.05f; t += dt) {
+			j.stride(t * WALK_PHASE_RATE, 0.0f);
+			j.update(dt, 0, 0, 0, RX, RY, RZ, UX, UY, UZ, FX, FY, FZ);
+		}
+		for (Part p : Part.values()) {
+			expect(Math.abs(j.dx(p)) < 0.01f && Math.abs(j.dy(p)) < 0.01f,
+					"stride stop: settled to rest within ~1 s for " + p + ", dx " + j.dx(p) + " dy " + j.dy(p));
+		}
+		ok("strideStopsSettleToRest");
+	}
+
+	private static void strideFrameRateIndependent() {
+		float[] r30 = runStride(new FigureJiggle(), 30, 0.7f, 4.0f);
+		float[] r60 = runStride(new FigureJiggle(), 60, 0.7f, 4.0f);
+		float[] r144 = runStride(new FigureJiggle(), 144, 0.7f, 4.0f);
+		for (int k = 0; k < 4; k++) {
+			float lo = Math.min(r30[k], Math.min(r60[k], r144[k]));
+			float hi = Math.max(r30[k], Math.max(r60[k], r144[k]));
+			expect(hi / lo < 1.2f, "stride frame rate: peak " + k + " within 20% (30:" + r30[k] + " 60:" + r60[k]
+					+ " 144:" + r144[k] + ")");
+		}
+		ok("strideFrameRateIndependent");
 	}
 
 	// --- tiny harness ---

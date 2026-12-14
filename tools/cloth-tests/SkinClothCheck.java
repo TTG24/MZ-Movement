@@ -121,10 +121,11 @@ public class SkinClothCheck {
 				throw new AssertionError(tag + ": non-finite position at point " + i);
 	}
 
-	/** No point may leave its (sanitized) max-distance sphere. */
+	/** No DRAWN point may leave its (sanitized) max-distance sphere around this frame's rest point (the simulated
+	 * points sit at the substep's own moment, a fraction of a substep behind the frame). */
 	static void assertSphere(SkinCloth c, String tag) {
 		for (int i = 0; i < c.x.length; i++) {
-			float dx = c.x[i] - c.tx[i], dy = c.y[i] - c.ty[i], dz = c.z[i] - c.tz[i];
+			float dx = c.drawX[i] - c.tx[i], dy = c.drawY[i] - c.ty[i], dz = c.drawZ[i] - c.tz[i];
 			float d2 = dx * dx + dy * dy + dz * dz;
 			float md = c.maxDist[i];
 			if (!(d2 <= (md + 1e-4f) * (md + 1e-4f)))
@@ -132,10 +133,10 @@ public class SkinClothCheck {
 		}
 	}
 
-	/** No point may be inside its rest point's tangent plane (rest normals are unit). */
+	/** No DRAWN point may be inside its rest point's tangent plane (rest normals are unit). */
 	static void assertOutsideBody(SkinCloth c, String tag) {
 		for (int i = 0; i < c.x.length; i++) {
-			float dx = c.x[i] - c.tx[i], dy = c.y[i] - c.ty[i], dz = c.z[i] - c.tz[i];
+			float dx = c.drawX[i] - c.tx[i], dy = c.drawY[i] - c.ty[i], dz = c.drawZ[i] - c.tz[i];
 			float dot = dx * c.nx[i] + dy * c.ny[i] + dz * c.nz[i];
 			if (dot < -0.001f)
 				throw new AssertionError(tag + ": point " + i + " sank inside the body by " + (-dot));
@@ -539,7 +540,7 @@ public class SkinClothCheck {
 	 * array holds the effective distance by the time we look. */
 	static void assertSphereFuzz(SkinCloth c) {
 		for (int i = 0; i < c.x.length; i++) {
-			float dx = c.x[i] - c.tx[i], dy = c.y[i] - c.ty[i], dz = c.z[i] - c.tz[i];
+			float dx = c.drawX[i] - c.tx[i], dy = c.drawY[i] - c.ty[i], dz = c.drawZ[i] - c.tz[i];
 			float d2 = dx * dx + dy * dy + dz * dz;
 			float md = c.maxDist[i];
 			if (!(d2 <= (md + 0.001f) * (md + 0.001f)))

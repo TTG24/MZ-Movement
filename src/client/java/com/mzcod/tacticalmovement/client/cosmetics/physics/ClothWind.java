@@ -42,6 +42,7 @@ public final class ClothWind implements ClothSim.Forces {
 	private float clock; // seconds of simulated time, advanced only by a sane dt
 	private float dirPhase; // integrated, so a steadier storm direction never makes the angle jump
 	private float gustPhase;
+	private float flickerPhase; // integrated: sampling the world clock stair-stepped or froze once its float grew coarse
 	private float storm; // eased 0..1: how stormy it is (sand, dust, thunder)
 	private float submerged; // eased 0..1: 1 = fully under water
 	private float wet; // 0..1
@@ -75,13 +76,14 @@ public final class ClothWind implements ClothSim.Forces {
 	}
 
 	/**
-	 * Advances the wind by dt seconds. timeSeconds is the world/client clock (any origin; only its smoothness matters,
-	 * it drives the fire flicker). Bad numbers in any field are clamped, so a nonsense input cannot poison the cloth.
+	 * Advances the wind by dt seconds. timeSeconds is the world/client clock and is kept for callers, but nothing is
+	 * sampled from it any more: every phase is integrated from dt, so a clock that is large or coarse (a float at
+	 * hundreds of thousands of seconds loses the sub-frame resolution) cannot make the wind step. Bad numbers in any
+	 * field are clamped, so a nonsense input cannot poison the cloth.
 	 */
 	public void update(float dtRaw, float timeSeconds, Inputs in) {
 		float dt = sane(dtRaw, 0f, MAX_DT);
 		clock += dt;
-		float ts = sane(timeSeconds, -1e6f, 1e6f);
 
 		float rain = sane(in.rain, 0f, 1f);
 		float thunder = sane(in.thunder, 0f, 1f);
@@ -120,6 +122,9 @@ public final class ClothWind implements ClothSim.Forces {
 		float gust = 1f + (vnoise(gustPhase + SEED_GUST) * 2f - 1f) * lerp(0.3f, 0.8f, storm);
 		gust = clamp(gust, 0.4f, 1.8f);
 
+		// Fire flicker: the same 7.3-per-second drift as before, but on a phase integrated from dt, not the raw clock.
+		flickerPhase += dt * 7.3f;
+
 		// Strength: weather follows the openness of the sky; Ambience areas keep at least 60% of themselves indoors.
 		float weather = (CALM_BREEZE + RAIN_BREEZE * rain + THUNDER_BREEZE * thunder) * outdoors;
 		float areas = (SNOW_PER_POINT * snow + DUST_PER_POINT * dust + SAND_PER_POINT * sand + MIST_PER_POINT * mist)
@@ -129,7 +134,7 @@ public final class ClothWind implements ClothSim.Forces {
 		// Fire areas push an updraft (0.5..2 with density) with a flicker on top.
 		float keep = lerp(AREA_INDOORS_KEEP, 1f, outdoors);
 		float fireY = fire <= 0f ? 0f : (0.5f + (fire - 1f) * (1.5f / 9f)) * keep;
-		fireY *= 1f + (vnoise(ts * 7.3f + SEED_FLICKER) - 0.5f) * 0.5f * fire * 0.1f;
+		fireY *= 1f + (vnoise(flickerPhase + SEED_FLICKER) - 0.5f) * 0.5f * fire * 0.1f;
 		fireY *= 1f - 0.5f * wet;
 
 		// Under water the wind is replaced by a slow drift and everything eases in over ~0.4 s.

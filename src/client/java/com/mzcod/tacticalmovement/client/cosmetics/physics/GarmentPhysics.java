@@ -148,7 +148,7 @@ public final class GarmentPhysics {
 				t.oz = Math.floor(state.z);
 				t.placed = false;
 			}
-			rest(t, sections, n, gw, part, piece.inflate, cam, part.body() == BodyRig.GarmentPart.TORSO && Figure.active(state.id));
+			rest(t, sections, n, gw, part, piece.inflate, cam, Figure.active(state.id));
 			if (!t.placed) {
 				t.sim.snap();
 				t.placed = true;
@@ -185,7 +185,14 @@ public final class GarmentPhysics {
 		GarmentSurface.build(sections, n, gw, part.w(), part.d(), part.u0(), part.v0(), inflate, t.cols, t.rows, t.mx, t.my, t.mz, t.mnx, t.mny,
 			t.mnz);
 		if (figure) {
-			figure(t);
+			switch (part.body()) {
+				case TORSO -> figure(t);
+				// the right leg's own frame has the body's right as +R; the left leg is mirrored, so its +R is the body's left
+				case LEG_R -> figureLeg(t, 2, 1);
+				case LEG_L -> figureLeg(t, -2, -1);
+				default -> {
+				}
+			}
 		}
 		SkinCloth s = t.sim;
 		for (int i = 0; i < t.mx.length; i++) {
@@ -217,6 +224,40 @@ public final class GarmentPhysics {
 					b = cover(FigureShape.Face.BACK, -4 + 8.0F * (c - k[2]) / (k[3] - k[2]), row);
 				} else {
 					continue;
+				}
+				if (b > 0) {
+					int i = r * t.cols + c;
+					t.mx[i] += t.mnx[i] * b / 16;
+					t.my[i] += t.mny[i] * b / 16;
+					t.mz[i] += t.mnz[i] * b / 16;
+				}
+			}
+		}
+	}
+
+	/**
+	 * The debug figure on a leg: the seat carried onto the top of the thigh (Figure.legBump), on the leg's back columns
+	 * (from -R to +R across, -2..2 pixels in the leg's own frame). legCentre: where the leg sits under the torso (+2 right,
+	 * -2 left); side: +1 when the leg's +R is the body's right, -1 when mirrored.
+	 */
+	private static void figureLeg(Tube t, float legCentre, float side) {
+		int[] k = t.corners;
+		if (k[3] <= k[2]) {
+			return;
+		}
+		for (int r = 0; r < t.rows; r++) {
+			float row = t.rowPx[r];
+			if (row > 4) {
+				break;
+			}
+			for (int c = k[2]; c <= k[3]; c++) {
+				// across the back in the body's right-ward direction, then the highest point within the grid's spacing
+				float x = side * (-2 + 4.0F * (c - k[2]) / (k[3] - k[2]));
+				float h = STEP_PIXELS * 0.75F, b = 0;
+				for (int i = -2; i <= 2; i++) {
+					for (int j = -2; j <= 2; j++) {
+						b = Math.max(b, Figure.legBump(legCentre, x + i * h / 2, row + j * h / 2));
+					}
 				}
 				if (b > 0) {
 					int i = r * t.cols + c;
@@ -282,7 +323,7 @@ public final class GarmentPhysics {
 	private static void vertex(SkinCloth s, int i, Vec3 cam, float u, float v, VertexConsumer vc, int light, int overlay, int color) {
 		s.normal(i, NORMAL);
 		// the texture coordinates are pixels of a 64 x 32 garment texture, as BodyRig's clothing uses
-		vc.addVertex(s.x[i] + offX, s.y[i] + offY, s.z[i] + offZ, color, u / 64.0F, v / 32.0F, overlay, light,
+		vc.addVertex(s.drawX[i] + offX, s.drawY[i] + offY, s.drawZ[i] + offZ, color, u / 64.0F, v / 32.0F, overlay, light,
 			NORMAL[0], NORMAL[1], NORMAL[2]);
 	}
 

@@ -1,14 +1,29 @@
 package com.mzcod.tacticalmovement.client.cosmetics.physics;
 
 /**
- * The shape of the DEBUG figure: two rounded bust lobes on the front of the torso and two seat lobes on the back,
- * pushed out of the flat box as smooth bumps. The body surface and the garment rest surface are both pushed by this
- * same shape, so cloth always drapes over exactly the bumps that are drawn. Pure Java: static only, no allocation,
- * every input NaN-proofed (anything not finite is treated as 0).
+ * The shape of the DEBUG figure: two full, rounded bust lobes on the front of the torso and a full seat on the back,
+ * pushed out of the flat box as smooth curvy bumps. The body surface and the garment rest surface are both pushed by
+ * this same shape, so cloth always drapes over exactly the bumps that are drawn. Pure Java: static only, no
+ * allocation, every input NaN-proofed (anything not finite is treated as 0).
  *
  * <p>The torso is a box 8 px wide by 12 px tall. 'x' is pixels across the face from its centre (-4..+4, +x toward the
  * body frame's +R axis); 'row' is pixels down from the top of the torso (0 at the shoulders, 12 at the hips). Units
  * are pixels unless stated.
+ *
+ * <p>Each lobe is a smooth superellipse dome, height * (1 - r^p)^q with r the distance over an ellipse, p = 2.5 and
+ * q = 1.5: p &gt; 2 keeps the top a broad round dome (at 0.6 px from the peak the height is still ~95% of it, never
+ * a point), and q &gt; 1 makes the falloff reach zero slope exactly at the lobe edge. The bust is a teardrop: the
+ * vertical semi-axis is smaller above the centre (2.3) than below it (2.7), blended with a smoothstep over +/-1 px
+ * so the surface has no kink at the mid-row -- the upper slope is gentle, the underside rounder and fuller, the
+ * underbust softening back to the chest by row ~7.7. The two lobes meet just past the centre line, where a wide
+ * soft-max blend rounds the centre dip into a soft dip of about a third of the peak, not a sharp crease.
+ *
+ * <p>The seat is the same dome, centred low (row 10.3) so the cheeks still carry real height (~1.4 px) where the
+ * torso meets the legs at row 12 -- the back face is deliberately not faded at its bottom edge. The lobes are wide
+ * enough (semi-axis 2.3) to reach the sides of the torso at full size and end there with their own smooth
+ * zero-slope falloff, the way busts and hips wrap to the silhouette; the face box still clips them to exactly
+ * nothing beyond x = +-4 and row 0..12. The shoulders (row 0) and the front's bottom edge stay gated flat so a
+ * physics offset can never press a lobe into them.
  */
 public final class FigureShape {
 
@@ -21,24 +36,30 @@ public final class FigureShape {
 	// --- tuning, all in pixels ---
 
 	/**
-	 * The bust lobes sit centred at x = +-2, row 4.5, each nominally about 2.4 px across and 2.2 px tall. The
-	 * semi-axes below are a little larger (a 2.9 x 2.8 px footprint) so the full-size surface slope stays under the
-	 * smoothness bound of 0.2 px per 0.1 px sample this shape has to meet: a 1.75 px peak falling over a 1.1 px
-	 * semi-axis would need slopes near 2.4, jumping 0.24 px per sample. Centres, peak height and flat edges are
-	 * exactly as specced.
+	 * The bust lobes: peak 3.0 px out at size 1, centred at x = +-2, row 5.0, footprint about rows 2.7..7.7. The
+	 * horizontal semi-axis is 2.3 (the nominal 2.2 rounded out: with the peak fixed at 3.0 and the dome kept broad,
+	 * the flank slope decides the width, and 2.3 is the smallest that stays near the smoothness bound the 0.1 px
+	 * sampling check implies -- a 3.0 px peak over a 2.2 px semi-axis has flanks near 2.4 px per px, which no smooth
+	 * dome that broad can avoid). The width lets the two lobes meet just past the centre line, where the soft valley
+	 * blend leaves a centre dip dip of about 1 px.
 	 */
 	private static final float BUST_CX = 2.0f;
-	private static final float BUST_ROW = 4.5f;
-	private static final float BUST_AX = 1.9f;
-	private static final float BUST_AY = 1.8f;
-	private static final float BUST_HEIGHT = 1.75f;
+	private static final float BUST_ROW = 5.0f;
+	private static final float BUST_AX = 2.3f;
+	private static final float BUST_AY_UP = 2.3f;
+	private static final float BUST_AY_DOWN = 2.7f;
+	private static final float BUST_HEIGHT = 3.0f;
 
-	/** The seat lobes sit centred at x = +-2, row 10, about 2.6 px across and 2.4 px tall (semi-axes 1.3 x 1.2). */
+	/**
+	 * The seat lobes: peak 2.6 px out at size 1, centred at x = +-2, row 10.3, about 2.3 px across and 2.6 px tall
+	 * (semi-axes 2.3 x 2.6). Centred low, so at row 12 -- where the legs take over -- the cheeks still carry real
+	 * height; the back face is not faded at the bottom edge for that reason.
+	 */
 	private static final float SEAT_CX = 2.0f;
-	private static final float SEAT_ROW = 10.0f;
-	private static final float SEAT_AX = 2.0f;
-	private static final float SEAT_AY = 1.9f;
-	private static final float SEAT_HEIGHT = 1.25f;
+	private static final float SEAT_ROW = 10.3f;
+	private static final float SEAT_AX = 2.3f;
+	private static final float SEAT_AY = 2.6f;
+	private static final float SEAT_HEIGHT = 2.6f;
 
 	/** Half-width of the torso face and its row span; a lobe is clipped to exactly nothing outside this box. */
 	private static final float FACE_HALF_X = 4.0f;
@@ -46,10 +67,31 @@ public final class FigureShape {
 	private static final float ROW_MAX = 12.0f;
 
 	/**
-	 * The last pixels of each face edge: the bump fades to exactly 0 there through a smoothstep, so the sides of the
-	 * torso and the top and bottom edges are never displaced even when physics offsets press a lobe against them.
+	 * Width in pixels of the soft-max blend where the two lobes of a pair meet: the larger lobe wins, but the valley
+	 * between them is rounded over this span instead of creasing. The bust valley is the wider (0.5) -- the centre dip
+	 * is a feature the shape is built around, and the rounding is what keeps it a soft dip and not a crease or a
+	 * shelf. The seat cleft is narrower (0.2): the cheeks' inner flanks are already near the 0.2 px smoothness bound,
+	 * and rounding a wider corner there would add enough slope to push the back face past it once physics offsets
+	 * shift a flank onto the sampling grid.
+	 */
+	private static final float BUST_VALLEY_BLEND = 0.5f;
+	private static final float SEAT_VALLEY_BLEND = 0.2f;
+
+	/**
+	 * Width in pixels of the fade at the gated face edges (row 0 on both faces, row 12 on the front): the bump goes
+	 * to exactly 0 there through a smoothstep, so the shoulders and the front's bottom edge are never displaced even
+	 * when physics offsets press a lobe against them. The sides (x = +-4) and the back's bottom edge are deliberately
+	 * not gated: the lobes are wide enough to still be ~0.5-1.4 px tall there at full size, and fading them would
+	 * raise a wall steeper than the lobes' own flanks.
 	 */
 	private static final float EDGE_MARGIN = 0.5f;
+
+	/** Half-width of the smoothstep band blending the teardrop's upper and lower vertical semi-axes. */
+	private static final float TEAR_BLEND = 1.0f;
+
+	/** Exponents of the superellipse dome profile (1 - r^p)^q; see the class doc for why these two. */
+	private static final float DOME_P = 2.5f;
+	private static final float DOME_Q = 1.5f;
 
 	/** bustLift and seatLift are clamped to this range (1 = rest), so a flung spring cannot make the figure absurd. */
 	private static final float LIFT_MIN = 0.7f;
@@ -57,12 +99,6 @@ public final class FigureShape {
 
 	/** Physics shifts are clamped to this many pixels, so a wild spring can never carry a lobe off into the void. */
 	private static final float OFFSET_LIMIT = 6.0f;
-
-	/**
-	 * Width in pixels of the soft-max blend where the two lobes of a pair meet: the larger lobe wins, but the valley
-	 * between them is rounded over this span instead of creasing.
-	 */
-	private static final float VALLEY_BLEND = 0.3f;
 
 	/** Step of the central differences behind slopeX and slopeRow. */
 	private static final float SLOPE_H = 0.05f;
@@ -92,7 +128,7 @@ public final class FigureShape {
 			return 0f;
 		}
 
-		float cx, cy, ax, ay, height, dx, dy;
+		float cx, cy, ax, ayUp, ayDown, height, dx, dy;
 		if (face == Face.FRONT) {
 			if (b == 0f) {
 				return 0f; // the bust is the only thing on the front
@@ -100,7 +136,8 @@ public final class FigureShape {
 			cx = BUST_CX;
 			cy = BUST_ROW;
 			ax = BUST_AX;
-			ay = BUST_AY;
+			ayUp = BUST_AY_UP;
+			ayDown = BUST_AY_DOWN;
 			height = b * BUST_HEIGHT * saneLift(bustLift);
 			dx = saneOffset(bustDx);
 			dy = saneOffset(bustDy);
@@ -111,22 +148,24 @@ public final class FigureShape {
 			cx = SEAT_CX;
 			cy = SEAT_ROW;
 			ax = SEAT_AX;
-			ay = SEAT_AY;
+			ayUp = SEAT_AY;
+			ayDown = SEAT_AY;
 			height = h * SEAT_HEIGHT * saneLift(seatLift);
 			dx = saneOffset(seatDx);
 			dy = saneOffset(seatDy);
 		}
 
-		// Two lobes, mirrored in x; the larger wins where they meet, softened over VALLEY_BLEND so the valley
-		// between them is a smooth dip and not a crease.
+		// Two lobes, mirrored in x; the larger wins where they meet, softened over the face's valley blend so the
+		// valley between them (the centre dip / the cleft) is a smooth dip and not a crease.
+		float valley = face == Face.FRONT ? BUST_VALLEY_BLEND : SEAT_VALLEY_BLEND;
 		float sx = vx - dx;
 		float sy = vy - dy;
-		float right = lobe(sx - cx, sy - cy, ax, ay, height);
-		float left = lobe(sx + cx, sy - cy, ax, ay, height);
-		float v = smoothMax(left, right, VALLEY_BLEND);
+		float right = lobe(sx - cx, sy - cy, ax, ayUp, ayDown, height);
+		float left = lobe(sx + cx, sy - cy, ax, ayUp, ayDown, height);
+		float v = smoothMax(left, right, valley);
 
-		// Fade the last EDGE_MARGIN pixels of every face edge to exactly 0, so the box border is never displaced.
-		return v * edgeGate(vx, vy);
+		// Fade the gated edges (the shoulders, and the front's bottom) to exactly 0.
+		return v * edgeGate(vx, vy, face);
 	}
 
 	/**
@@ -159,27 +198,34 @@ public final class FigureShape {
 	}
 
 	/**
-	 * One lobe: height * (1 - r^2)^1.5 over an ellipse, exactly 0 at and beyond its edge (r >= 1), never a step; rounder than
-	 * (1 - r^2)^2, which looked pointed in game.
+	 * One lobe: height * (1 - r^p)^q over an ellipse whose vertical semi-axis is ayUp above the centre and ayDown
+	 * below it, blended with a smoothstep so the surface has no kink at the mid-row; exactly 0 at and beyond the lobe
+	 * edge (r >= 1), never a step, zero slope at the peak and at the edge. ayUp == ayDown gives the plain symmetric
+	 * seat dome.
 	 */
-	private static float lobe(float px, float py, float ax, float ay, float height) {
+	private static float lobe(float px, float py, float ax, float ayUp, float ayDown, float height) {
 		if (height == 0f) {
 			return 0f;
 		}
+		float t = py / (2f * TEAR_BLEND);
+		t = t < -1f ? -1f : (t > 1f ? 1f : t);
+		float u = (t + 1f) * 0.5f; // 0 above the centre, 1 below, smoothstep through the band
+		float s = u * u * (3f - 2f * u);
+		float ay = ayUp + (ayDown - ayUp) * s;
 		float ux = px / ax;
 		float uy = py / ay;
 		float r2 = ux * ux + uy * uy; // may overflow to +inf for wild inputs; the check below catches it
 		if (!(r2 < 1f)) {
 			return 0f;
 		}
-		float f = 1f - r2;
-		return height * f * (float) Math.sqrt(f);
+		float f = 1f - (float) Math.pow(r2, 0.5f * DOME_P); // 1 - r^p
+		return height * f * (float) Math.pow(f, DOME_Q - 1f); // (1 - r^p)^q
 	}
 
 	/**
-	 * Smooth maximum of the two lobes: the larger wins, but within VALLEY_BLEND of each other they blend through a
-	 * smoothstep, rounding the valley between them. Exactly a or b when one dominates by the blend width. Built from
-	 * max/min so swapping the lobes gives the bit-identical result: the mirror images stay exact mirrors.
+	 * Smooth maximum of the two lobes: the larger wins, but within the face's valley blend of each other they blend
+	 * through a smoothstep, rounding the valley between them. Exactly a or b when one dominates by the blend width.
+	 * Built from max/min so swapping the lobes gives the bit-identical result: the mirror images stay exact mirrors.
 	 */
 	private static float smoothMax(float a, float b, float w) {
 		float hi = Math.max(a, b);
@@ -190,12 +236,16 @@ public final class FigureShape {
 		return hi - d * (1f - t);
 	}
 
-	/** 1 in the middle of the face, fading to exactly 0 at each edge over EDGE_MARGIN, smoothstep-shaped. */
-	private static float edgeGate(float x, float row) {
-		float gx = edgeFade((FACE_HALF_X - Math.abs(x)) / EDGE_MARGIN);
+	/**
+	 * 1 in the middle of the face, fading to exactly 0 at the gated edges over EDGE_MARGIN: the top (row 0) on both
+	 * faces, and the bottom (row 12) on the front only. The sides and the back's bottom edge are deliberately open,
+	 * so the wide lobes reach the silhouette with their own smooth zero-slope falloff and the seat keeps real height
+	 * where the legs continue.
+	 */
+	private static float edgeGate(float x, float row, Face face) {
 		float gTop = edgeFade((row - ROW_MIN) / EDGE_MARGIN);
-		float gBottom = edgeFade((ROW_MAX - row) / EDGE_MARGIN);
-		return gx * gTop * gBottom;
+		float gBottom = face == Face.FRONT ? edgeFade((ROW_MAX - row) / EDGE_MARGIN) : 1f;
+		return gTop * gBottom;
 	}
 
 	private static float edgeFade(float t) {

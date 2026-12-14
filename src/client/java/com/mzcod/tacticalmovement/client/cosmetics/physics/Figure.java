@@ -1,6 +1,7 @@
 package com.mzcod.tacticalmovement.client.cosmetics.physics;
 
 import net.minecraft.client.Minecraft;
+import org.joml.Matrix4f;
 
 /**
  * Debug: a feminine figure for the local player (/tacticaledbg figure <bust> <hips>, or off): a bust and a fuller seat on
@@ -34,14 +35,19 @@ public final class Figure {
 		return on && mc.player != null && mc.player.getId() == entityId;
 	}
 
-	/** The soft parts follow the torso: the middle of the chest and its frame, in world space, once per frame. */
+	/**
+	 * The soft parts follow the torso: the middle of the chest and its frame, in world space, once per frame. walkPos and
+	 * walkSpeed are the model's walk animation (the legs' swing and how hard they swing): the torso itself barely moves
+	 * while walking, so each step gives its own small bounce and sway.
+	 */
 	static void update(long now, float px, float py, float pz, float rx, float ry, float rz, float ux, float uy, float uz, float fx, float fy,
-		float fz) {
+		float fz, float walkPos, float walkSpeed) {
 		if (now - lastUpdate <= 1_000_000L) {
 			return;
 		}
 		float dt = lastUpdate == 0 ? 0 : Math.min(0.05F, (now - lastUpdate) / 1e9F);
 		lastUpdate = now;
+		JIGGLE.stride(walkPos, walkSpeed);
 		JIGGLE.update(dt, px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz);
 	}
 
@@ -49,6 +55,33 @@ public final class Figure {
 	public static float bump(FigureShape.Face face, float x, float row) {
 		return FigureShape.bump(face, x, row, bust, hips, JIGGLE.dx(FigureJiggle.Part.BUST), JIGGLE.dy(FigureJiggle.Part.BUST),
 			JIGGLE.lift(FigureJiggle.Part.BUST), JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
+			JIGGLE.lift(FigureJiggle.Part.SEAT));
+	}
+
+	/**
+	 * How far the back of a leg stands out (pixels) at x across its back face (toward the body's right, -2..2) and row down
+	 * from the hip: the seat carried onto the top of the thigh and tucked back in by about row 3.5 (FigureLegShape), so the
+	 * seat ends in a curve rather than a ledge. legCentre: +2 under the right half of the torso, -2 under the left.
+	 */
+	public static float legBump(float legCentre, float x, float row) {
+		return FigureLegShape.bump(legCentre, 1, x, row, bust, hips, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
+			JIGGLE.lift(FigureJiggle.Part.SEAT));
+	}
+
+	private static final float[] TORSO16 = new float[16];
+	private static final Matrix4f SCRATCH = new Matrix4f();
+
+	/**
+	 * Spheres over the seat so a cloak drapes over it instead of cutting through (FigureColliders). torso: the torso part's
+	 * frame in the cloak's coordinates, in model units (1/16 block a pixel). Only the seat: the cloak hangs at the back, and
+	 * bust spheres would only fight the chest wall that keeps it there.
+	 */
+	static void cloakColliders(ClothColliders col, Matrix4f torso) {
+		if (!on || hips <= 0) {
+			return;
+		}
+		SCRATCH.set(torso).scale(1.0F / 16).get(TORSO16);
+		FigureColliders.add(col, TORSO16, 0, hips, 0, 0, 1, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
 			JIGGLE.lift(FigureJiggle.Part.SEAT));
 	}
 }

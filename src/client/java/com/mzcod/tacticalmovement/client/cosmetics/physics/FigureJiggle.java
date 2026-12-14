@@ -2,7 +2,8 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
 
 /**
  * The soft physics of the debug figure: each soft part (bust and seat) is a small damped spring in the torso's own
- * frame, driven by the torso's acceleration, so the parts lag when the body speeds up or lands and then spring back.
+ * frame, driven by the torso's acceleration and by the walk stride fed in through {@link #stride(float, float)}, so
+ * the parts lag when the body speeds up or lands and bob gently while walking, then spring back.
  * Gravity is deliberately not modelled: the rest shape already includes it, only motion is turned into jiggle. The
  * offsets given to {@code FigureShape} are in pixels: {@code dx} across the body along R, {@code dy} down the torso
  * along -U, and {@code lift} a height scale (1 = rest). Pure Java: no Minecraft types, no allocation inside update,
@@ -29,6 +30,25 @@ public final class FigureJiggle {
 	/** A position jump larger than this in one call is a teleport: record it, do not kick the springs. */
 	private static final float TELEPORT_SQ = 4.0f; // 2 blocks, squared
 
+	// --- stride forcing: the walk phase drives footfall kicks and a side-to-side sway, so walking gently jiggles
+	// the parts even though the torso position barely moves (the model's walk is mostly the limbs) ---
+
+	/** Vanilla swings the legs as sin(phase * 0.6662); one leg cycle is the phase advancing by 2*pi/0.6662. */
+	private static final float LEG_SWING = 0.6662f;
+	/** Mean of |sin| over a period: the footfall pulse is |sin(LEG_SWING*phase)| minus this, so it has no DC. */
+	private static final float ABS_SIN_MEAN = 2.0f / (float) Math.PI;
+	/**
+	 * Drive amplitudes (px/s^2) at speed 1 for a normal walk rate (~15 phase units per second, one leg cycle per
+	 * ~0.63 s). Chosen so the damped springs settle near bust dy +-0.35, seat dy +-0.2, seat dx +-0.25 and
+	 * bust dx +-0.08 px; the response falls off away from that rate, like a real walk bob would.
+	 */
+	private static final float BUST_FOOT_A = 263.0f;
+	private static final float SEAT_FOOT_A = 305.0f;
+	private static final float SEAT_SWAY_A = 186.0f;
+	private static final float BUST_SWAY_A = 33.0f;
+	/** A frame's phase jump beyond this counts as this much: a pause, resume or wrapped counter must not spike. */
+	private static final float MAX_DPHI = 2.0f;
+
 	// --- soft output bounds; the accessors ease towards these with tanh, never a hard clip that would stick ---
 
 	private static final float DX_MAX = 0.6f;
@@ -49,8 +69,26 @@ public final class FigureJiggle {
 	private boolean haveLast; // we have a position to difference against
 	private boolean justRecorded; // the previous call only recorded (first call or teleport)
 
+	private float stridePhase; // latest walk phase handed in by stride(), the radians-ish leg counter
+	private float stridePrev; // the phase at the previous update, so this frame's advance is known
+	private float strideSpeed; // walk animation speed 0..1; 0 applies no stride forcing at all
+
 	/** Scales all responses; 0 = no physics. */
 	public float strength = 1.0f;
+
+	/**
+	 * Feed this frame's walk animation state; call every frame BEFORE update(). phase is the walk animation
+	 * position (vanilla swings the legs as sin(phase * 0.6662), so one leg cycle is the phase advancing by
+	 * 2*pi/0.6662) and speed is the walk animation speed 0..1 (0 standing, ~1 sprinting). The stride adds a
+	 * footfall kick (twice per leg cycle) and a sideways sway (alternating with each step) to the springs, so
+	 * walking gently jiggles the parts even though the torso position barely moves. Non-finite phase or speed is
+	 * treated as 0, speed is clamped to 0..1, and speed 0 applies no stride forcing at all.
+	 */
+	public void stride(float phase, float speed) {
+		stridePhase = fin(phase);
+		float s = fin(speed);
+		strideSpeed = s < 0.0f ? 0.0f : (s > 1.0f ? 1.0f : s);
+	}
 
 	/**
 	 * Advance the springs by dt seconds. px/py/pz is the torso reference point in world blocks; R, U, F are the torso
@@ -119,6 +157,21 @@ public final class FigureJiggle {
 		float seatK = omega(SEAT_FREQ) * omega(SEAT_FREQ);
 		float seatC = 2.0f * SEAT_DAMP * omega(SEAT_FREQ);
 
+		// Stride forcing for this frame: how far the walk phase advanced since the previous update, spread over
+		// the substeps so the kicks land at the same body time at any frame rate. A teleport frame returned above
+		// without touching this, so its advance simply folds into the next frame (capped).
+		float dPhi = stridePhase - stridePrev;
+		if (dPhi > MAX_DPHI) {
+			dPhi = MAX_DPHI;
+		} else if (dPhi < -MAX_DPHI) {
+			dPhi = -MAX_DPHI;
+		}
+		float phi0 = stridePrev;
+		stridePrev = stridePhase;
+		// Speed 0 (standing) or a phase that did not advance: no stride forcing at all, perfectly calm.
+		boolean strideOn = strideSpeed > 0.0f && dPhi != 0.0f;
+		float strideScale = fin(strength) * strideSpeed;
+
 		for (int i = 0; i < steps; i++) {
 			accX += (aX - accX) * alpha;
 			accY += (aY - accY) * alpha;
@@ -129,14 +182,32 @@ public final class FigureJiggle {
 			float aR = (accX * rxv + accY * ryv + accZ * rzv) * s;
 			float driveY = aU;
 			float driveX = -aR;
+			float bustDriveY = driveY;
+			float bustDriveX = driveX;
+			float seatDriveY = driveY;
+			float seatDriveX = driveX;
 
-			bustVX += (-bustK * bustX - bustC * bustVX + driveX) * h;
-			bustVY += (-bustK * bustY - bustC * bustVY + driveY) * h;
+			if (strideOn) {
+				// Phase at the middle of this substep. The leg swing sine both is the sway (it alternates sign
+				// once per leg cycle, i.e. with each step) and, rectified and mean-removed, becomes the footfall
+				// pulse: a downward kick at every footfall, a gentler pull between them, and no static droop. The
+				// springs turn these forces into the motion, so the jiggle stays springy rather than a scripted sine.
+				float phi = phi0 + dPhi * ((i + 0.5f) / steps);
+				float leg = (float) Math.sin(LEG_SWING * phi);
+				float pulse = Math.abs(leg) - ABS_SIN_MEAN;
+				bustDriveY += strideScale * BUST_FOOT_A * pulse;
+				seatDriveY += strideScale * SEAT_FOOT_A * pulse;
+				bustDriveX += strideScale * BUST_SWAY_A * leg;
+				seatDriveX += strideScale * SEAT_SWAY_A * leg;
+			}
+
+			bustVX += (-bustK * bustX - bustC * bustVX + bustDriveX) * h;
+			bustVY += (-bustK * bustY - bustC * bustVY + bustDriveY) * h;
 			bustX += bustVX * h;
 			bustY += bustVY * h;
 
-			seatVX += (-seatK * seatX - seatC * seatVX + driveX) * h;
-			seatVY += (-seatK * seatY - seatC * seatVY + driveY) * h;
+			seatVX += (-seatK * seatX - seatC * seatVX + seatDriveX) * h;
+			seatVY += (-seatK * seatY - seatC * seatVY + seatDriveY) * h;
 			seatX += seatVX * h;
 			seatY += seatVY * h;
 
@@ -169,12 +240,15 @@ public final class FigureJiggle {
 		return 1.0f - 0.125f * t - 0.025f * t * t;
 	}
 
-	/** Back to rest, no velocity; the next update only records. */
+	/** Back to rest, no velocity, no stride; the next update only records. */
 	public void reset() {
 		bustX = bustY = bustVX = bustVY = 0.0f;
 		seatX = seatY = seatVX = seatVY = 0.0f;
 		velX = velY = velZ = 0.0f;
 		accX = accY = accZ = 0.0f;
+		stridePhase = 0.0f;
+		stridePrev = 0.0f;
+		strideSpeed = 0.0f;
 		haveLast = false;
 		justRecorded = false;
 	}

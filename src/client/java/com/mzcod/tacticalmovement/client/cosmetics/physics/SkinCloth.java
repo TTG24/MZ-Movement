@@ -95,6 +95,15 @@ public final class SkinCloth {
 	 * rest velocity (prevX is overwritten with this frame's rest points before the substeps run). */
 	private final float[] prevRestX, prevRestY, prevRestZ;
 	private boolean restSeen;
+	/** Simulated time owed to the garment (s), under one substep after a step(): whole fixed 1/120 s substeps, as
+	 * in ClothSim (see its acc), with the rest points placed at each substep's own moment and the drawn positions
+	 * carried forward over what is still owed. */
+	private float acc;
+	/** The rest points at the current substep's moment, between the previous step's and this frame's. */
+	private final float[] rx, ry, rz;
+	/** Where to DRAW each point this frame: the simulated position carried forward over the time still owed, then
+	 * held to this frame's rest points (glued points on them, none inside the body or outside its sphere). */
+	public final float[] drawX, drawY, drawZ;
 
 	public SkinCloth(int cols, int rows, boolean wrap) {
 		if (rows < 2) throw new IllegalArgumentException("a garment tube needs at least 2 rows");
@@ -122,6 +131,12 @@ public final class SkinCloth {
 		prevY = new float[n];
 		prevZ = new float[n];
 		prevRestX = new float[n];
+		rx = new float[n];
+		ry = new float[n];
+		rz = new float[n];
+		drawX = new float[n];
+		drawY = new float[n];
+		drawZ = new float[n];
 		prevRestY = new float[n];
 		prevRestZ = new float[n];
 		linkCount = countLinks();
@@ -212,16 +227,23 @@ public final class SkinCloth {
 			py[i] = y[i];
 			pz[i] = z[i];
 		}
+		acc = 0f;
+		System.arraycopy(tx, 0, rx, 0, x.length);
+		System.arraycopy(ty, 0, ry, 0, x.length);
+		System.arraycopy(tz, 0, rz, 0, x.length);
+		updateDraw();
 	}
 
 	/**
 	 * Advances the garment by dt seconds: verlet flight with gravity, drag and wind, the positional spring pull, link
 	 * projection with rest lengths from this frame's REST points, then the per-point constraints (glued, body tangent
-	 * plane, max-distance sphere). Long frames are clamped to 50 ms and split into substeps of at most 1/120 s. If
-	 * any rest point moved more than 2 blocks since the last step() (a teleport), the cloth snaps instead of stepping.
-	 * Allocates nothing; a null forces is a no-op. A non-positive dt does not fly the cloth, but the per-point
-	 * constraints are still re-enforced, so the garment always ends a step() inside its spheres around the current
-	 * REST points even if the caller moved them without a real step.
+	 * plane, max-distance sphere). Time is spent as whole 1/120 s substeps from a carried budget (see acc), with the
+	 * rest points placed at each substep's own moment; a frame too short for a substep only updates the drawn
+	 * positions (drawX). Long frames are clamped to 50 ms, so a stutter
+	 * cannot fling the garment. If any rest point moved more than 2 blocks since the last step() (a teleport), the cloth
+	 * snaps instead of stepping. Allocates nothing; a null forces is a no-op. A non-positive dt does not fly the
+	 * cloth, but the per-point constraints are still re-enforced, so the garment always ends a step() inside its
+	 * spheres around the current REST points even if the caller moved them without a real step.
 	 */
 	public void step(float dt, ClothSim.Forces forces) {
 		if (forces == null) return;
@@ -252,13 +274,26 @@ public final class SkinCloth {
 			snap();
 			return;
 		}
-		if (!(dt > 0f)) { // a paused or degenerate frame: constrain, do not fly
+		if (!(dt > 0f)) { // a paused or degenerate frame: constrain to this frame's rest points, do not fly
+			System.arraycopy(tx, 0, rx, 0, x.length);
+			System.arraycopy(ty, 0, ry, 0, x.length);
+			System.arraycopy(tz, 0, rz, 0, x.length);
 			project();
+			updateDraw();
 			return;
 		}
+		// Whole fixed 1/120 s substeps from the carried budget (see acc); the rest points are placed at each
+		// substep's own moment of the frame, between the previous step's and this frame's.
 		float t = Math.min(dt, MAX_DT);
-		int substeps = (int) Math.ceil(t / MAX_SUBSTEP);
-		float sub = t / substeps;
+		float owed = acc;
+		acc += t;
+		int substeps = (int) (acc / MAX_SUBSTEP);
+		acc = Math.max(0f, acc - substeps * MAX_SUBSTEP);
+		float sub = MAX_SUBSTEP;
+		if (substeps == 0) {
+			updateDraw();
+			return;
+		}
 		refreshLinkRests();
 		float drag = forces.drag();
 		if (!Float.isFinite(drag) || drag < 0f) drag = 0f;
@@ -277,14 +312,20 @@ public final class SkinCloth {
 		float rd = relativeDamping;
 		if (Float.isFinite(rd) && rd > 0f)
 			relDamp = (float) Math.exp(-rd * sub);
-		// The rest points are written once per frame; interpolating them linearly across the substeps (previous
-		// step's rest points to this frame's) gives every point a constant rest velocity (rest - prevRest) / t, so
-		// the substeps see smooth body motion from the first substep on instead of a one-frame jump. rvScale turns
-		// that velocity into the per-substep displacement of the interpolated rest point.
+		// The rest points are written once per frame; they move at a steady speed across it, so every substep sees
+		// smooth body motion instead of a one-frame jump. rvScale turns (rest - prevRest) into one substep's share.
 		float rvScale = hadPrevRest ? sub / t : 0f;
-		for (int s = 0; s < substeps; s++)
+		for (int s = 0; s < substeps; s++) {
+			float u = hadPrevRest ? ((s + 1) * sub - owed) / t : 1f;
+			for (int i = 0; i < x.length; i++) {
+				rx[i] = hadPrevRest ? prevRestX[i] + (tx[i] - prevRestX[i]) * u : tx[i];
+				ry[i] = hadPrevRest ? prevRestY[i] + (ty[i] - prevRestY[i]) * u : ty[i];
+				rz[i] = hadPrevRest ? prevRestZ[i] + (tz[i] - prevRestZ[i]) * u : tz[i];
+			}
 			substep(sub, sub * sub, damp, gy, wx, wy, wz, relDamp, rvScale);
+		}
 		if (anyNonFinite()) snap();
+		else updateDraw();
 	}
 
 	private float clampWind(float w) {
@@ -319,9 +360,9 @@ public final class SkinCloth {
 			float ax = 0f, ay = gy, az = 0f;
 			if (s > 0f) {
 				float k = s * s;
-				ax += k * (tx[i] - x[i]);
-				ay += k * (ty[i] - y[i]);
-				az += k * (tz[i] - z[i]);
+				ax += k * (rx[i] - x[i]);
+				ay += k * (ry[i] - y[i]);
+				az += k * (rz[i] - z[i]);
 			}
 			float dx = vx + ax * sub2, dy = vy + ay * sub2, dz = vz + az * sub2;
 			px[i] = x[i];
@@ -377,15 +418,15 @@ public final class SkinCloth {
 		for (int i = 0; i < x.length; i++) {
 			float md = maxDist[i];
 			if (md <= GLUED_EPS) {
-				x[i] = tx[i];
-				y[i] = ty[i];
-				z[i] = tz[i];
+				x[i] = rx[i];
+				y[i] = ry[i];
+				z[i] = rz[i];
 				px[i] = x[i];
 				py[i] = y[i];
 				pz[i] = z[i];
 				continue;
 			}
-			float ox = x[i] - tx[i], oy = y[i] - ty[i], oz = z[i] - tz[i];
+			float ox = x[i] - rx[i], oy = y[i] - ry[i], oz = z[i] - rz[i];
 			boolean moved = false;
 			// The body: if the point is inside the rest point's tangent plane, push it back onto the plane. The
 			// normal is normalized so a sloppy caller normal still projects exactly onto the plane.
@@ -417,7 +458,7 @@ public final class SkinCloth {
 			// Write the corrected offset back. x AND px move by the same delta, so the projections themselves do not
 			// change the velocity (the point does not bounce off the plane or the sphere); then the remaining
 			// outward radial velocity is removed, so the point slides on the sphere instead of pressing into it.
-			float mx = tx[i] + ox - x[i], my = ty[i] + oy - y[i], mz = tz[i] + oz - z[i];
+			float mx = rx[i] + ox - x[i], my = ry[i] + oy - y[i], mz = rz[i] + oz - z[i];
 			x[i] += mx;
 			y[i] += my;
 			z[i] += mz;
@@ -436,6 +477,48 @@ public final class SkinCloth {
 					}
 				}
 			}
+		}
+	}
+
+	/** drawX/Y/Z: each point carried forward by its last substep's motion over the time still owed, then held to this
+	 * frame's rest points by the per-point constraints (glued on the rest point, outside the body's tangent plane,
+	 * inside the max-distance sphere), so the drawn garment keeps up with the body and never shows inside it. */
+	private void updateDraw() {
+		float a = acc / MAX_SUBSTEP;
+		if (!(a >= 0f)) a = 0f;
+		else if (a > 1f) a = 1f;
+		for (int i = 0; i < x.length; i++) {
+			float md = maxDist[i];
+			if (md <= GLUED_EPS) {
+				drawX[i] = tx[i];
+				drawY[i] = ty[i];
+				drawZ[i] = tz[i];
+				continue;
+			}
+			float ox = x[i] + (x[i] - px[i]) * a - tx[i];
+			float oy = y[i] + (y[i] - py[i]) * a - ty[i];
+			float oz = z[i] + (z[i] - pz[i]) * a - tz[i];
+			float nnx = nx[i], nny = ny[i], nnz = nz[i];
+			float len2 = nnx * nnx + nny * nny + nnz * nnz;
+			if (Float.isFinite(len2) && len2 > 1e-12f) {
+				float dot = ox * nnx + oy * nny + oz * nnz;
+				if (dot < 0f) {
+					float q = dot / len2;
+					ox -= nnx * q;
+					oy -= nny * q;
+					oz -= nnz * q;
+				}
+			}
+			float d2 = ox * ox + oy * oy + oz * oz;
+			if (d2 > md * md) {
+				float scale = md / (float) Math.sqrt(d2);
+				ox *= scale;
+				oy *= scale;
+				oz *= scale;
+			}
+			drawX[i] = tx[i] + ox;
+			drawY[i] = ty[i] + oy;
+			drawZ[i] = tz[i] + oz;
 		}
 	}
 
