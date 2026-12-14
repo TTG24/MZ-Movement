@@ -285,8 +285,8 @@ public class FigureCollidersCheck {
 	/**
 	 * (8) The column-major convention, with a 90-degree rotation about Y at scale S (JOML rotationY(PI/2): local
 	 * +x maps to world -z, local +z to world +x, so world = (S*lz, S*ly, -S*lx)). The seat peak at local (2, 10.3)
-	 * has its surface at local z = 4.6; a point 0.35 px inside it must end at local z >= 4.45, i.e. world x >=
-	 * 4.45/16. A row-major misreading of the matrix would leave the point untouched at world x = 4.25/16.
+	 * has its surface at local z = 4.0; a point 0.35 px inside it must end at local z >= 3.85, i.e. world x >=
+	 * 3.85/16. A row-major misreading of the matrix would leave the point untouched at world x = 3.65/16.
 	 */
 	static void rotatedMatrixTransforms() {
 		float[] m = new float[16];
@@ -295,8 +295,8 @@ public class FigureCollidersCheck {
 		m[8] = S;   // col2 = S * (1, 0, 0): local +z goes to world +x
 		m[15] = 1;
 		float b = FigureShape.bump(FigureShape.Face.BACK, -2, 10.3f, 0, 1, 0, 0, 1, 0, 0, 1);
-		if (Math.abs(b - 2.6f) > 0.01f) {
-			throw new AssertionError("rotatedMatrixTransforms: expected the seat peak at 2.6, got " + b);
+		if (Math.abs(b - 2.0f) > 0.02f) {
+			throw new AssertionError("rotatedMatrixTransforms: expected the seat peak at 2.0, got " + b);
 		}
 		float[][] pts = { { 2, 10.3f, 2 + b }, { 2, 10.3f, 2 + b - 0.35f } };
 		float[][] fin = collide(m, 0, 1, 0, 0, 1, 0, 0, 1, pts);

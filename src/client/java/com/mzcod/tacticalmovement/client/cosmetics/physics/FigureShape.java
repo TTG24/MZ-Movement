@@ -43,23 +43,23 @@ public final class FigureShape {
 	 * dome that broad can avoid). The width lets the two lobes meet just past the centre line, where the soft valley
 	 * blend leaves a centre dip dip of about 1 px.
 	 */
-	private static final float BUST_CX = 2.0f;
+	private static final float BUST_CX = 1.75f;
 	private static final float BUST_ROW = 5.0f;
-	private static final float BUST_AX = 2.3f;
+	private static final float BUST_AX = 2.65f;
 	private static final float BUST_AY_UP = 2.3f;
 	private static final float BUST_AY_DOWN = 2.7f;
-	private static final float BUST_HEIGHT = 3.0f;
+	private static final float BUST_HEIGHT = 2.2f;
 
 	/**
 	 * The seat lobes: peak 2.6 px out at size 1, centred at x = +-2, row 10.3, about 2.3 px across and 2.6 px tall
 	 * (semi-axes 2.3 x 2.6). Centred low, so at row 12 -- where the legs take over -- the cheeks still carry real
 	 * height; the back face is not faded at the bottom edge for that reason.
 	 */
-	private static final float SEAT_CX = 2.0f;
+	private static final float SEAT_CX = 1.75f;
 	private static final float SEAT_ROW = 10.3f;
-	private static final float SEAT_AX = 2.3f;
+	private static final float SEAT_AX = 2.65f;
 	private static final float SEAT_AY = 2.6f;
-	private static final float SEAT_HEIGHT = 2.6f;
+	private static final float SEAT_HEIGHT = 2.0f;
 
 	/** Half-width of the torso face and its row span; a lobe is clipped to exactly nothing outside this box. */
 	private static final float FACE_HALF_X = 4.0f;
@@ -90,7 +90,7 @@ public final class FigureShape {
 	private static final float TEAR_BLEND = 1.0f;
 
 	/** Exponents of the superellipse dome profile (1 - r^p)^q; see the class doc for why these two. */
-	private static final float DOME_P = 2.5f;
+	private static final float DOME_P = 3.5f;
 	private static final float DOME_Q = 1.5f;
 
 	/** bustLift and seatLift are clamped to this range (1 = rest), so a flung spring cannot make the figure absurd. */
