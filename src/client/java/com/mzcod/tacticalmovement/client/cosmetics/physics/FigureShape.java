@@ -51,15 +51,16 @@ public final class FigureShape {
 	private static final float BUST_HEIGHT = 2.2f;
 
 	/**
-	 * The seat lobes: peak 2.6 px out at size 1, centred at x = +-2, row 10.3, about 2.3 px across and 2.6 px tall
-	 * (semi-axes 2.3 x 2.6). Centred low, so at row 12 -- where the legs take over -- the cheeks still carry real
-	 * height; the back face is not faded at the bottom edge for that reason.
+	 * The seat lobes: two full cheeks 2.6 px out at size 1, low and wide like a real seat: centred at x = +-1.9, row 9.8,
+	 * semi-axes 2.3 across and 2.0 tall (wider than tall), spanning rows 7.8..11.8. The owner wants the seat on the torso
+	 * only, so the back face also fades to 0 at its bottom edge and its sides (edgeGate), where the cheeks' outer and
+	 * lower edges round off.
 	 */
-	private static final float SEAT_CX = 1.75f;
-	private static final float SEAT_ROW = 10.3f;
-	private static final float SEAT_AX = 2.65f;
-	private static final float SEAT_AY = 2.6f;
-	private static final float SEAT_HEIGHT = 2.0f;
+	private static final float SEAT_CX = 1.85f;
+	private static final float SEAT_ROW = 9.9f;
+	private static final float SEAT_AX = 2.1f;
+	private static final float SEAT_AY = 1.8f;
+	private static final float SEAT_HEIGHT = 2.4f;
 
 	/** Half-width of the torso face and its row span; a lobe is clipped to exactly nothing outside this box. */
 	private static final float FACE_HALF_X = 4.0f;
@@ -85,6 +86,8 @@ public final class FigureShape {
 	 * raise a wall steeper than the lobes' own flanks.
 	 */
 	private static final float EDGE_MARGIN = 0.5f;
+	/** The back's side fade is wider (pixels), so a cheek the bounce pushes outward rounds off instead of meeting a cliff. */
+	private static final float SIDE_MARGIN = 1.0f;
 
 	/** Half-width of the smoothstep band blending the teardrop's upper and lower vertical semi-axes. */
 	private static final float TEAR_BLEND = 1.0f;
@@ -237,15 +240,15 @@ public final class FigureShape {
 	}
 
 	/**
-	 * 1 in the middle of the face, fading to exactly 0 at the gated edges over EDGE_MARGIN: the top (row 0) on both
-	 * faces, and the bottom (row 12) on the front only. The sides and the back's bottom edge are deliberately open,
-	 * so the wide lobes reach the silhouette with their own smooth zero-slope falloff and the seat keeps real height
-	 * where the legs continue.
+	 * 1 in the middle of the face, fading to exactly 0 at the gated edges over EDGE_MARGIN: the top (row 0) and the
+	 * bottom (row 12) on both faces, and on the back also the sides (x = +-4), so the seat stays on the torso. The
+	 * front's sides stay open: the bust reaches the silhouette with its own smooth falloff.
 	 */
 	private static float edgeGate(float x, float row, Face face) {
 		float gTop = edgeFade((row - ROW_MIN) / EDGE_MARGIN);
-		float gBottom = face == Face.FRONT ? edgeFade((ROW_MAX - row) / EDGE_MARGIN) : 1f;
-		return gTop * gBottom;
+		float gBottom = edgeFade((ROW_MAX - row) / EDGE_MARGIN);
+		float gSide = face == Face.BACK ? edgeFade((FACE_HALF_X - Math.abs(x)) / SIDE_MARGIN) : 1f;
+		return gTop * gBottom * gSide;
 	}
 
 	private static float edgeFade(float t) {

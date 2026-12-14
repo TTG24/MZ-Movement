@@ -351,13 +351,6 @@ public final class BodyRig {
 			this(pose, vc, origin, light, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF);
 		}
 
-		/** A vertex already relative to origin (RoundMesh's output), in pixels of texture. */
-		void vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz) {
-			Vector3f pos = pose.pose().transformPosition((float) (x - origin.x), (float) (y - origin.y), (float) (z - origin.z), new Vector3f());
-			Vector3f nor = pose.transformNormal(nx, ny, nz, new Vector3f());
-			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
-		}
-
 		void vertex(Vec3 w, float u, float v, Vec3 n) {
 			Vector3f pos = pose.pose().transformPosition((float) (w.x - origin.x), (float) (w.y - origin.y), (float) (w.z - origin.z), new Vector3f());
 			Vector3f nor = pose.transformNormal((float) n.x, (float) n.y, (float) n.z, new Vector3f());
@@ -380,59 +373,56 @@ public final class BodyRig {
 	private static void draw(Out o, Joints j, Pose p, Look s) {
 		float aw = j.armWidth;
 		Section[] torso = torso(j);
-		// the torso's bottom joins the legs when the limbs are joined: no cap and no rounding there
-		float torsoBottom = joinLimbs ? 0 : 1;
+		// the torso's bottom joins the legs when the limbs are joined: no cap there
 		if (!p.hideBody) {
-			part(o, torso, 8, 8, 4, 16, 16, 0, true, !joinLimbs, 1.5F, 1.5F, torsoBottom);
+			box(o, torso, 8, 8, 4, 16, 16, 0, true, !joinLimbs);
 			if (s.jacket()) {
-				part(o, torso, 8, 8, 4, 16, 32, 0.25F, true, !joinLimbs, 1.5F, 1.5F, torsoBottom);
+				box(o, torso, 8, 8, 4, 16, 32, 0.25F, true, !joinLimbs);
 			}
 		}
 		if (!p.hideHead) {
 			Section[] head = {new Section(j.neck.add(j.hU.scale(0.5)), j.hR, j.hU, j.hF, 0), new Section(j.neck, j.hR, j.hU, j.hF, 8)};
-			part(o, head, 8, 8, 8, 0, 0, 0, true, true, 2, 2, 1.5F);
+			box(o, head, 8, 8, 8, 0, 0, 0, true, true);
 			if (s.hat()) {
-				part(o, head, 8, 8, 8, 32, 0, 0.5F, true, true, 2, 2, 1.5F);
+				box(o, head, 8, 8, 8, 32, 0, 0.5F, true, true);
 			}
 		}
 		// Arms bend toward the back at the elbow (their front faces away from the elbow); legs toward the front at the knee
 		Section[] armR = armSections(j, true);
 		Section[] armL = armSections(j, false);
-		float ac = aw < 4 ? 1.0F : 1.2F;
 		if (!p.hideArmR) {
-			part(o, armR, aw, aw, 4, 40, 16, 0, true, true, ac, 1.5F, 1.2F);
+			box(o, armR, aw, aw, 4, 40, 16, 0, true, true);
 			if (s.sleeveR()) {
-				part(o, armR, aw, aw, 4, 40, 32, 0.25F, true, true, ac, 1.5F, 1.2F);
+				box(o, armR, aw, aw, 4, 40, 32, 0.25F, true, true);
 			}
 		}
 		if (!p.hideArmL) {
 			if (s.mirrorLeft()) {
-				part(o, mirror(armL), aw, aw, 4, 40, 16, 0, true, true, ac, 1.5F, 1.2F);
+				box(o, mirror(armL), aw, aw, 4, 40, 16, 0, true, true);
 			} else {
-				part(o, armL, aw, aw, 4, 32, 48, 0, true, true, ac, 1.5F, 1.2F);
+				box(o, armL, aw, aw, 4, 32, 48, 0, true, true);
 			}
 			if (s.sleeveL()) {
-				part(o, armL, aw, aw, 4, 48, 48, 0.25F, true, true, ac, 1.5F, 1.2F);
+				box(o, armL, aw, aw, 4, 48, 48, 0.25F, true, true);
 			}
 		}
 		Section[] legR = legSections(j, true);
 		Section[] legL = legSections(j, false);
 		boolean legTop = !joinLimbs;
-		float legRound = joinLimbs ? 0 : 1;
 		if (!p.hideLegR) {
-			part(o, legR, 4, 4, 4, 0, 16, 0, legTop, true, 1.5F, legRound, 1);
+			box(o, legR, 4, 4, 4, 0, 16, 0, legTop, true);
 			if (s.pantsR()) {
-				part(o, legR, 4, 4, 4, 0, 32, 0.25F, legTop, true, 1.5F, legRound, 1);
+				box(o, legR, 4, 4, 4, 0, 32, 0.25F, legTop, true);
 			}
 		}
 		if (!p.hideLegL) {
 			if (s.mirrorLeft()) {
-				part(o, mirror(legL), 4, 4, 4, 0, 16, 0, legTop, true, 1.5F, legRound, 1);
+				box(o, mirror(legL), 4, 4, 4, 0, 16, 0, legTop, true);
 			} else {
-				part(o, legL, 4, 4, 4, 16, 48, 0, legTop, true, 1.5F, legRound, 1);
+				box(o, legL, 4, 4, 4, 16, 48, 0, legTop, true);
 			}
 			if (s.pantsL()) {
-				part(o, legL, 4, 4, 4, 0, 48, 0.25F, legTop, true, 1.5F, legRound, 1);
+				box(o, legL, 4, 4, 4, 0, 48, 0.25F, legTop, true);
 			}
 		}
 	}
@@ -533,35 +523,6 @@ public final class BodyRig {
 	private static Vec3 perp(Vec3 u) {
 		Vec3 t = Math.abs(u.y) < 0.9 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
 		return t.subtract(u.scale(t.dot(u))).normalize();
-	}
-
-	/**
-	 * Debug (/tacticaledbg human): the body drawn human-like, every part rounded (RoundMesh) with the skin's pixels where they
-	 * were: rounded corners down each part, and rounded free ends (the head, the shoulders, hands and feet).
-	 */
-	public static boolean humanBody;
-
-	/**
-	 * One body part: a box through the sections (BodyRig's usual look), or in human mode the same part rounded: corner (pixels)
-	 * round its cross-section, roundTop / roundBottom round its ends. gw: geometry width, w: texture width (see box).
-	 */
-	private static void part(Out o, Section[] s, float gw, float w, float d, float u0, float v0, float inf, boolean capTop, boolean capBottom,
-		float corner, float roundTop, float roundBottom) {
-		if (!humanBody) {
-			box(o, s, gw, w, d, u0, v0, inf, capTop, capBottom);
-			return;
-		}
-		float[] f = new float[s.length * 13];
-		for (int i = 0; i < s.length; i++) {
-			Section x = s[i];
-			int k = i * 13;
-			f[k] = (float) x.c.x; f[k + 1] = (float) x.c.y; f[k + 2] = (float) x.c.z;
-			f[k + 3] = (float) x.r.x; f[k + 4] = (float) x.r.y; f[k + 5] = (float) x.r.z;
-			f[k + 6] = (float) x.u.x; f[k + 7] = (float) x.u.y; f[k + 8] = (float) x.u.z;
-			f[k + 9] = (float) x.f.x; f[k + 10] = (float) x.f.y; f[k + 11] = (float) x.f.z;
-			f[k + 12] = x.row;
-		}
-		RoundMesh.box(f, gw, d, w, u0, v0, inf, corner, roundTop, roundBottom, capTop, capBottom, o::vertex);
 	}
 
 	/**

@@ -63,16 +63,6 @@ public final class Figure {
 			JIGGLE.lift(FigureJiggle.Part.SEAT));
 	}
 
-	/**
-	 * How far the back of a leg stands out (pixels) at x across its back face (toward the body's right, -2..2) and row down
-	 * from the hip: the seat carried onto the top of the thigh and tucked back in by about row 3.5 (FigureLegShape), so the
-	 * seat ends in a curve rather than a ledge. legCentre: +2 under the right half of the torso, -2 under the left.
-	 */
-	public static float legBump(float legCentre, float x, float row) {
-		return FigureLegShape.bump(legCentre, 1, x, row, bust, hips, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
-			JIGGLE.lift(FigureJiggle.Part.SEAT));
-	}
-
 	private static final float[] TORSO16 = new float[16];
 	private static final Matrix4f SCRATCH = new Matrix4f();
 

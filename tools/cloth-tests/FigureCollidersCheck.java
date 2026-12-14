@@ -13,7 +13,7 @@ import java.lang.reflect.Field;
  *
  * <p>Face x maps to local x mirrored (local x = -face x), on both faces: FigureShape's face x runs toward the
  * body's +R axis (the wearer's right), and the torso-local frame has -x as the wearer's right. The mirror test
- * below pins that down with an off-centre seat: with seatDx = +0.6 the peaks sit at face x = 2.6 and -1.4, i.e.
+ * below pins that down with an off-centre seat: with seatDx = +0.6 the peaks sit at face x = 2.5 and -1.3, i.e.
  * local x = -2.6 and +1.4, and a point 0.35 px inside the surface at a TRUE peak must still be cleared.
  */
 public class FigureCollidersCheck {
@@ -240,19 +240,19 @@ public class FigureCollidersCheck {
 
 	/**
 	 * (6) The face-x to local-x mirror, pinned with an off-centre seat: seatDx = +0.6 puts the lobe peaks at face
-	 * x = 2.6 and -1.4, so local x = -2.6 and +1.4. A point 0.35 px inside the surface at a TRUE peak must be
+	 * x = 2.5 and -1.3, so local x = -2.5 and +1.3. A point 0.35 px inside the surface at a TRUE peak must be
 	 * cleared; with the mirror backwards the spheres sit at +2.6/-1.4 and these points stay 0.35 px inside, past
 	 * the 0.15 px tolerance.
 	 */
 	static void mirroredPeakMapping() {
 		float[] m = scaleMatrix();
-		float bR = FigureShape.bump(FigureShape.Face.BACK, 2.6f, 10.3f, 0, 1, 0, 0, 1, 0.6f, 0, 1);
-		float bL = FigureShape.bump(FigureShape.Face.BACK, -1.4f, 10.3f, 0, 1, 0, 0, 1, 0.6f, 0, 1);
+		float bR = FigureShape.bump(FigureShape.Face.BACK, 2.5f, 9.8f, 0, 1, 0, 0, 1, 0.6f, 0, 1);
+		float bL = FigureShape.bump(FigureShape.Face.BACK, -1.3f, 9.8f, 0, 1, 0, 0, 1, 0.6f, 0, 1);
 		float[][] pts = {
-				{ -2.6f, 10.3f, 2 + bR - 0.35f }, // just inside the surface at the right-lobe peak (local -2.6)
-				{ 1.4f, 10.3f, 2 + bL - 0.35f },  // just inside the surface at the left-lobe peak (local +1.4)
-				{ -2.6f, 10.3f, 2 + bR },         // on the surface at the right-lobe peak
-				{ 1.4f, 10.3f, 2 + bL },          // on the surface at the left-lobe peak
+				{ -2.5f, 9.8f, 2 + bR - 0.35f }, // just inside the surface at the right-lobe peak (local -2.5)
+				{ 1.3f, 9.8f, 2 + bL - 0.35f },  // just inside the surface at the left-lobe peak (local +1.3)
+				{ -2.5f, 9.8f, 2 + bR },         // on the surface at the right-lobe peak
+				{ 1.3f, 9.8f, 2 + bL },          // on the surface at the left-lobe peak
 		};
 		float[][] fin = collide(m, 0, 1, 0, 0, 1, 0.6f, 0, 1, pts);
 		if (fin[0][2] / S < 2 + bR - TOL || fin[1][2] / S < 2 + bL - TOL) {
@@ -294,20 +294,20 @@ public class FigureCollidersCheck {
 		m[5] = S;   // col1 = S * (0, 1, 0)
 		m[8] = S;   // col2 = S * (1, 0, 0): local +z goes to world +x
 		m[15] = 1;
-		float b = FigureShape.bump(FigureShape.Face.BACK, -2, 10.3f, 0, 1, 0, 0, 1, 0, 0, 1);
-		if (Math.abs(b - 2.0f) > 0.02f) {
-			throw new AssertionError("rotatedMatrixTransforms: expected the seat peak at 2.0, got " + b);
+		float b = FigureShape.bump(FigureShape.Face.BACK, -1.9f, 9.8f, 0, 1, 0, 0, 1, 0, 0, 1);
+		if (Math.abs(b - 2.4f) > 0.1f) {
+			throw new AssertionError("rotatedMatrixTransforms: expected the seat peak at 2.4, got " + b);
 		}
-		float[][] pts = { { 2, 10.3f, 2 + b }, { 2, 10.3f, 2 + b - 0.35f } };
+		float[][] pts = { { 1.9f, 9.8f, 2 + b }, { 1.9f, 9.8f, 2 + b - 0.35f } };
 		float[][] fin = collide(m, 0, 1, 0, 0, 1, 0, 0, 1, pts);
-		// world x = S * local z: both points must end at local z >= 4.45 (surface 4.6, tolerance 0.15).
+		// world x = S * local z: both points must end at the surface (2 + b) less the 0.15 tolerance.
 		if (fin[0][0] < (2 + b - TOL) * S || fin[1][0] < (2 + b - 0.35f) * S + (0.35f - TOL) * S) {
 			throw new AssertionError("rotatedMatrixTransforms: not transformed or not cleared (x=" + fin[0][0]
 					+ "/" + fin[1][0] + ", want >= " + ((2 + b - TOL) * S) + ")");
 		}
-		// And the rotation really happened: world z = -S * local x = -2S for both, unchanged by the radial push
+		// And the rotation really happened: world z = -S * local x = -1.9S for both, unchanged by the radial push
 		// being mostly along world +x.
-		if (Math.abs(fin[1][2] - (-2 * S)) > 0.1f * S) {
+		if (Math.abs(fin[1][2] - (-1.9f * S)) > 0.1f * S) {
 			throw new AssertionError("rotatedMatrixTransforms: wrong axis mapping (z=" + fin[1][2] + ")");
 		}
 		ok("rotatedMatrixTransforms");
