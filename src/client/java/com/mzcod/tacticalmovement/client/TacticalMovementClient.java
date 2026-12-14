@@ -167,6 +167,8 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(TacticalMovementClient::tickStanceVisual);
 		ClientTickEvents.END_CLIENT_TICK.register(com.mzcod.tacticalmovement.client.animation.AvatarStances::tick);
 		registerDebugCommands();
+		// Loose cloth of cosmetic shirts and pants (from the server's resource pack)
+		com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentCloth.register();
 		registerPoseCommands();
 	}
 
@@ -600,6 +602,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 					.then(ClientCommands.literal("off").executes(ctx -> {
 						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks.enabled = false;
 						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks.clear();
+						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothGarments.clear();
 						send(ctx, "cloth cloaks off");
 						return 1;
 					})))

@@ -119,6 +119,16 @@ public final class ClothSim {
 		return k;
 	}
 
+	/**
+	 * How much the sheet resists bending, 0..1 (default 0.2, a cloak's drape): garments set it from their item (a stiff
+	 * jacket hem flaps less than a limp one). Only the bend links change; stretching stays as stiff as ever.
+	 */
+	public void bendStiffness(float stiffness) {
+		float s = Float.isFinite(stiffness) ? Math.max(0f, Math.min(1f, stiffness)) : BEND_STIFFNESS;
+		for (int k = 0; k < linkStiff.length; k++)
+			if (!linkStretchOnly[k]) linkStiff[k] = s;
+	}
+
 	private int addLink(int k, int a, int b, float rest, float stiff, boolean stretchOnly) {
 		linkA[k] = a;
 		linkB[k] = b;

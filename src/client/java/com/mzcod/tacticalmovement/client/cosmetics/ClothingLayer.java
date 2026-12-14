@@ -2,6 +2,7 @@ package com.mzcod.tacticalmovement.client.cosmetics;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks;
+import com.mzcod.tacticalmovement.client.cosmetics.physics.ClothGarments;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -59,6 +60,13 @@ public final class ClothingLayer extends RenderLayer<AvatarRenderState, PlayerMo
 		for (EquipmentClientInfo.Layer layer : assets.get(asset).getLayers(type)) {
 			collector.order(order).submitModel(model, state, poseStack, RenderTypes.armorCutoutNoCull(layer.getTextureLocation(type)), light,
 				OverlayTexture.NO_OVERLAY, state.outlineColor);
+		}
+		// Its loose parts (a shirt's hem, pants' cuffs) as cloth, in the world (cosmetics.physics)
+		if (piece != ClothingModel.Piece.SHOES) {
+			for (EquipmentClientInfo.Layer layer : assets.get(asset).getLayers(type)) {
+				ClothGarments.submit(poseStack, collector, light, state, getParentModel(), asset, layer.getTextureLocation(type), piece.inflate);
+				break;
+			}
 		}
 	}
 

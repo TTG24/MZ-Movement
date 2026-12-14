@@ -88,16 +88,7 @@ public final class ClothCloaks {
 			return false;
 		}
 		Vec3 cam = mc.gameRenderer.mainCamera().position();
-		// The torso's frame, camera-relative
-		poseStack.pushPose();
-		body.root().translateAndRotate(poseStack);
-		body.body.translateAndRotate(poseStack);
-		M.set(poseStack.last().pose());
-		poseStack.popPose();
-		// In a menu the player is drawn somewhere else entirely: compare the torso with where the player really is
-		M.transformPosition(0, 0, 0, V);
-		double tx = V.x + cam.x, ty = V.y + cam.y, tz = V.z + cam.z;
-		if (Math.abs(tx - state.x) > 1.5 || Math.abs(ty - (state.y + state.boundingBoxHeight * 0.75)) > 1.5 || Math.abs(tz - state.z) > 1.5) {
+		if (!inWorld(poseStack, body, state, cam, M)) {
 			return false;
 		}
 
@@ -159,23 +150,58 @@ public final class ClothCloaks {
 		return true;
 	}
 
-	/** The torso, legs and arms as boxes in the sheet's coordinates, posed as the player is drawn this frame. */
-	private static void bodyShapes(PoseStack poseStack, PlayerModel body, Wearer w, float offX, float offY, float offZ) {
-		ClothColliders col = w.colliders;
-		col.clear();
-		box(poseStack, body, body.body, -4, 0, -2, 4, 12, 2, col, offX, offY, offZ);
-		box(poseStack, body, body.leftLeg, -2, 0, -2, 2, 12, 2, col, offX, offY, offZ);
-		box(poseStack, body, body.rightLeg, -2, 0, -2, 2, 12, 2, col, offX, offY, offZ);
-		box(poseStack, body, body.leftArm, -1, -2, -2, 3, 10, 2, col, offX, offY, offZ);
-		box(poseStack, body, body.rightArm, -3, -2, -2, 1, 10, 2, col, offX, offY, offZ);
+	/**
+	 * Whether the player is drawn in the world (not in a menu, where they are drawn somewhere else entirely), comparing
+	 * the torso with where the player really is. Leaves the torso's camera-relative frame in torso.
+	 */
+	static boolean inWorld(PoseStack poseStack, PlayerModel body, AvatarRenderState state, Vec3 cam, Matrix4f torso) {
+		poseStack.pushPose();
+		body.root().translateAndRotate(poseStack);
+		body.body.translateAndRotate(poseStack);
+		torso.set(poseStack.last().pose());
+		poseStack.popPose();
+		Vector3f v = torso.transformPosition(0, 0, 0, new Vector3f());
+		double tx = v.x + cam.x, ty = v.y + cam.y, tz = v.z + cam.z;
+		return Math.abs(tx - state.x) <= 1.5 && Math.abs(ty - (state.y + state.boundingBoxHeight * 0.75)) <= 1.5 && Math.abs(tz - state.z) <= 1.5;
 	}
 
-	/** One body part's cube (pixels, in the part's frame) as an oriented box, padded. */
-	private static void box(PoseStack poseStack, PlayerModel body, ModelPart part, float x0, float y0, float z0, float x1, float y1, float z1,
-		ClothColliders col, float offX, float offY, float offZ) {
+	/** The torso, legs and arms as boxes in the sheet's coordinates, posed as the player is drawn this frame. */
+	private static void bodyShapes(PoseStack poseStack, PlayerModel body, Wearer w, float offX, float offY, float offZ) {
+		bodyShapes(poseStack, body, w.colliders, offX, offY, offZ, BODY_PAD);
+	}
+
+	/**
+	 * The torso, legs and arms as boxes padded by pad pixels. With the mod's bending knees a leg is a thigh and a shin
+	 * (each 6 pixels long), so each gets its own box and a bent knee does not push cloth off a straight phantom leg.
+	 */
+	static void bodyShapes(PoseStack poseStack, PlayerModel body, ClothColliders col, float offX, float offY, float offZ, float pad) {
+		col.clear();
+		box(poseStack, body, pad, body.body, null, -4, 0, -2, 4, 12, 2, col, offX, offY, offZ);
+		leg(poseStack, body, pad, body.leftLeg, "left_shin", col, offX, offY, offZ);
+		leg(poseStack, body, pad, body.rightLeg, "right_shin", col, offX, offY, offZ);
+		box(poseStack, body, pad, body.leftArm, null, -1, -2, -2, 3, 10, 2, col, offX, offY, offZ);
+		box(poseStack, body, pad, body.rightArm, null, -3, -2, -2, 1, 10, 2, col, offX, offY, offZ);
+	}
+
+	private static void leg(PoseStack poseStack, PlayerModel body, float pad, ModelPart leg, String shin, ClothColliders col, float offX,
+		float offY, float offZ) {
+		if (leg.hasChild(shin)) {
+			box(poseStack, body, pad, leg, null, -2, 0, -2, 2, 6, 2, col, offX, offY, offZ);
+			box(poseStack, body, pad, leg, leg.getChild(shin), -2, 0, -2, 2, 6, 2, col, offX, offY, offZ);
+		} else {
+			box(poseStack, body, pad, leg, null, -2, 0, -2, 2, 12, 2, col, offX, offY, offZ);
+		}
+	}
+
+	/** One body part's cube (pixels, in the part's frame; child: a part inside it, or null) as an oriented box, padded. */
+	private static void box(PoseStack poseStack, PlayerModel body, float pad, ModelPart part, ModelPart child, float x0, float y0, float z0,
+		float x1, float y1, float z1, ClothColliders col, float offX, float offY, float offZ) {
 		poseStack.pushPose();
 		body.root().translateAndRotate(poseStack);
 		part.translateAndRotate(poseStack);
+		if (child != null) {
+			child.translateAndRotate(poseStack);
+		}
 		Matrix4f m = poseStack.last().pose();
 		m.transformPosition((x0 + x1) / 32, (y0 + y1) / 32, (z0 + z1) / 32, V);
 		float cx = V.x - offX, cy = V.y - offY, cz = V.z - offZ;
@@ -192,12 +218,16 @@ public final class ClothCloaks {
 			return;
 		}
 		col.addBox(cx, cy, cz, ax / la, ay / la, az / la, bx / lb, by / lb, bz / lb, cxAxis / lc, cyAxis / lc, czAxis / lc,
-			((x1 - x0) / 2 + BODY_PAD) * sa, ((y1 - y0) / 2 + BODY_PAD) * sb, ((z1 - z0) / 2 + BODY_PAD) * sc);
+			((x1 - x0) / 2 + pad) * sa, ((y1 - y0) / 2 + pad) * sb, ((z1 - z0) / 2 + pad) * sc);
 	}
 
 	/** What the weather and the Ambience areas do to this wearer's cloak this frame. */
 	private static void weather(Minecraft mc, ClientLevel level, AvatarRenderState state, Wearer w, float dt) {
-		ClothWind.Inputs in = w.in;
+		weather(mc, level, state, w.wind, w.in, dt);
+	}
+
+	/** What the weather and the Ambience areas do to cloth on this player this frame. */
+	static void weather(Minecraft mc, ClientLevel level, AvatarRenderState state, ClothWind wind, ClothWind.Inputs in, float dt) {
 		float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		BlockPos head = BlockPos.containing(state.x, state.y + state.boundingBoxHeight, state.z);
 		boolean sky = level.canSeeSky(head);
@@ -213,7 +243,7 @@ public final class ClothCloaks {
 		in.dust = near ? ScreenFx.areaDensity(ScreenFx.Fx.DUST) : 0;
 		in.mist = near ? ScreenFx.areaDensity(ScreenFx.Fx.MIST) : 0;
 		in.sand = near ? ScreenFx.areaDensity(ScreenFx.Fx.SAND) : 0;
-		w.wind.update(dt, (level.getGameTime() + pt) / 20.0F, in);
+		wind.update(dt, (level.getGameTime() + pt) / 20.0F, in);
 	}
 
 	/** Forgets wearers not drawn for a while (they left, or are far away), a few times a minute. */
