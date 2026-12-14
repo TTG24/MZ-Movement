@@ -72,6 +72,8 @@ public final class GarmentPhysics {
 		 * origin those are large floats whose rounding made the garment shake a little every frame.
 		 */
 		double ox, oy, oz;
+		/** The garment's inflate this frame (pixels off the body). */
+		float inflate;
 
 		Tube(int cols, int rows, int sections) {
 			this.cols = cols;
@@ -250,6 +252,7 @@ public final class GarmentPhysics {
 
 	/** The rest surface this frame: built in the joints' space as BodyRig would draw it, then moved into the world. */
 	private static void rest(Tube t, float[] sections, int n, float gw, Part part, float inflate, Vec3 cam, boolean figure, float step) {
+		t.inflate = inflate;
 		GarmentSurface.build(sections, n, gw, part.w(), part.d(), part.u0(), part.v0(), inflate, t.cols, t.rows, t.mx, t.my, t.mz, t.mnx, t.mny,
 			t.mnz);
 		if (figure) {
@@ -321,17 +324,22 @@ public final class GarmentPhysics {
 		t.shaped[i] = false;
 		Figure.body(x, row, z, SEAT_D);
 		float dX = SEAT_D[0] - x, dRow = SEAT_D[1] - row, dZ = SEAT_D[2] - z;
-		if (z >= 2 || z <= -2) {
-			// Fabric bridges the dip between the two lobes (the centre dip, the cleft) instead of following the skin down into
-			// it: over the front and the back the cloth stands as far out as the figure does anywhere within BRIDGE_PX either
-			// side (otherwise its straight grid edges out of the dip cut under the next lobe and the skin showed)
-			float sign = z > 0 ? 1 : -1;
-			for (int k = -2; k <= 2; k++) {
-				if (k == 0) {
-					continue;
+		boolean frontBack = z >= 2 || z <= -2;
+		if (frontBack) {
+			// Fabric bridges the dip between the two lobes (the centre dip, the cleft): right at the centre line it stands as far
+			// out as the figure does within BRIDGE_PX either side, easing to none by 1.5 px out, so the lobes' round tips keep
+			// their shape (bridging across the whole lobe flattened them)
+			float wB = 1 - smooth01((Math.abs(x) - 0.5F) / 1.0F);
+			if (wB > 0) {
+				float sign = z > 0 ? 1 : -1, bridged = dZ;
+				for (int k = -2; k <= 2; k++) {
+					if (k == 0) {
+						continue;
+					}
+					Figure.body(x + k * BRIDGE_PX / 2, row, z, SEAT_D);
+					bridged = sign * Math.max(sign * bridged, sign * (SEAT_D[2] - z));
 				}
-				Figure.body(x + k * BRIDGE_PX / 2, row, z, SEAT_D);
-				dZ = sign * Math.max(sign * dZ, sign * (SEAT_D[2] - z));
+				dZ += (bridged - dZ) * wB;
 			}
 		}
 		float len = (float) Math.sqrt(dX * dX + dRow * dRow + dZ * dZ);
@@ -339,6 +347,44 @@ public final class GarmentPhysics {
 			return;
 		}
 		t.shaped[i] = true;
+		// The figure's surface normal here (torso-local: x right, row down, z back), from its neighbours along the face and
+		// down it: the cloth keeps its inflate and the margin off the CURVED surface, all the way round, so it stays round over
+		// the tips and the undersides (off the flat box face it went flat there, and from below the skin showed)
+		float e = 0.15F;
+		float ax0, ay0, az0, ax1, ay1, az1;
+		if (frontBack) {
+			Figure.body(x - e, row, z, SEAT_D);
+			ax0 = SEAT_D[0]; ay0 = SEAT_D[1]; az0 = SEAT_D[2];
+			Figure.body(x + e, row, z, SEAT_D);
+		} else {
+			Figure.body(x, row, z - e, SEAT_D);
+			ax0 = SEAT_D[0]; ay0 = SEAT_D[1]; az0 = SEAT_D[2];
+			Figure.body(x, row, z + e, SEAT_D);
+		}
+		ax1 = SEAT_D[0]; ay1 = SEAT_D[1]; az1 = SEAT_D[2];
+		Figure.body(x, row - e, z, SEAT_D);
+		float bx0 = SEAT_D[0], by0 = SEAT_D[1], bz0 = SEAT_D[2];
+		Figure.body(x, row + e, z, SEAT_D);
+		float tax = ax1 - ax0, tay = ay1 - ay0, taz = az1 - az0;
+		float tbx = SEAT_D[0] - bx0, tby = SEAT_D[1] - by0, tbz = SEAT_D[2] - bz0;
+		float nlx = tay * tbz - taz * tby, nly = taz * tbx - tax * tbz, nlz = tax * tby - tay * tbx;
+		// outward: the box face's own normal (front -z, back +z, sides +-x)
+		float bnx = frontBack ? 0 : Math.signum(x), bnz = frontBack ? Math.signum(z) : 0;
+		if (nlx * bnx + nlz * bnz < 0) {
+			nlx = -nlx;
+			nly = -nly;
+			nlz = -nlz;
+		}
+		float nl = (float) Math.sqrt(nlx * nlx + nly * nly + nlz * nlz);
+		if (nl > 1e-6F) {
+			nlx /= nl;
+			nly /= nl;
+			nlz /= nl;
+		} else {
+			nlx = bnx;
+			nly = 0;
+			nlz = bnz;
+		}
 		// the torso's frame at this row (sections: centre, right, up, front, row; 13 floats each), between the two sections
 		// around it
 		int s0 = 0;
@@ -351,11 +397,25 @@ public final class GarmentPhysics {
 		float rx = lerp(sections[a + 3], sections[b + 3], w), ry = lerp(sections[a + 4], sections[b + 4], w), rz = lerp(sections[a + 5], sections[b + 5], w);
 		float ux = lerp(sections[a + 6], sections[b + 6], w), uy = lerp(sections[a + 7], sections[b + 7], w), uz = lerp(sections[a + 8], sections[b + 8], w);
 		float fx = lerp(sections[a + 9], sections[b + 9], w), fy = lerp(sections[a + 10], sections[b + 10], w), fz = lerp(sections[a + 11], sections[b + 11], w);
-		// x along the right, row down (against up), z toward the back (against front); pixels to blocks
-		float m = Math.min(1, len) * SHAPE_MARGIN;
-		t.mx[i] += (rx * dX - ux * dRow - fx * dZ + t.mnx[i] * m) / 16;
-		t.my[i] += (ry * dX - uy * dRow - fy * dZ + t.mny[i] * m) / 16;
-		t.mz[i] += (rz * dX - uz * dRow - fz * dZ + t.mnz[i] * m) / 16;
+		// the surface normal in the world (x along the right, row down = against up, z back = against front)
+		float wnx = rx * nlx - ux * nly - fx * nlz, wny = ry * nlx - uy * nly - fy * nlz, wnz = rz * nlx - uz * nly - fz * nlz;
+		float wl = (float) Math.sqrt(wnx * wnx + wny * wny + wnz * wnz);
+		if (wl > 1e-6F) {
+			wnx /= wl;
+			wny /= wl;
+			wnz /= wl;
+		}
+		// the rest point already stands t.inflate off the flat face along the box's normal (mn): move that onto the surface's
+		// normal and add the margin there (where the figure fades out the two normals agree, so this fades out too)
+		float m = Math.min(1, len) * SHAPE_MARGIN, off = t.inflate + m;
+		t.mx[i] += (rx * dX - ux * dRow - fx * dZ + wnx * off - t.mnx[i] * t.inflate) / 16;
+		t.my[i] += (ry * dX - uy * dRow - fy * dZ + wny * off - t.mny[i] * t.inflate) / 16;
+		t.mz[i] += (rz * dX - uz * dRow - fz * dZ + wnz * off - t.mnz[i] * t.inflate) / 16;
+	}
+
+	private static float smooth01(float v) {
+		v = v < 0 ? 0 : (v > 1 ? 1 : v);
+		return v * v * (3 - 2 * v);
 	}
 
 	private static float lerp(float a, float b, float t) {
