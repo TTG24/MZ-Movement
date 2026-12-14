@@ -72,6 +72,19 @@ public final class ClothMesh {
 		int rows = cloth.rows;
 		float invCols = cols > 1 ? 1.0F / (cols - 1) : 0.0F;
 		float invRows = rows > 1 ? 1.0F / (rows - 1) : 0.0F;
+		Ctx k = CTX;
+		k.cloth = cloth;
+		k.prevX = prevX;
+		k.prevY = prevY;
+		k.prevZ = prevZ;
+		k.partial = partial;
+		k.ox = offsetX;
+		k.oy = offsetY;
+		k.oz = offsetZ;
+		k.pose = pose;
+		k.vc = vc;
+		k.light = light;
+		k.overlay = overlay;
 
 		for (int r = 0; r + 1 < rows; r++) {
 			float v0 = (FACE_V0 + (FACE_V1 - FACE_V0) * (r * invRows)) / TEX_H;
@@ -89,16 +102,28 @@ public final class ClothMesh {
 				float uo0 = (OUTER_U0 + t0 * (OUTER_U1 - OUTER_U0)) / TEX_W, uo1 = (OUTER_U0 + t1 * (OUTER_U1 - OUTER_U0)) / TEX_W;
 				float ui0 = (INNER_U0 + t0 * (INNER_U1 - INNER_U0)) / TEX_W, ui1 = (INNER_U0 + t1 * (INNER_U1 - INNER_U0)) / TEX_W;
 
-				// The side toward the body: winding a->b->c->d faces the body (seen in game), cloth normal as-is, inner face
-				vertex(cloth, prevX, prevY, prevZ, partial, i00, offsetX, offsetY, offsetZ, pose, vc, ui0, v0, light, overlay, 1.0F);
-				vertex(cloth, prevX, prevY, prevZ, partial, i01, offsetX, offsetY, offsetZ, pose, vc, ui1, v0, light, overlay, 1.0F);
-				vertex(cloth, prevX, prevY, prevZ, partial, i11, offsetX, offsetY, offsetZ, pose, vc, ui1, v1, light, overlay, 1.0F);
-				vertex(cloth, prevX, prevY, prevZ, partial, i10, offsetX, offsetY, offsetZ, pose, vc, ui0, v1, light, overlay, 1.0F);
-				// The outside, seen from behind: same corners reversed (opposite winding), flipped normal, outer face
-				vertex(cloth, prevX, prevY, prevZ, partial, i00, offsetX, offsetY, offsetZ, pose, vc, uo0, v0, light, overlay, -1.0F);
-				vertex(cloth, prevX, prevY, prevZ, partial, i10, offsetX, offsetY, offsetZ, pose, vc, uo0, v1, light, overlay, -1.0F);
-				vertex(cloth, prevX, prevY, prevZ, partial, i11, offsetX, offsetY, offsetZ, pose, vc, uo1, v1, light, overlay, -1.0F);
-				vertex(cloth, prevX, prevY, prevZ, partial, i01, offsetX, offsetY, offsetZ, pose, vc, uo1, v0, light, overlay, -1.0F);
+				// The side toward the body (the cloth normal points at it): half the thickness that way, inner face
+				face(k, i00, ui0, v0, HALF, 1.0F);
+				face(k, i01, ui1, v0, HALF, 1.0F);
+				face(k, i11, ui1, v1, HALF, 1.0F);
+				face(k, i10, ui0, v1, HALF, 1.0F);
+				// The outside, seen from behind: half the thickness the other way, opposite winding, outer face
+				face(k, i00, uo0, v0, -HALF, -1.0F);
+				face(k, i10, uo0, v1, -HALF, -1.0F);
+				face(k, i11, uo1, v1, -HALF, -1.0F);
+				face(k, i01, uo1, v0, -HALF, -1.0F);
+
+				// The cut edges (sides and hem) close the gap between the two faces, in the colour of the outer face's
+				// border texels. (The top edge is against the shoulders.)
+				if (c == 0) {
+					edge(k, i00, i10, i01, uo0, v0, uo0 + (t0 < 0.5F ? TEXEL_U : -TEXEL_U), v1);
+				}
+				if (c + 2 == cols) {
+					edge(k, i01, i11, i00, uo1, v0, uo1 + (t1 < 0.5F ? TEXEL_U : -TEXEL_U), v1);
+				}
+				if (r + 2 == rows) {
+					edge(k, i10, i11, i00, uo0, (FACE_V1 - 1.0F) / TEX_H, uo1, FACE_V1 / TEX_H);
+				}
 			}
 		}
 	}
@@ -110,21 +135,71 @@ public final class ClothMesh {
 		return right && MIRROR_RIGHT_UV ? 1.0F - t : t;
 	}
 
-	private static void vertex(ClothSim cloth, float[] prevX, float[] prevY, float[] prevZ, float partial, int i,
-			float offsetX, float offsetY, float offsetZ, PoseStack.Pose pose, VertexConsumer vc,
-			float u, float v, int light, int overlay, float normalSide) {
-		float x = prevX[i] + (cloth.x[i] - prevX[i]) * partial + offsetX;
-		float y = prevY[i] + (cloth.y[i] - prevY[i]) * partial + offsetY;
-		float z = prevZ[i] + (cloth.z[i] - prevZ[i]) * partial + offsetZ;
+	/** The cloth is drawn this thick (blocks): one pixel, like the rigid cloak's wings. */
+	private static final float HALF = 0.5F / 16.0F;
+	private static final float TEXEL_U = 1.0F / TEX_W;
 
-		cloth.normal(i, SCRATCH_NORMAL);
-		float nx = SCRATCH_NORMAL[0] * normalSide * (FLIP_NORMALS ? -1.0F : 1.0F);
-		float ny = SCRATCH_NORMAL[1] * normalSide * (FLIP_NORMALS ? -1.0F : 1.0F);
-		float nz = SCRATCH_NORMAL[2] * normalSide * (FLIP_NORMALS ? -1.0F : 1.0F);
+	/** What one draw call works with, so the helpers need not pass a dozen arguments (one draw at a time). */
+	private static final class Ctx {
+		ClothSim cloth;
+		float[] prevX, prevY, prevZ;
+		float partial, ox, oy, oz;
+		PoseStack.Pose pose;
+		VertexConsumer vc;
+		int light, overlay;
+	}
 
-		Vector3f pos = pose.pose().transformPosition(x, y, z, SCRATCH_POS);
-		Vector3f nor = pose.transformNormal(nx, ny, nz, SCRATCH_NOR);
+	private static final Ctx CTX = new Ctx();
+	private static final float[] EDGE_DIR = new float[3];
+
+	/** A vertex of one face: point i moved along its normal by shift, lit with the normal times normalSide. */
+	private static void face(Ctx k, int i, float u, float v, float shift, float normalSide) {
+		k.cloth.normal(i, SCRATCH_NORMAL);
+		float flip = FLIP_NORMALS ? -1.0F : 1.0F;
+		float nx = SCRATCH_NORMAL[0] * flip, ny = SCRATCH_NORMAL[1] * flip, nz = SCRATCH_NORMAL[2] * flip;
+		emit(k, i, nx * shift, ny * shift, nz * shift, u, v, nx * normalSide, ny * normalSide, nz * normalSide);
+	}
+
+	/**
+	 * The strip along the edge from point a to point b, one thickness wide, facing away from the sheet (away from point
+	 * inward, a neighbour on the sheet's side). Drawn both ways round: which way is "out" depends on how the cloth folds.
+	 */
+	private static void edge(Ctx k, int a, int b, int inward, float uA, float vA, float uB, float vB) {
+		ClothSim c = k.cloth;
+		float dx = c.x[a] - c.x[inward], dy = c.y[a] - c.y[inward], dz = c.z[a] - c.z[inward];
+		float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if (len < 1e-6F) {
+			return;
+		}
+		EDGE_DIR[0] = dx / len;
+		EDGE_DIR[1] = dy / len;
+		EDGE_DIR[2] = dz / len;
+		float ex = EDGE_DIR[0], ey = EDGE_DIR[1], ez = EDGE_DIR[2];
+		// corners: a outer, b outer, b inner, a inner
+		edgeCorner(k, a, -HALF, uA, vA, ex, ey, ez);
+		edgeCorner(k, b, -HALF, uB, vB, ex, ey, ez);
+		edgeCorner(k, b, HALF, uB, vB, ex, ey, ez);
+		edgeCorner(k, a, HALF, uA, vA, ex, ey, ez);
+		edgeCorner(k, a, HALF, uA, vA, ex, ey, ez);
+		edgeCorner(k, b, HALF, uB, vB, ex, ey, ez);
+		edgeCorner(k, b, -HALF, uB, vB, ex, ey, ez);
+		edgeCorner(k, a, -HALF, uA, vA, ex, ey, ez);
+	}
+
+	private static void edgeCorner(Ctx k, int i, float shift, float u, float v, float nx, float ny, float nz) {
+		k.cloth.normal(i, SCRATCH_NORMAL);
+		float flip = FLIP_NORMALS ? -1.0F : 1.0F;
+		emit(k, i, SCRATCH_NORMAL[0] * flip * shift, SCRATCH_NORMAL[1] * flip * shift, SCRATCH_NORMAL[2] * flip * shift, u, v, nx, ny, nz);
+	}
+
+	private static void emit(Ctx k, int i, float sx, float sy, float sz, float u, float v, float nx, float ny, float nz) {
+		ClothSim cloth = k.cloth;
+		float x = k.prevX[i] + (cloth.x[i] - k.prevX[i]) * k.partial + k.ox + sx;
+		float y = k.prevY[i] + (cloth.y[i] - k.prevY[i]) * k.partial + k.oy + sy;
+		float z = k.prevZ[i] + (cloth.z[i] - k.prevZ[i]) * k.partial + k.oz + sz;
+		Vector3f pos = k.pose.pose().transformPosition(x, y, z, SCRATCH_POS);
+		Vector3f nor = k.pose.transformNormal(nx, ny, nz, SCRATCH_NOR);
 		// same full-arg addVertex order as GoreChunks/BodyRig: pos -> color -> uv -> overlay -> light -> normal
-		vc.addVertex(pos.x, pos.y, pos.z, COLOR, u, v, overlay, light, nor.x, nor.y, nor.z);
+		k.vc.addVertex(pos.x, pos.y, pos.z, COLOR, u, v, k.overlay, k.light, nor.x, nor.y, nor.z);
 	}
 }
