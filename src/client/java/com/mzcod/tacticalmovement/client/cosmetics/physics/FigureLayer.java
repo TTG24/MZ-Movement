@@ -93,8 +93,8 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 			leg.translateAndRotate(poseStack);
 			Matrix4f legPose = new Matrix4f(poseStack.last().pose());
 			poseStack.popPose();
-			// the pelvis's orientation, placed at the hip (the leg's pivot)
-			pelvis.setTranslation(legPose.transformPosition(0, 0, 0, new Vector3f()));
+			// where BodyRig puts the leg's top: under the torso, 1.9 pixels to the leg's side (the body's right is -x)
+			pelvis.translate(-Math.signum(legCentre) * 1.9F / 16, 12.0F / 16, 0);
 			join = legPose.invert(new Matrix4f()).mul(pelvis);
 		}
 		Matrix4f j = join;

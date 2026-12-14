@@ -45,6 +45,11 @@ public final class Figure {
 		if (now - lastUpdate <= 1_000_000L) {
 			return;
 		}
+		// not drawn for a moment (first person, a menu): the torso has moved on, which is no reason to bounce
+		if (lastUpdate != 0 && now - lastUpdate > 250_000_000L) {
+			JIGGLE.reset();
+			lastUpdate = 0;
+		}
 		float dt = lastUpdate == 0 ? 0 : Math.min(0.05F, (now - lastUpdate) / 1e9F);
 		lastUpdate = now;
 		JIGGLE.stride(walkPos, walkSpeed);

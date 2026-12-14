@@ -31,6 +31,15 @@ import java.util.Map;
 public final class GarmentPhysics {
 	/** Grid density: about one point per this many pixels. */
 	private static final float STEP_PIXELS = 1.5F;
+	/** Grid step (pixels) of the torso and legs on the debug figure: fine enough to follow its curves. */
+	private static final float FIGURE_STEP_PIXELS = 1.0F;
+	/** On the debug figure the cloth may hang this share of its usual distance from the body (fitted, not bloated). */
+	private static final float FIGURE_FIT = 0.5F;
+	/** How far around a grid point (share of the grid step) the cloth must clear the figure: half a step each way covers
+	 * the curve between grid points without lifting the cloth far past the shape. */
+	private static final float COVER = 0.5F;
+	/** Not drawn for longer than this: the garment snaps onto the body instead of stepping from where it was left. */
+	private static final long GAP_NS = 250_000_000L;
 	private static final long FORGET_NS = 20_000_000_000L;
 
 	/** One simulated tube: a part of one garment on one player. */
@@ -122,6 +131,7 @@ public final class GarmentPhysics {
 		long now = System.nanoTime();
 		Air air = air(mc, level, state, now);
 
+		boolean fig = Figure.active(state.id);
 		for (Part part : shirt ? SHIRT : PANTS) {
 			if (!show[part.show()]) {
 				continue;
@@ -129,8 +139,12 @@ public final class GarmentPhysics {
 			float gw = part.arm() ? j.armWidth : part.w();
 			float[] sections = BodyRig.garmentSections(j, part.body());
 			int n = sections.length / GarmentSurface.STRIDE;
-			int cols = GarmentSurface.cols(part.w(), part.d(), STEP_PIXELS);
-			int rows = GarmentSurface.rows(sections, n, STEP_PIXELS);
+			// on the debug figure the torso and legs get a finer grid, so the cloth can follow its curves closely
+			boolean curvy = fig && (part.body() == BodyRig.GarmentPart.TORSO || part.body() == BodyRig.GarmentPart.LEG_R
+				|| part.body() == BodyRig.GarmentPart.LEG_L);
+			float step = curvy ? FIGURE_STEP_PIXELS : STEP_PIXELS;
+			int cols = GarmentSurface.cols(part.w(), part.d(), step);
+			int rows = GarmentSurface.rows(sections, n, step);
 			String key = state.id + ":" + piece + ":" + part.body() + ":" + garment.fit() + ":" + gw;
 			Tube t = TUBES.get(key);
 			if (t == null || t.cols != cols || t.rows != rows || t.sections != n) {
@@ -140,6 +154,12 @@ public final class GarmentPhysics {
 					t.rowPx[r] = GarmentSurface.rowPixels(sections, n, rows, r) - GarmentSurface.rowPixels(sections, n, rows, 0);
 				}
 				profile(t, part, garment);
+				if (curvy) {
+					// and it sits closer: half the room to hang away from the body, so it reads as fitted, not bloated
+					for (int i = 0; i < t.sim.maxDist.length; i++) {
+						t.sim.maxDist[i] *= FIGURE_FIT;
+					}
+				}
 				GarmentSurface.corners(cols, part.w(), part.d(), t.corners);
 			}
 			if (!t.placed || Math.abs(t.ox - state.x) > 32 || Math.abs(t.oy - state.y) > 32 || Math.abs(t.oz - state.z) > 32) {
@@ -148,7 +168,11 @@ public final class GarmentPhysics {
 				t.oz = Math.floor(state.z);
 				t.placed = false;
 			}
-			rest(t, sections, n, gw, part, piece.inflate, cam, Figure.active(state.id));
+			rest(t, sections, n, gw, part, piece.inflate, cam, fig, step);
+			// not drawn for a moment (first person, a menu): snap onto the body rather than fly from where it was left
+			if (t.placed && now - t.lastStep > GAP_NS) {
+				t.placed = false;
+			}
 			if (!t.placed) {
 				t.sim.snap();
 				t.placed = true;
@@ -181,15 +205,15 @@ public final class GarmentPhysics {
 	}
 
 	/** The rest surface this frame: built in the joints' space as BodyRig would draw it, then moved into the world. */
-	private static void rest(Tube t, float[] sections, int n, float gw, Part part, float inflate, Vec3 cam, boolean figure) {
+	private static void rest(Tube t, float[] sections, int n, float gw, Part part, float inflate, Vec3 cam, boolean figure, float step) {
 		GarmentSurface.build(sections, n, gw, part.w(), part.d(), part.u0(), part.v0(), inflate, t.cols, t.rows, t.mx, t.my, t.mz, t.mnx, t.mny,
 			t.mnz);
 		if (figure) {
 			switch (part.body()) {
-				case TORSO -> figure(t);
+				case TORSO -> figure(t, step);
 				// the right leg's own frame has the body's right as +R; the left leg is mirrored, so its +R is the body's left
-				case LEG_R -> figureLeg(t, 2, 1);
-				case LEG_L -> figureLeg(t, -2, -1);
+				case LEG_R -> figureLeg(t, 2, 1, step);
+				case LEG_L -> figureLeg(t, -2, -1, step);
 				default -> {
 				}
 			}
@@ -212,16 +236,16 @@ public final class GarmentPhysics {
 	 * the same shape (and this frame's bounce) the body is drawn with, so the cloth always covers it. Front columns run
 	 * from the +R corner (x = 4) to -R (x = -4); back columns from -R to +R.
 	 */
-	private static void figure(Tube t) {
+	private static void figure(Tube t, float step) {
 		int[] k = t.corners;
 		for (int r = 0; r < t.rows; r++) {
 			float row = t.rowPx[r];
 			for (int c = 0; c < t.cols; c++) {
 				float b;
 				if (c >= k[0] && c <= k[1] && k[1] > k[0]) {
-					b = cover(FigureShape.Face.FRONT, 4 - 8.0F * (c - k[0]) / (k[1] - k[0]), row);
+					b = cover(FigureShape.Face.FRONT, 4 - 8.0F * (c - k[0]) / (k[1] - k[0]), row, step);
 				} else if (c >= k[2] && c <= k[3] && k[3] > k[2]) {
-					b = cover(FigureShape.Face.BACK, -4 + 8.0F * (c - k[2]) / (k[3] - k[2]), row);
+					b = cover(FigureShape.Face.BACK, -4 + 8.0F * (c - k[2]) / (k[3] - k[2]), row, step);
 				} else {
 					continue;
 				}
@@ -240,7 +264,7 @@ public final class GarmentPhysics {
 	 * (from -R to +R across, -2..2 pixels in the leg's own frame). legCentre: where the leg sits under the torso (+2 right,
 	 * -2 left); side: +1 when the leg's +R is the body's right, -1 when mirrored.
 	 */
-	private static void figureLeg(Tube t, float legCentre, float side) {
+	private static void figureLeg(Tube t, float legCentre, float side, float step) {
 		int[] k = t.corners;
 		if (k[3] <= k[2]) {
 			return;
@@ -253,7 +277,7 @@ public final class GarmentPhysics {
 			for (int c = k[2]; c <= k[3]; c++) {
 				// across the back in the body's right-ward direction, then the highest point within the grid's spacing
 				float x = side * (-2 + 4.0F * (c - k[2]) / (k[3] - k[2]));
-				float h = STEP_PIXELS * 0.75F, b = 0;
+				float h = step * COVER, b = 0;
 				for (int i = -2; i <= 2; i++) {
 					for (int j = -2; j <= 2; j++) {
 						b = Math.max(b, Figure.legBump(legCentre, x + i * h / 2, row + j * h / 2));
@@ -274,8 +298,8 @@ public final class GarmentPhysics {
 	 * it. The grid (about 1.5 px) is coarser than the bust's curve, so resting on the shape at the points alone let the cloth
 	 * cut straight across under the peaks and the skin showed through.
 	 */
-	private static float cover(FigureShape.Face face, float x, float row) {
-		float h = STEP_PIXELS * 0.75F, best = 0;
+	private static float cover(FigureShape.Face face, float x, float row, float step) {
+		float h = step * COVER, best = 0;
 		for (int i = -2; i <= 2; i++) {
 			for (int j = -2; j <= 2; j++) {
 				best = Math.max(best, Figure.bump(face, x + i * h / 2, row + j * h / 2));

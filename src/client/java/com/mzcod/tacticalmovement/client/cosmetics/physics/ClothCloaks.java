@@ -38,6 +38,8 @@ public final class ClothCloaks {
 	private static final float BODY_PAD = 0.8F;
 	/** A wearer not drawn for this long starts over, hanging straight (they were out of sight, or teleported). */
 	private static final long STALE_NS = 1_000_000_000L;
+	/** Not drawn for longer than this: the cloak is laid out again rather than stepped from where it was left. */
+	private static final long GAP_NS = 250_000_000L;
 	/** And is forgotten after this long. */
 	private static final long FORGET_NS = 20_000_000_000L;
 	/** Shoulders that jumped this far in one frame (blocks) were teleported: the sheet starts over. */
@@ -49,6 +51,8 @@ public final class ClothCloaks {
 	private static long lastSweep;
 
 	private static final class Wearer {
+		/** Freshly laid out: settle it before the first draw. */
+		boolean settle;
 		final ClothSim sim = new ClothSim(COLS, ROWS, WIDTH, HEIGHT);
 		final ClothWind wind = new ClothWind();
 		final ClothWind.Inputs in = new ClothWind.Inputs();
@@ -94,7 +98,9 @@ public final class ClothCloaks {
 
 		long now = System.nanoTime();
 		Wearer w = WEARERS.computeIfAbsent(state.id, id -> new Wearer());
-		if (w.placed && now - w.lastSeen > STALE_NS) {
+		// Not drawn for a moment (first person, a menu, looking away): the shoulders have moved on without it, and stepping
+		// the old sheet toward them flings it up. Lay it out fresh instead (and settle it, below).
+		if (w.placed && now - w.lastSeen > GAP_NS) {
 			w.placed = false;
 		}
 		w.lastSeen = now;
@@ -107,13 +113,16 @@ public final class ClothCloaks {
 		float offX = (float) (w.ox - cam.x), offY = (float) (w.oy - cam.y), offZ = (float) (w.oz - cam.z);
 
 		// The shoulders: across the top of the back, from the wearer's left (+x in model space) to their right
-		float jump = 0;
+		float jump = 0, moveX = 0, moveY = 0, moveZ = 0;
 		for (int c = 0; c < COLS; c++) {
 			float mx = PIN_HALF_WIDTH - 2 * PIN_HALF_WIDTH * c / (COLS - 1);
 			M.transformPosition(mx / 16, PIN_Y / 16, PIN_Z / 16, V);
 			float x = V.x - offX, y = V.y - offY, z = V.z - offZ;
 			if (w.placed) {
 				jump = Math.max(jump, Math.abs(x - w.ax[c]) + Math.abs(y - w.ay[c]) + Math.abs(z - w.az[c]));
+				moveX += (x - w.ax[c]) / COLS;
+				moveY += (y - w.ay[c]) / COLS;
+				moveZ += (z - w.az[c]) / COLS;
 			}
 			w.ax[c] = x;
 			w.ay[c] = y;
@@ -123,10 +132,13 @@ public final class ClothCloaks {
 			w.placed = false;
 		}
 		if (!w.placed) {
-			// hanging along the torso's own "down" (model +y is down)
-			M.transformDirection(0, 1, 0, V).normalize();
+			// hanging down the torso (model +y is down), angled a little back (+z) so it starts clear of the legs and the seat:
+			// laid flat against the back, a walking stride kicked it up the moment it appeared
+			M.transformDirection(0, 1, 0.35F, V).normalize();
 			w.sim.reset(w.ax, w.ay, w.az, V.x, V.y, V.z);
 			w.placed = true;
+			// settled on the next frame, once the shoulders' speed is known
+			w.settle = true;
 			w.lastStep = now;
 		}
 
@@ -140,6 +152,17 @@ public final class ClothCloaks {
 			bodyShapes(poseStack, body, w, offX, offY, offZ, Figure.active(state.id));
 			w.colliders.setBlocks(w.blocks, (float) w.ox, (float) w.oy, (float) w.oz);
 			weather(mc, level, state, w, dt);
+			if (w.settle) {
+				// A fresh sheet hangs straight down the back and still, while the wearer may be walking or running: yanked along
+				// by the shoulders it would swing up behind them (switching back from first person flicked it up). So let it fall
+				// into place (0.4 s), then give it the shoulders' speed so it moves with them and only trails off gently.
+				w.settle = false;
+				float vx = moveX / dt, vy = moveY / dt, vz = moveZ / dt;
+				for (int k = 0; k < 24; k++) {
+					w.sim.step(1 / 60.0F, w.wind, w.colliders);
+				}
+				w.sim.setVelocity(vx, vy, vz);
+			}
 			w.sim.step(dt, w.wind, w.colliders);
 		}
 

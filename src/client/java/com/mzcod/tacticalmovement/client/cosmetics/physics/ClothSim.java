@@ -261,6 +261,17 @@ public final class ClothSim {
 		updateDraw();
 	}
 
+	/** Gives every free point the velocity (blocks per second), as if the sheet were already moving with the wearer. */
+	public void setVelocity(float vx, float vy, float vz) {
+		if (!Float.isFinite(vx) || !Float.isFinite(vy) || !Float.isFinite(vz)) return;
+		for (int i = cols; i < x.length; i++) {
+			px[i] = x[i] - vx * MAX_SUBSTEP;
+			py[i] = y[i] - vy * MAX_SUBSTEP;
+			pz[i] = z[i] - vz * MAX_SUBSTEP;
+		}
+		updateDraw();
+	}
+
 	/** drawX/Y/Z: each point carried forward by its last substep's motion over the time still owed (a fraction of a
 	 * substep), the top row on this frame's pins, so what is drawn keeps up with the body every frame. */
 	private void updateDraw() {
