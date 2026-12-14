@@ -34,9 +34,13 @@ public final class GarmentPhysics {
 	/** Grid step (pixels) of the torso and legs on the debug figure: fine enough to follow its curves. */
 	private static final float FIGURE_STEP_PIXELS = 1.0F;
 	/** On the debug figure the cloth may hang this share of its usual distance from the body (it hugs the figure). */
-	private static final float FIGURE_FIT = 0.2F;
+	private static final float FIGURE_FIT = 0.3F;
 	/** Extra room (pixels) the cloth keeps over the seat, so its straight grid edges clear the round cheeks. */
-	private static final float SEAT_MARGIN = 0.25F;
+	private static final float SEAT_MARGIN = 0.4F;
+	/** Extra room (pixels) the cloth keeps over the bust, so its grid edges clear the curve and the skin never shows. */
+	private static final float BUST_MARGIN = 0.25F;
+	/** How far either side (pixels) the cloth over the seat looks for its highest point, to bridge the cleft. */
+	private static final float BRIDGE_PX = 1.5F;
 	/** On the debug figure the cloth's pull back onto the body is this much firmer. */
 	private static final float FIGURE_SPRING = 1.5F;
 	/** Pant legs: sway relative to the leg dies three times as fast as other cloth's (SkinCloth.relativeDamping 10). */
@@ -279,6 +283,7 @@ public final class GarmentPhysics {
 					continue;
 				}
 				if (b > 0) {
+					b += BUST_MARGIN * Math.min(1, b);
 					int i = r * t.cols + c;
 					t.mx[i] += t.mnx[i] * b / 16;
 					t.my[i] += t.mny[i] * b / 16;
@@ -301,6 +306,18 @@ public final class GarmentPhysics {
 		}
 		Figure.seat(x, row, z, SEAT_D);
 		float dX = SEAT_D[0] - x, dRow = SEAT_D[1] - row, dZ = SEAT_D[2] - z;
+		if (z >= 2) {
+			// Fabric bridges the cleft between the cheeks instead of following the skin down into it: over the back the
+			// cloth stands as far out as the seat does anywhere within BRIDGE_PX either side (otherwise, walking, the cloth's
+			// straight grid edges out of the cleft cut under the next cheek and the skin showed)
+			for (int k = -2; k <= 2; k++) {
+				if (k == 0) {
+					continue;
+				}
+				Figure.seat(x + k * BRIDGE_PX / 2, row, z, SEAT_D);
+				dZ = Math.max(dZ, SEAT_D[2] - z);
+			}
+		}
 		float len = (float) Math.sqrt(dX * dX + dRow * dRow + dZ * dZ);
 		if (!(len > 1e-5F)) {
 			return;

@@ -60,7 +60,7 @@ public final class FigureSeat {
 	 * purpose: the gates below, not the ellipsoid edges, are what shape the seat.
 	 */
 	private static final float AX = 2.8f;
-	private static final float AY_UP = 3.6f;
+	private static final float AY_UP = 2.8f;
 	private static final float AY_DOWN = 1.9f;
 	private static final float AZ = 3.4f;
 
@@ -104,8 +104,8 @@ public final class FigureSeat {
 	 * moves above about row 7. The fade is wide (1.6 rows) so its steepest slope stays under the 0.25 px-per-0.1 px
 	 * smoothness bound.
 	 */
-	private static final float ROW_TOP_0 = 4.0f;
-	private static final float ROW_TOP_1 = 5.0f;
+	private static final float ROW_TOP_0 = 6.0f;
+	private static final float ROW_TOP_1 = 7.0f;
 
 	/** lift is clamped to this range (1 = rest), dx/dy to this many pixels, so a wild spring cannot ruin the seat. */
 	private static final float LIFT_MIN = 0.7f;

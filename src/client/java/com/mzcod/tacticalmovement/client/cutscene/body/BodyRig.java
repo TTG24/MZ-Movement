@@ -312,7 +312,7 @@ public final class BodyRig {
 	 */
 	public static boolean humanBody;
 	/** The waist: how much narrower (share of the width / depth) at its narrowest row, and how far up and down it reaches. */
-	private static final float WAIST_IN_WIDTH = 0.2F, WAIST_IN_DEPTH = 0.1F, WAIST_ROW = 7.5F, WAIST_REACH = 4.5F;
+	private static final float WAIST_IN_WIDTH = 0.12F, WAIST_IN_DEPTH = 0.06F, WAIST_ROW = 7.5F, WAIST_REACH = 4.5F;
 
 	/** How wide the torso is drawn at row (share of its 8 pixels): 1, or less at the waist in human mode. */
 	public static float waistWidth(float row) {
