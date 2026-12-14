@@ -239,8 +239,8 @@ public final class BodyRig {
 			box(o, torso(j), 8, 4, 16, 16, inf);
 		}
 		if (shirt) {
-			Section[] armR = limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1));
-			Section[] armL = limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1));
+			Section[] armR = armSections(j, true);
+			Section[] armL = armSections(j, false);
 			if (show[2]) {
 				box(o, armR, j.armWidth, 4, 4, 40, 16, inf);
 			}
@@ -250,10 +250,10 @@ public final class BodyRig {
 			return;
 		}
 		if (show[4]) {
-			box(o, limb(j.hipR, j.kneeR, j.footR, j.kneePoleR), 4, 4, 0, 16, inf);
+			box(o, legSections(j, true), 4, 4, 0, 16, inf);
 		}
 		if (show[5]) {
-			box(o, mirror(limb(j.hipL, j.kneeL, j.footL, j.kneePoleL)), 4, 4, 0, 16, inf);
+			box(o, mirror(legSections(j, false)), 4, 4, 0, 16, inf);
 		}
 	}
 
@@ -267,10 +267,10 @@ public final class BodyRig {
 	public static float[] garmentSections(Joints j, GarmentPart part) {
 		Section[] s = switch (part) {
 			case TORSO -> torso(j);
-			case ARM_R -> limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1));
-			case ARM_L -> mirror(limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1)));
-			case LEG_R -> limb(j.hipR, j.kneeR, j.footR, j.kneePoleR);
-			case LEG_L -> mirror(limb(j.hipL, j.kneeL, j.footL, j.kneePoleL));
+			case ARM_R -> armSections(j, true);
+			case ARM_L -> mirror(armSections(j, false));
+			case LEG_R -> legSections(j, true);
+			case LEG_L -> mirror(legSections(j, false));
 		};
 		float[] out = new float[s.length * 13];
 		for (int i = 0; i < s.length; i++) {
@@ -387,8 +387,8 @@ public final class BodyRig {
 			}
 		}
 		// Arms bend toward the back at the elbow (their front faces away from the elbow); legs toward the front at the knee
-		Section[] armR = limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1));
-		Section[] armL = limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1));
+		Section[] armR = armSections(j, true);
+		Section[] armL = armSections(j, false);
 		if (!p.hideArmR) {
 			box(o, armR, aw, 4, 40, 16, 0);
 			if (s.sleeveR()) {
@@ -405,8 +405,8 @@ public final class BodyRig {
 				box(o, armL, aw, 4, 48, 48, 0.25F);
 			}
 		}
-		Section[] legR = limb(j.hipR, j.kneeR, j.footR, j.kneePoleR);
-		Section[] legL = limb(j.hipL, j.kneeL, j.footL, j.kneePoleL);
+		Section[] legR = legSections(j, true);
+		Section[] legL = legSections(j, false);
 		if (!p.hideLegR) {
 			box(o, legR, 4, 4, 0, 16, 0);
 			if (s.pantsR()) {
@@ -423,6 +423,76 @@ public final class BodyRig {
 				box(o, legL, 4, 4, 0, 48, 0.25F);
 			}
 		}
+	}
+
+	/**
+	 * Debug (/tacticaledbg joints): limbs joined to the body. Off, a limb is a box hinged at its pivot, so a raised arm's top
+	 * pokes out above the shoulder and a swinging leg's top corners dig into the hips or open a gap under them. On, the top
+	 * of each arm stays on the side of the chest and the top of each leg flat under the pelvis, and the limb bends out of
+	 * them over JOIN_ROWS pixels, the way the elbow and knee bend.
+	 */
+	public static boolean joinLimbs;
+	/** How many pixels down a limb the bend from the body's frame into the limb's own takes. */
+	public static final float JOIN_ROWS = 4;
+
+	/** An arm's sections (shoulder to hand), joined to the chest when joinLimbs is on. */
+	private static Section[] armSections(Joints j, boolean right) {
+		Section[] s = right ? limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1))
+			: limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1));
+		if (!joinLimbs || j.cR == null) {
+			return s;
+		}
+		// The arm pivots 2 pixels below its top; hanging, its top is 2 pixels above that along the chest's up
+		Vec3 pivot = s[0].c.subtract(s[0].u.scale(2 / 16.0));
+		return join(s, pivot, 2, j.cR, j.cU, j.cF);
+	}
+
+	/** A leg's sections (hip to foot), joined to the pelvis when joinLimbs is on. */
+	private static Section[] legSections(Joints j, boolean right) {
+		Section[] s = right ? limb(j.hipR, j.kneeR, j.footR, j.kneePoleR) : limb(j.hipL, j.kneeL, j.footL, j.kneePoleL);
+		if (!joinLimbs || j.pR == null) {
+			return s;
+		}
+		// The leg pivots at its top
+		return join(s, s[0].c, 0, j.pR, j.pU, j.pF);
+	}
+
+	/**
+	 * The limb's first JOIN_ROWS pixels blended from the body's frame (r, u, f) into the limb's own: at row 0 the limb sits
+	 * as it would hanging straight from the body, by row JOIN_ROWS it is the limb, in between both the centre and the
+	 * frame ease across. pivot: the point the limb turns about, pivotRow pixels down it (the arm's 2, the leg's 0).
+	 * The sections past JOIN_ROWS (elbow or knee and below) stay as they are.
+	 */
+	private static Section[] join(Section[] s, Vec3 pivot, float pivotRow, Vec3 r, Vec3 u, Vec3 f) {
+		Section top = s[0];
+		int steps = 4;
+		java.util.List<Section> out = new java.util.ArrayList<>();
+		for (int i = 0; i < steps; i++) {
+			float row = JOIN_ROWS * i / steps;
+			double w = row / JOIN_ROWS;
+			// where this row is on the limb, and where it would be on a limb hanging along the body's up
+			double above = (pivotRow - row) / 16.0;
+			Vec3 onBody = pivot.add(u.scale(above)), onLimb = pivot.add(top.u.scale(above));
+			Vec3 c = onBody.lerp(onLimb, w);
+			Vec3 uu = u.lerp(top.u, w);
+			if (uu.lengthSqr() < 0.04) { // the limb points back along the body (an arm straight up): no sensible blend
+				uu = top.u;
+			}
+			uu = uu.normalize();
+			Vec3 ff = f.lerp(top.f, w);
+			ff = ff.subtract(uu.scale(ff.dot(uu)));
+			if (ff.lengthSqr() < 1.0E-6) {
+				ff = top.f.subtract(uu.scale(top.f.dot(uu)));
+			}
+			ff = ff.lengthSqr() < 1.0E-8 ? perp(uu) : ff.normalize();
+			out.add(new Section(c, ff.cross(uu).normalize(), uu, ff, row));
+		}
+		for (Section x : s) {
+			if (x.row >= JOIN_ROWS) {
+				out.add(x);
+			}
+		}
+		return out.toArray(new Section[0]);
 	}
 
 	/**

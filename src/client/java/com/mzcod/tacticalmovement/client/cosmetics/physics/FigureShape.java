@@ -44,7 +44,7 @@ public final class FigureShape {
 	 * blend leaves a centre dip dip of about 1 px.
 	 */
 	private static final float BUST_CX = 1.75f;
-	private static final float BUST_ROW = 5.0f;
+	private static final float BUST_ROW = 4.5f;
 	private static final float BUST_AX = 2.65f;
 	private static final float BUST_AY_UP = 2.3f;
 	private static final float BUST_AY_DOWN = 2.7f;

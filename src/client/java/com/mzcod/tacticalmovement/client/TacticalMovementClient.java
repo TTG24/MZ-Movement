@@ -611,6 +611,21 @@ public final class TacticalMovementClient implements ClientModInitializer {
 							send(ctx, "figure: bust " + b + ", hips " + h);
 							return 1;
 						}))))
+				// /tacticaledbg joints on|off: limbs joined to the body (shoulders on the chest, hips under the pelvis) instead of
+				// hinged boxes (debug)
+				.then(ClientCommands.literal("joints")
+					.then(ClientCommands.literal("on").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cutscene.body.BodyRig.joinLimbs = true;
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "joined limbs on");
+						return 1;
+					}))
+					.then(ClientCommands.literal("off").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cutscene.body.BodyRig.joinLimbs = false;
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "joined limbs off");
+						return 1;
+					})))
 				// /tacticaledbg cloth on|off: cloaks as simulated cloth, or the rigid cloak (to compare)
 				.then(ClientCommands.literal("cloth")
 					.then(ClientCommands.literal("on").executes(ctx -> {
