@@ -590,6 +590,19 @@ public final class TacticalMovementClient implements ClientModInitializer {
 						return 1;
 					})))
 				.then(screenFxCommand())
+				// /tacticaledbg cloth on|off: cloaks as simulated cloth, or the rigid cloak (to compare)
+				.then(ClientCommands.literal("cloth")
+					.then(ClientCommands.literal("on").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks.enabled = true;
+						send(ctx, "cloth cloaks on");
+						return 1;
+					}))
+					.then(ClientCommands.literal("off").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks.enabled = false;
+						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks.clear();
+						send(ctx, "cloth cloaks off");
+						return 1;
+					})))
 				// /tacticaledbg hud [on|off|points <change>]: the player panel with made-up points and teammates
 				.then(ClientCommands.literal("hud")
 					.executes(ctx -> { PlayerHud.preview(true); send(ctx, "player panel preview on (hurt yourself: /damage @s 4)"); return 1; })

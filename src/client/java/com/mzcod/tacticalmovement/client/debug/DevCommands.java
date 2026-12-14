@@ -17,6 +17,7 @@ import java.util.Deque;
 //  * "#slot <0-8>" picks a hotbar slot, "#wait <ticks>" waits, "#shot <name>" saves screenshots/<name>.png
 //  * "#spin <deg a tick> <ticks>" turns the view, "#forward on|off" holds the walk key, "#wheel <n>" steps like the
 //    mouse wheel does in a game (GameHud.nextWeaponSlot) and logs the slot
+//  * "#camera first|back|front" sets the view (back: behind the player, to look at a cloak)
 //  * "#chat" / "#close" opens / closes the chat, "#mouse <x> <y>" (gui px, or "off") a pretend mouse for the chat cards
 //  * "#score <name>=<value>" sets a line of the sidebar on this side only (for names /scoreboard will not take)
 public final class DevCommands {
@@ -91,6 +92,10 @@ public final class DevCommands {
 			String[] a = line.substring(6).trim().split("\\s+");
 			spinPerTick = Float.parseFloat(a[0]);
 			spinTicks = Integer.parseInt(a[1]);
+		} else if (line.startsWith("#camera ")) {
+			String v = line.substring(8).trim();
+			mc.options.setCameraType(v.equals("back") ? net.minecraft.client.CameraType.THIRD_PERSON_BACK
+				: v.equals("front") ? net.minecraft.client.CameraType.THIRD_PERSON_FRONT : net.minecraft.client.CameraType.FIRST_PERSON);
 		} else if (line.startsWith("#forward ")) {
 			mc.options.keyUp.setDown(line.endsWith("on"));
 		} else if (line.startsWith("#wheel ")) {

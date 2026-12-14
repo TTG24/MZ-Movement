@@ -234,6 +234,25 @@ public final class ScreenFx {
 		}
 	}
 
+	/**
+	 * The density of the Ambience area of this effect the player stands in, 0 (none, or the message lapsed) to 10, whether
+	 * or not the screen effects are on: the cloth's wind reads it (cosmetics.physics).
+	 */
+	public static float areaDensity(Fx fx) {
+		if (System.nanoTime() - areaAt > AREA_LAPSE) {
+			return 0;
+		}
+		if (fx == Fx.SAND) {
+			return Math.min(100, Math.max(0, sand)) / 10.0F;
+		}
+		for (int k = 0; k < AREAS.length; k++) {
+			if (AREAS[k] == fx) {
+				return Math.min(100, Math.max(0, area[k])) / 10.0F;
+			}
+		}
+		return 0;
+	}
+
 	/** An area effect's strength at a density in tenths: below density 1 it fades out toward nothing. */
 	private static float density(byte tenths) {
 		return tenths <= 0 ? 0 : tenths < 10 ? 0.415F * tenths / 10.0F : 0.35F + 0.65F * Math.min(100, tenths) / 100.0F;

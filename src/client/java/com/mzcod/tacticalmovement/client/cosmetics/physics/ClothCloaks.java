@@ -1,0 +1,236 @@
+package com.mzcod.tacticalmovement.client.cosmetics.physics;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mzcod.tacticalmovement.client.ScreenFx;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+/**
+ * Cloaks as real cloth for players in the world: each wearer has a simulated sheet pinned across the top of the back,
+ * which trails behind as they move, falls with gravity, is kept off their body and out of full blocks, and blows in the
+ * weather and the Ambience plugin's areas. Players drawn anywhere else (the inventory, the dressing room) keep the rigid
+ * cloak: a sheet hanging in world space has no meaning in a menu.
+ */
+public final class ClothCloaks {
+	/** /tacticaledbg cloth: off draws every cloak rigid again. */
+	public static boolean enabled = true;
+
+	private static final int COLS = 7, ROWS = 10;
+	/** Sheet size in blocks; a little wider than the back so it falls over the shoulders. */
+	private static final float WIDTH = 0.75F, HEIGHT = 1.1F;
+	/** Where the top row is held, in model pixels on the torso: across the top of the back, just behind it. */
+	private static final float PIN_Y = 0.5F, PIN_Z = 2.6F, PIN_HALF_WIDTH = 5.5F;
+	/** How far the body shapes stand out (pixels), so the cloth rests on the clothes, not in them. */
+	private static final float BODY_PAD = 0.8F;
+	/** A wearer not drawn for this long starts over, hanging straight (they were out of sight, or teleported). */
+	private static final long STALE_NS = 1_000_000_000L;
+	/** And is forgotten after this long. */
+	private static final long FORGET_NS = 20_000_000_000L;
+	/** Shoulders that jumped this far in one frame (blocks) were teleported: the sheet starts over. */
+	private static final float TELEPORT = 3.0F;
+	/** The Ambience areas the local player stands in also blow on wearers this near them (blocks). */
+	private static final double AREA_REACH = 24.0;
+
+	private static final Map<Integer, Wearer> WEARERS = new HashMap<>();
+	private static long lastSweep;
+
+	private static final class Wearer {
+		final ClothSim sim = new ClothSim(COLS, ROWS, WIDTH, HEIGHT);
+		final ClothWind wind = new ClothWind();
+		final ClothWind.Inputs in = new ClothWind.Inputs();
+		final ClothColliders colliders = new ClothColliders();
+		final float[] ax = new float[COLS], ay = new float[COLS], az = new float[COLS];
+		final BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+		/** Full blocks stop the cloth (a slab or fence is treated as open air). */
+		final ClothColliders.Blocks blocks = (bx, by, bz) -> {
+			ClientLevel level = Minecraft.getInstance().level;
+			if (level == null) {
+				return false;
+			}
+			probe.set(bx, by, bz);
+			return level.getBlockState(probe).isCollisionShapeFullBlock(level, probe);
+		};
+		/** The sheet's coordinates are relative to this block position, so the floats stay small. */
+		double ox, oy, oz;
+		boolean placed;
+		long lastStep, lastSeen;
+	}
+
+	private static final Matrix4f M = new Matrix4f();
+	private static final Vector3f V = new Vector3f();
+
+	private ClothCloaks() {
+	}
+
+	/**
+	 * Draws this player's cloak as cloth, if they are in the world. The pose stack is the player's (its body is posed
+	 * already). False when the cloak should be drawn the old way.
+	 */
+	public static boolean submit(PoseStack poseStack, SubmitNodeCollector collector, int light, AvatarRenderState state, PlayerModel body,
+		Identifier texture) {
+		Minecraft mc = Minecraft.getInstance();
+		ClientLevel level = mc.level;
+		if (!enabled || level == null || state.isSpectator) {
+			return false;
+		}
+		Vec3 cam = mc.gameRenderer.mainCamera().position();
+		// The torso's frame, camera-relative
+		poseStack.pushPose();
+		body.root().translateAndRotate(poseStack);
+		body.body.translateAndRotate(poseStack);
+		M.set(poseStack.last().pose());
+		poseStack.popPose();
+		// In a menu the player is drawn somewhere else entirely: compare the torso with where the player really is
+		M.transformPosition(0, 0, 0, V);
+		double tx = V.x + cam.x, ty = V.y + cam.y, tz = V.z + cam.z;
+		if (Math.abs(tx - state.x) > 1.5 || Math.abs(ty - (state.y + state.boundingBoxHeight * 0.75)) > 1.5 || Math.abs(tz - state.z) > 1.5) {
+			return false;
+		}
+
+		long now = System.nanoTime();
+		Wearer w = WEARERS.computeIfAbsent(state.id, id -> new Wearer());
+		if (w.placed && now - w.lastSeen > STALE_NS) {
+			w.placed = false;
+		}
+		w.lastSeen = now;
+		if (!w.placed || Math.abs(w.ox - state.x) > 64 || Math.abs(w.oy - state.y) > 64 || Math.abs(w.oz - state.z) > 64) {
+			w.ox = Math.floor(state.x);
+			w.oy = Math.floor(state.y);
+			w.oz = Math.floor(state.z);
+			w.placed = false;
+		}
+		float offX = (float) (w.ox - cam.x), offY = (float) (w.oy - cam.y), offZ = (float) (w.oz - cam.z);
+
+		// The shoulders: across the top of the back, from the wearer's left (+x in model space) to their right
+		float jump = 0;
+		for (int c = 0; c < COLS; c++) {
+			float mx = PIN_HALF_WIDTH - 2 * PIN_HALF_WIDTH * c / (COLS - 1);
+			M.transformPosition(mx / 16, PIN_Y / 16, PIN_Z / 16, V);
+			float x = V.x - offX, y = V.y - offY, z = V.z - offZ;
+			if (w.placed) {
+				jump = Math.max(jump, Math.abs(x - w.ax[c]) + Math.abs(y - w.ay[c]) + Math.abs(z - w.az[c]));
+			}
+			w.ax[c] = x;
+			w.ay[c] = y;
+			w.az[c] = z;
+		}
+		if (jump > TELEPORT) {
+			w.placed = false;
+		}
+		if (!w.placed) {
+			// hanging along the torso's own "down" (model +y is down)
+			M.transformDirection(0, 1, 0, V).normalize();
+			w.sim.reset(w.ax, w.ay, w.az, V.x, V.y, V.z);
+			w.placed = true;
+			w.lastStep = now;
+		}
+
+		// Once per frame (a player can be drawn twice in one frame)
+		if (now - w.lastStep > 1_000_000L) {
+			float dt = Math.min(0.05F, (now - w.lastStep) / 1e9F);
+			w.lastStep = now;
+			for (int c = 0; c < COLS; c++) {
+				w.sim.pin(c, w.ax[c], w.ay[c], w.az[c]);
+			}
+			bodyShapes(poseStack, body, w, offX, offY, offZ);
+			w.colliders.setBlocks(w.blocks, (float) w.ox, (float) w.oy, (float) w.oz);
+			weather(mc, level, state, w, dt);
+			w.sim.step(dt, w.wind, w.colliders);
+		}
+
+		// stepped once per drawn frame, so there is nothing to blend between: the current positions are drawn as they are
+		ClothMesh.submit(w.sim, w.sim.x, w.sim.y, w.sim.z, 1.0F, offX, offY, offZ, new PoseStack(), collector, texture, light,
+			OverlayTexture.NO_OVERLAY);
+		sweep(now);
+		return true;
+	}
+
+	/** The torso, legs and arms as boxes in the sheet's coordinates, posed as the player is drawn this frame. */
+	private static void bodyShapes(PoseStack poseStack, PlayerModel body, Wearer w, float offX, float offY, float offZ) {
+		ClothColliders col = w.colliders;
+		col.clear();
+		box(poseStack, body, body.body, -4, 0, -2, 4, 12, 2, col, offX, offY, offZ);
+		box(poseStack, body, body.leftLeg, -2, 0, -2, 2, 12, 2, col, offX, offY, offZ);
+		box(poseStack, body, body.rightLeg, -2, 0, -2, 2, 12, 2, col, offX, offY, offZ);
+		box(poseStack, body, body.leftArm, -1, -2, -2, 3, 10, 2, col, offX, offY, offZ);
+		box(poseStack, body, body.rightArm, -3, -2, -2, 1, 10, 2, col, offX, offY, offZ);
+	}
+
+	/** One body part's cube (pixels, in the part's frame) as an oriented box, padded. */
+	private static void box(PoseStack poseStack, PlayerModel body, ModelPart part, float x0, float y0, float z0, float x1, float y1, float z1,
+		ClothColliders col, float offX, float offY, float offZ) {
+		poseStack.pushPose();
+		body.root().translateAndRotate(poseStack);
+		part.translateAndRotate(poseStack);
+		Matrix4f m = poseStack.last().pose();
+		m.transformPosition((x0 + x1) / 32, (y0 + y1) / 32, (z0 + z1) / 32, V);
+		float cx = V.x - offX, cy = V.y - offY, cz = V.z - offZ;
+		// the part's axes, and how long a pixel is along each (the model may be scaled)
+		m.transformDirection(1, 0, 0, V);
+		float sa = V.length() / 16, ax = V.x, ay = V.y, az = V.z;
+		m.transformDirection(0, 1, 0, V);
+		float sb = V.length() / 16, bx = V.x, by = V.y, bz = V.z;
+		m.transformDirection(0, 0, 1, V);
+		float sc = V.length() / 16, cxAxis = V.x, cyAxis = V.y, czAxis = V.z;
+		poseStack.popPose();
+		float la = sa * 16, lb = sb * 16, lc = sc * 16;
+		if (la < 1e-6F || lb < 1e-6F || lc < 1e-6F) {
+			return;
+		}
+		col.addBox(cx, cy, cz, ax / la, ay / la, az / la, bx / lb, by / lb, bz / lb, cxAxis / lc, cyAxis / lc, czAxis / lc,
+			((x1 - x0) / 2 + BODY_PAD) * sa, ((y1 - y0) / 2 + BODY_PAD) * sb, ((z1 - z0) / 2 + BODY_PAD) * sc);
+	}
+
+	/** What the weather and the Ambience areas do to this wearer's cloak this frame. */
+	private static void weather(Minecraft mc, ClientLevel level, AvatarRenderState state, Wearer w, float dt) {
+		ClothWind.Inputs in = w.in;
+		float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+		BlockPos head = BlockPos.containing(state.x, state.y + state.boundingBoxHeight, state.z);
+		boolean sky = level.canSeeSky(head);
+		in.outdoors = sky ? 1 : 0;
+		in.rain = level.isRainingAt(head) ? level.getRainLevel(pt) : 0;
+		in.thunder = sky ? level.getThunderLevel(pt) : 0;
+		in.inWater = state.isInWater;
+		// The server only tells this client about its own player's areas: wearers near them feel the same air
+		boolean near = mc.player != null && mc.player.distanceToSqr(state.x, state.y, state.z) < AREA_REACH * AREA_REACH;
+		in.snow = near ? ScreenFx.areaDensity(ScreenFx.Fx.SNOW) : 0;
+		in.fire = near ? ScreenFx.areaDensity(ScreenFx.Fx.FIRE) : 0;
+		in.water = near ? ScreenFx.areaDensity(ScreenFx.Fx.WATER) : 0;
+		in.dust = near ? ScreenFx.areaDensity(ScreenFx.Fx.DUST) : 0;
+		in.mist = near ? ScreenFx.areaDensity(ScreenFx.Fx.MIST) : 0;
+		in.sand = near ? ScreenFx.areaDensity(ScreenFx.Fx.SAND) : 0;
+		w.wind.update(dt, (level.getGameTime() + pt) / 20.0F, in);
+	}
+
+	/** Forgets wearers not drawn for a while (they left, or are far away), a few times a minute. */
+	private static void sweep(long now) {
+		if (now - lastSweep < 5_000_000_000L) {
+			return;
+		}
+		lastSweep = now;
+		for (Iterator<Wearer> it = WEARERS.values().iterator(); it.hasNext();) {
+			if (now - it.next().lastSeen > FORGET_NS) {
+				it.remove();
+			}
+		}
+	}
+
+	/** Drops every sheet (world change, disconnect). */
+	public static void clear() {
+		WEARERS.clear();
+	}
+}

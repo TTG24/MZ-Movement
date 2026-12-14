@@ -1,6 +1,7 @@
 package com.mzcod.tacticalmovement.client.cosmetics;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -67,6 +68,11 @@ public final class ClothingLayer extends RenderLayer<AvatarRenderState, PlayerMo
 			return;
 		}
 		for (EquipmentClientInfo.Layer layer : assets.get(asset).getLayers(EquipmentClientInfo.LayerType.WINGS)) {
+			// In the world it is cloth (cosmetics.physics); in a menu, and with the cloth off, the rigid cloak below
+			if (ClothCloaks.submit(poseStack, collector, light, state, getParentModel(),
+				layer.getTextureLocation(EquipmentClientInfo.LayerType.WINGS))) {
+				continue;
+			}
 			poseStack.pushPose();
 			PlayerModel body = getParentModel(); // (posed for this player already: the held items rely on it too)
 			body.root().translateAndRotate(poseStack);
