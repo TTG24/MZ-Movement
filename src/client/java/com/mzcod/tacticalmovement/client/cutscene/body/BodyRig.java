@@ -285,10 +285,56 @@ public final class BodyRig {
 		return out;
 	}
 
-	/** Torso: neck, the middle of the spine, the pelvis. */
+	/** Torso: neck, the middle of the spine, the pelvis; in human mode a section every pixel, narrowed at the waist. */
 	private static Section[] torso(Joints j) {
-		return new Section[] {new Section(j.torsoTop != null ? j.torsoTop : j.neck, j.cR, j.cU, j.cF, 0), new Section(j.mid, j.mR, j.mU, j.mF, 6),
-			new Section(j.pelvis, j.pR, j.pU, j.pF, 12)};
+		Vec3 top = j.torsoTop != null ? j.torsoTop : j.neck;
+		if (!humanBody) {
+			return new Section[] {new Section(top, j.cR, j.cU, j.cF, 0), new Section(j.mid, j.mR, j.mU, j.mF, 6),
+				new Section(j.pelvis, j.pR, j.pU, j.pF, 12)};
+		}
+		Section[] s = new Section[13];
+		for (int row = 0; row <= 12; row++) {
+			boolean upper = row <= 6;
+			double t = upper ? row / 6.0 : (row - 6) / 6.0;
+			Vec3 c = upper ? top.lerp(j.mid, t) : j.mid.lerp(j.pelvis, t);
+			Vec3 r = (upper ? j.cR.lerp(j.mR, t) : j.mR.lerp(j.pR, t)).normalize();
+			Vec3 u = (upper ? j.cU.lerp(j.mU, t) : j.mU.lerp(j.pU, t)).normalize();
+			Vec3 f = (upper ? j.cF.lerp(j.mF, t) : j.mF.lerp(j.pF, t)).normalize();
+			// the right and front axes are scaled: box() and the cloth draw a section r * half-width across, f * half-depth deep
+			s[row] = new Section(c, r.scale(waistWidth(row)), u, f.scale(waistDepth(row)), row);
+		}
+		return s;
+	}
+
+	/**
+	 * Debug (/tacticaledbg human): a human torso, an hourglass: the waist narrower than the chest and the hips (the shoulders
+	 * and the hips keep the box's width, so the arms and the legs still meet it), the skin's pixels where they were.
+	 */
+	public static boolean humanBody;
+	/** The waist: how much narrower (share of the width / depth) at its narrowest row, and how far up and down it reaches. */
+	private static final float WAIST_IN_WIDTH = 0.2F, WAIST_IN_DEPTH = 0.1F, WAIST_ROW = 7.5F, WAIST_REACH = 4.5F;
+
+	/** How wide the torso is drawn at row (share of its 8 pixels): 1, or less at the waist in human mode. */
+	public static float waistWidth(float row) {
+		return 1 - WAIST_IN_WIDTH * waistBell(row);
+	}
+
+	/** How deep the torso is drawn at row (share of its 4 pixels). */
+	public static float waistDepth(float row) {
+		return 1 - WAIST_IN_DEPTH * waistBell(row);
+	}
+
+	/** 1 at the waist's narrowest row, easing (cos^2) to 0 by WAIST_REACH above and below; 0 outside human mode. */
+	private static float waistBell(float row) {
+		if (!humanBody) {
+			return 0;
+		}
+		float t = Math.abs(row - WAIST_ROW) / WAIST_REACH;
+		if (!(t < 1)) {
+			return 0;
+		}
+		float c = (float) Math.cos(Math.PI / 2 * t);
+		return c * c;
 	}
 
 	/** One arm on its own (first person): shoulder, elbow, hand, the way its front faces; its skin and sleeve. */
@@ -562,7 +608,7 @@ public final class BodyRig {
 		for (int i = 0; i < last; i++) {
 			float va = side + s[i].row, vb = side + s[i + 1].row;
 			Vec3[] t = q[i], b = q[i + 1];
-			Vec3 nf = s[i].f, nr = s[i].r;
+			Vec3 nf = s[i].f.normalize(), nr = s[i].r.normalize(); // the axes can be scaled (human mode's waist)
 			// front (+F): +R at u0+d, -R at u0+d+w
 			quad(o, t[0], u0 + d, va, t[1], u0 + d + w, va, b[1], u0 + d + w, vb, b[0], u0 + d, vb, nf);
 			// back (-F): -R at u0+2d+w, +R at u0+2d+2w

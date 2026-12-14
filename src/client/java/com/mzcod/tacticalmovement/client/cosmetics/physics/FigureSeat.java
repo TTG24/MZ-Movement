@@ -44,9 +44,9 @@ public final class FigureSeat {
 	 * with hz = 2 - CZ = 4, the pole protrusion AZ - hz = 2.25 px is the peak, and the wide semi-axes below keep q
 	 * nearly constant over the +-1 px the targets sample, so the bump stays >= 80% of the peak across that disc.
 	 */
-	private static final float CX = 1.8f;
+	private static final float CX = 1.85f;
 	private static final float CY = 9.9f;
-	private static final float CZ = 1.0f;
+	private static final float CZ = 1.1f;
 
 	/**
 	 * Semi-axes: 5.7 across, 6.25 deep, and vertically asymmetric -- 5.8 above the centre, 3.92 below. Across is
@@ -59,10 +59,10 @@ public final class FigureSeat {
 	 * ~1.4 px there and its fade slope would step ~0.26 px). The ellipsoids are far wider than the torso on
 	 * purpose: the gates below, not the ellipsoid edges, are what shape the seat.
 	 */
-	private static final float AX = 2.6f;
-	private static final float AY_UP = 2.6f;
+	private static final float AX = 2.8f;
+	private static final float AY_UP = 3.6f;
 	private static final float AY_DOWN = 1.9f;
-	private static final float AZ = 3.25f;
+	private static final float AZ = 3.4f;
 
 	/**
 	 * Blend width (px) of the smooth max between |p - c| and the ellipsoid radius R(d): even a point exactly on the
@@ -104,8 +104,8 @@ public final class FigureSeat {
 	 * moves above about row 7. The fade is wide (1.6 rows) so its steepest slope stays under the 0.25 px-per-0.1 px
 	 * smoothness bound.
 	 */
-	private static final float ROW_TOP_0 = 5.0f;
-	private static final float ROW_TOP_1 = 6.0f;
+	private static final float ROW_TOP_0 = 4.0f;
+	private static final float ROW_TOP_1 = 5.0f;
 
 	/** lift is clamped to this range (1 = rest), dx/dy to this many pixels, so a wild spring cannot ruin the seat. */
 	private static final float LIFT_MIN = 0.7f;

@@ -2,6 +2,7 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mzcod.tacticalmovement.client.cutscene.body.BodyRig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -248,6 +249,9 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 	private static void vertex(PoseStack.Pose pose, VertexConsumer vc, int light, float lx, float ly, float lz, float nx, float ny, float nz,
 		float u, float v) {
 		N.set(nx, ny, nz).normalize();
+		// the torso narrows at the waist in human mode: the figure on it narrows the same way
+		lx *= BodyRig.waistWidth(ly);
+		lz *= BodyRig.waistDepth(ly);
 		pose.pose().transformPosition(lx / 16, ly / 16, lz / 16, P);
 		pose.transformNormal(N.x, N.y, N.z, N);
 		vc.addVertex(P.x, P.y, P.z, 0xFFFFFFFF, u / 64.0F, v / 64.0F, OverlayTexture.NO_OVERLAY, light, N.x, N.y, N.z);

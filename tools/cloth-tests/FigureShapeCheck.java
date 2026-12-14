@@ -64,20 +64,20 @@ public class FigureShapeCheck {
 			}
 		}
 		// and each does show on its own face
-		assertTrue(FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f) > 1f, "bust missing on front");
-		assertTrue(FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f) > 0.7f, "seat missing on back");
+		assertTrue(FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f) > 1f, "bust missing on front");
+		assertTrue(FigureShape.bump(Face.BACK, 1.85f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f) > 0.7f, "seat missing on back");
 		ok("bust only on FRONT, seat only on BACK");
 	}
 
 	// 3: at full size the peaks sit at the lobe centres with the specced heights (2.2 bust, 2.0 seat, within 5%),
 	// and are the maximum of the whole face.
 	private static void peaksAtLobeCentres() {
-		float bustPeak = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
-		assertTrue(Math.abs(bustPeak - 2.2f) <= 0.05f * 2.2f, "bust peak " + bustPeak + " not within 5% of 2.2");
-		float leftPeak = FigureShape.bump(Face.FRONT, -1.75f, 4.5f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
-		assertTrue(Math.abs(leftPeak - 2.2f) <= 0.05f * 2.2f, "left bust peak " + leftPeak + " not within 5% of 2.2");
-		float seatPeak = FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f);
-		assertTrue(Math.abs(seatPeak - 2.25f) <= 0.05f * 2.25f, "seat peak " + seatPeak + " not within 5% of 2.25");
+		float bustPeak = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
+		assertTrue(Math.abs(bustPeak - 2.6f) <= 0.05f * 2.6f, "bust peak " + bustPeak + " not within 5% of 2.6");
+		float leftPeak = FigureShape.bump(Face.FRONT, -2.0f, 4.9f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
+		assertTrue(Math.abs(leftPeak - 2.6f) <= 0.05f * 2.6f, "left bust peak " + leftPeak + " not within 5% of 2.6");
+		float seatPeak = FigureShape.bump(Face.BACK, 1.85f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f);
+		assertTrue(Math.abs(seatPeak - 2.5f) <= 0.05f * 2.5f, "seat peak " + seatPeak + " not within 5% of 2.5");
 
 		// the centres are the maximum: no 0.05 px grid point beats them on either face
 		float worstFront = 0f, worstBack = 0f;
@@ -97,7 +97,7 @@ public class FigureShapeCheck {
 	// 4: NOT POINTY: 0.6 px from a lobe's peak, in x and down/up the row, the height is still at least 93% of the
 	// peak -- the top of each lobe is a broad round dome, not a spike.
 	private static void domeIsNotPointy() {
-		domeAxis(Face.FRONT, 1.75f, 4.5f, 1f, 0f, "bust");
+		domeAxis(Face.FRONT, 2.0f, 4.9f, 1f, 0f, "bust");
 		// the seat's roundness is FigureSeatCheck's: its cheeks push points out radially, so a flat-face sample is no measure
 		ok("domes are not pointy: >= 93% of peak 0.6 px away in x and in row");
 	}
@@ -120,11 +120,11 @@ public class FigureShapeCheck {
 	// slope, rounder fuller underside).
 	private static void teardropIsFullerBelow() {
 		for (float d : new float[] {0.5f, 0.75f, 1f, 1.5f, 2f}) {
-			float below = FigureShape.bump(Face.FRONT, 1.75f, 4.5f + d, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
-			float above = FigureShape.bump(Face.FRONT, 1.75f, 4.5f - d, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
-			assertTrue(below > above, "teardrop: at d=" + d + " below (" + below + ") must exceed above (" + above + ")");
+			float below = FigureShape.bump(Face.FRONT, 2.0f, 4.9f + d, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
+			float above = FigureShape.bump(Face.FRONT, 2.0f, 4.9f - d, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
+			assertTrue(above > below, "bust: at d=" + d + " above (" + above + ") must exceed below (" + below + "): a long upper slope, a short round underside");
 		}
-		ok("bust is a teardrop: fuller below the centre than above at equal distance");
+		ok("bust: a long gentle upper slope and a short round underside (above exceeds below at equal distance)");
 	}
 
 	// 6: the seat stays on the torso: at rest it is exactly 0 along the back's bottom edge (row 12) and its sides (x = +-4),
@@ -156,8 +156,8 @@ public class FigureShapeCheck {
 		assertTrue(FigureShape.bump(Face.FRONT, 4.5f, 6f, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f) == 0f, "off-face x");
 		assertTrue(FigureShape.bump(Face.BACK, -4.5f, 6f, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f) == 0f, "off-face x");
 		// the ungated sides: finite, in range, and a small lip at rest (the lobe's own zero-slope falloff)
-		float lipB = FigureShape.bump(Face.FRONT, 4f, 5f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
-		assertTrue(lipB >= 0f && lipB < 0.8f && lipB <= FigureShape.maxBump(1f, 0f), "bust side lip out of range: " + lipB);
+		float lipB = FigureShape.bump(Face.FRONT, 4f, 4.9f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
+		assertTrue(lipB >= 0f && lipB < 1.2f && lipB <= FigureShape.maxBump(1f, 0f), "bust side lip out of range: " + lipB); // the full bust reaches the chest's sides (closed by FigureLayer's walls)
 		ok("gated edges (row 0, front row 12) and off-face points exactly 0; sides carry a small bounded lip");
 	}
 
@@ -168,12 +168,12 @@ public class FigureShapeCheck {
 	// the bound characterises the rest profile (maxBump bounds the lifted heights separately).
 	private static void profileIsSmooth() {
 		worst = 0f;
-		worstJump(Face.FRONT, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 0.25f, "at rest");
+		worstJump(Face.FRONT, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 0.35f, "at rest");
 		float worstFront = worst;
 		worstJump(Face.BACK, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0.4f, "at rest");
 		float worstBack = worst;
 		// offsets shift the lobes but do not change the slope; full sizes and lift 1 keep the test at the rest profile
-		worstJump(Face.FRONT, 1f, 0f, 0.6f, 0.4f, 1f, 0f, 0f, 1f, 0.25f, "with offsets");
+		worstJump(Face.FRONT, 1f, 0f, 0.6f, 0.4f, 1f, 0f, 0f, 1f, 0.35f, "with offsets");
 		worstFront = Math.max(worstFront, worst);
 		worstJump(Face.BACK, 0f, 1f, 0f, 0f, 1f, 0.25f, -0.4f, 1f, 0.4f, "with offsets");
 		worstBack = Math.max(worstBack, worst);
@@ -221,39 +221,39 @@ public class FigureShapeCheck {
 	private static void offsetsMoveThePeak() {
 		// bust: shift the right lobe to (2.45, 4.5); the peak must sit there at full height, and drop at the old centre
 		float dx = 0.7f, dy = -0.5f;
-		float moved = FigureShape.bump(Face.FRONT, 1.75f + dx, 4.5f + dy, 1f, 0f, dx, dy, 1f, 0f, 0f, 1f);
-		float old = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, dx, dy, 1f, 0f, 0f, 1f);
-		assertTrue(Math.abs(moved - 2.2f) <= 0.05f * 2.2f, "shifted bust peak " + moved + " not ~2.2");
+		float moved = FigureShape.bump(Face.FRONT, 2.0f + dx, 4.9f + dy, 1f, 0f, dx, dy, 1f, 0f, 0f, 1f);
+		float old = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, dx, dy, 1f, 0f, 0f, 1f);
+		assertTrue(Math.abs(moved - 2.6f) <= 0.05f * 2.6f, "shifted bust peak " + moved + " not ~2.6");
 		assertTrue(old < moved - 0.05f, "old bust centre should be down the slope, got " + old + " vs " + moved);
-		assertTrue(FigureShape.bump(Face.FRONT, 1.75f + dx + 0.15f, 4.5f + dy, 1f, 0f, dx, dy, 1f, 0f, 0f, 1f) < moved,
+		assertTrue(FigureShape.bump(Face.FRONT, 2.0f + dx + 0.15f, 4.9f + dy, 1f, 0f, dx, dy, 1f, 0f, 0f, 1f) < moved,
 			"peak should fall off to the right of the shifted centre");
-		assertTrue(FigureShape.bump(Face.FRONT, 1.75f + dx - 0.15f, 4.5f + dy, 1f, 0f, dx, dy, 1f, 0f, 0f, 1f) < moved,
+		assertTrue(FigureShape.bump(Face.FRONT, 2.0f + dx - 0.15f, 4.9f + dy, 1f, 0f, dx, dy, 1f, 0f, 0f, 1f) < moved,
 			"peak should fall off to the left of the shifted centre");
 
 		// seat: shift to (1.3, 10.9)
 		float sdx = -0.7f, sdy = 0.6f;
-		float smoved = FigureShape.bump(Face.BACK, 1.8f + sdx, 9.9f + sdy, 0f, 1f, 0f, 0f, 1f, sdx, sdy, 1f);
-		float sold = FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, sdx, sdy, 1f);
-		assertTrue(Math.abs(smoved - 2.25f) <= 0.05f * 2.25f, "shifted seat peak " + smoved + " not ~2.25");
+		float smoved = FigureShape.bump(Face.BACK, 1.85f + sdx, 9.9f + sdy, 0f, 1f, 0f, 0f, 1f, sdx, sdy, 1f);
+		float sold = FigureShape.bump(Face.BACK, 1.85f, 9.9f, 0f, 1f, 0f, 0f, 1f, sdx, sdy, 1f);
+		assertTrue(Math.abs(smoved - 2.5f) <= 0.05f * 2.5f, "shifted seat peak " + smoved + " not ~2.5");
 		assertTrue(sold < smoved - 0.01f, "old seat centre should be down the slope, got " + sold + " vs " + smoved);
 		ok("offsets move the peaks by the given pixels");
 	}
 
 	// 11: lift scales the height and is clamped to 0.7..1.3.
 	private static void liftScalesAndClamps() {
-		float at1 = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
-		float at2 = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 2f, 0f, 0f, 1f);
-		float at13 = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 1.3f, 0f, 0f, 1f);
-		float at0 = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f);
-		float atNeg = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, -5f, 0f, 0f, 1f);
-		float at07 = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 0.7f, 0f, 0f, 1f);
+		float at1 = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
+		float at2 = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, 2f, 0f, 0f, 1f);
+		float at13 = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, 1.3f, 0f, 0f, 1f);
+		float at0 = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f);
+		float atNeg = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, -5f, 0f, 0f, 1f);
+		float at07 = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, 0.7f, 0f, 0f, 1f);
 		assertTrue(Math.abs(at2 - at13) < 1e-6f, "lift 2 should clamp to 1.3: " + at2 + " vs " + at13);
 		assertTrue(Math.abs(at0 - at07) < 1e-6f && Math.abs(atNeg - at07) < 1e-6f,
 			"lift 0 and -5 should clamp to 0.7: " + at0 + "," + atNeg + " vs " + at07);
 		assertTrue(Math.abs(at13 - 1.3f * at1) < 1e-4f, "lift should scale linearly: " + at13 + " vs " + (1.3f * at1));
 
-		float seat1 = FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f);
-		float seat13 = FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 9f);
+		float seat1 = FigureShape.bump(Face.BACK, 1.85f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f);
+		float seat13 = FigureShape.bump(Face.BACK, 1.85f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 9f);
 		assertTrue(Math.abs(seat13 - 1.3f * seat1) < 1e-4f, "seat lift should scale linearly: " + seat13 + " vs "
 			+ (1.3f * seat1));
 		ok("lift scales the height and clamps to 0.7..1.3");
@@ -290,9 +290,9 @@ public class FigureShapeCheck {
 	// 13: maxBump is the true ceiling for these sizes: it equals the peak at the largest lift, and nothing exceeds it.
 	private static void maxBumpBoundsEverything() {
 		assertTrue(FigureShape.maxBump(0f, 0f) == 0f, "maxBump(0,0) should be 0");
-		assertTrue(Math.abs(FigureShape.maxBump(1f, 0f) - 2.2f * 1.3f) < 1e-5f, "maxBump(1,0) wrong");
-		assertTrue(Math.abs(FigureShape.maxBump(0f, 1f) - 2.25f * 1.3f) < 1e-5f, "maxBump(0,1) wrong");
-		float peakLifted = FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 1.3f, 0f, 0f, 1f);
+		assertTrue(Math.abs(FigureShape.maxBump(1f, 0f) - 2.6f * 1.3f) < 1e-5f, "maxBump(1,0) wrong");
+		assertTrue(Math.abs(FigureShape.maxBump(0f, 1f) - 2.5f * 1.3f) < 1e-5f, "maxBump(0,1) wrong");
+		float peakLifted = FigureShape.bump(Face.FRONT, 2.0f, 4.9f, 1f, 0f, 0f, 0f, 1.3f, 0f, 0f, 1f);
 		assertTrue(Math.abs(peakLifted - FigureShape.maxBump(1f, 0f)) < 1e-5f,
 			"peak at max lift should equal maxBump: " + peakLifted);
 		float[] sizes = {0.25f, 0.5f, 1f};

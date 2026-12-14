@@ -626,6 +626,20 @@ public final class TacticalMovementClient implements ClientModInitializer {
 						send(ctx, "joined limbs off");
 						return 1;
 					})))
+				// /tacticaledbg human on|off: a human torso, an hourglass with a narrower waist, the skin's pixels kept (debug)
+				.then(ClientCommands.literal("human")
+					.then(ClientCommands.literal("on").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cutscene.body.BodyRig.humanBody = true;
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "human body on");
+						return 1;
+					}))
+					.then(ClientCommands.literal("off").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cutscene.body.BodyRig.humanBody = false;
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "human body off");
+						return 1;
+					})))
 				// /tacticaledbg cloth on|off: cloaks as simulated cloth, or the rigid cloak (to compare)
 				.then(ClientCommands.literal("cloth")
 					.then(ClientCommands.literal("on").executes(ctx -> {

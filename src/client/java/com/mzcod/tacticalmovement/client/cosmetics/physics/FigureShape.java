@@ -43,15 +43,15 @@ public final class FigureShape {
 	 * dome that broad can avoid). The width lets the two lobes meet just past the centre line, where the soft valley
 	 * blend leaves a centre dip dip of about 1 px.
 	 */
-	private static final float BUST_CX = 1.75f;
-	private static final float BUST_ROW = 4.5f;
-	private static final float BUST_AX = 2.65f;
-	private static final float BUST_AY_UP = 2.3f;
-	private static final float BUST_AY_DOWN = 2.7f;
-	private static final float BUST_HEIGHT = 2.2f;
+	private static final float BUST_CX = 2.0f;
+	private static final float BUST_ROW = 4.9f;
+	private static final float BUST_AX = 2.5f;
+	private static final float BUST_AY_UP = 2.8f;
+	private static final float BUST_AY_DOWN = 2.1f;
+	private static final float BUST_HEIGHT = 2.6f;
 
 	/** The seat's peak (pixels at size 1, lift 1): FigureSeat's cheeks, for maxBump. */
-	private static final float SEAT_HEIGHT = 2.25f;
+	private static final float SEAT_HEIGHT = 2.5f;
 	/** Scratch for FigureSeat.displace (drawing is single-threaded). */
 	private static final float[] SEAT_OUT = new float[3];
 
