@@ -50,17 +50,10 @@ public final class FigureShape {
 	private static final float BUST_AY_DOWN = 2.7f;
 	private static final float BUST_HEIGHT = 2.2f;
 
-	/**
-	 * The seat lobes: two full cheeks 2.6 px out at size 1, low and wide like a real seat: centred at x = +-1.9, row 9.8,
-	 * semi-axes 2.3 across and 2.0 tall (wider than tall), spanning rows 7.8..11.8. The owner wants the seat on the torso
-	 * only, so the back face also fades to 0 at its bottom edge and its sides (edgeGate), where the cheeks' outer and
-	 * lower edges round off.
-	 */
-	private static final float SEAT_CX = 1.85f;
-	private static final float SEAT_ROW = 9.9f;
-	private static final float SEAT_AX = 2.1f;
-	private static final float SEAT_AY = 1.8f;
-	private static final float SEAT_HEIGHT = 2.4f;
+	/** The seat's peak (pixels at size 1, lift 1): FigureSeat's cheeks, for maxBump. */
+	private static final float SEAT_HEIGHT = 2.25f;
+	/** Scratch for FigureSeat.displace (drawing is single-threaded). */
+	private static final float[] SEAT_OUT = new float[3];
 
 	/** Half-width of the torso face and its row span; a lobe is clipped to exactly nothing outside this box. */
 	private static final float FACE_HALF_X = 4.0f;
@@ -148,14 +141,11 @@ public final class FigureShape {
 			if (h == 0f) {
 				return 0f; // the seat is the only thing on the back
 			}
-			cx = SEAT_CX;
-			cy = SEAT_ROW;
-			ax = SEAT_AX;
-			ayUp = SEAT_AY;
-			ayDown = SEAT_AY;
-			height = h * SEAT_HEIGHT * saneLift(seatLift);
-			dx = saneOffset(seatDx);
-			dy = saneOffset(seatDy);
+			// The seat is FigureSeat's two round cheeks (3D, wrapping onto the hips' sides); on the back face this is how far
+			// a point of it stands out along the face's normal.
+			FigureSeat.displace(vx, vy, 2f, h, seatDx, seatDy, seatLift, SEAT_OUT);
+			float out = SEAT_OUT[2] - 2f;
+			return Float.isFinite(out) && out > 0f ? out : 0f;
 		}
 
 		// Two lobes, mirrored in x; the larger wins where they meet, softened over the face's valley blend so the

@@ -31,6 +31,20 @@ public abstract class PlayerModelElbowMixin implements com.mzcod.tacticalmovemen
 		return this.slim;
 	}
 
+	/** Who the model was last posed for, so the rigged body knows what they wear (PlayerRig). */
+	@org.spongepowered.asm.mixin.Unique
+	private AvatarRenderState tacticalMovement$posedFor;
+
+	@Override
+	public AvatarRenderState tacticalMovement$posedFor() {
+		return this.tacticalMovement$posedFor;
+	}
+
+	@Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V", at = @At("HEAD"))
+	private void tacticalMovement$rememberState(AvatarRenderState state, CallbackInfo ci) {
+		this.tacticalMovement$posedFor = state;
+	}
+
 	@Inject(method = "createMesh", at = @At("RETURN"))
 	private static void tacticalMovement$addElbows(CubeDeformation deformation, boolean slim, CallbackInfoReturnable<MeshDefinition> cir) {
 		PartDefinition root = cir.getReturnValue().getRoot();

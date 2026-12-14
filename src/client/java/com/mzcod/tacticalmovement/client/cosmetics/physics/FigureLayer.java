@@ -58,10 +58,14 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 		boolean jacket = state.showJacket;
 		collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(skin), (pose, vc) -> {
 			face(pose, vc, light, FigureShape.Face.FRONT, 0, 20);
-			face(pose, vc, light, FigureShape.Face.BACK, 0, 20);
+			if (Figure.hasSeat()) {
+				seat(pose, vc, light, 0, 20);
+			}
 			if (jacket) {
 				face(pose, vc, light, FigureShape.Face.FRONT, 0.25F, 36);
-				face(pose, vc, light, FigureShape.Face.BACK, 0.25F, 36);
+				if (Figure.hasSeat()) {
+					seat(pose, vc, light, 0.25F, 36);
+				}
 			}
 		});
 		poseStack.popPose();
@@ -119,6 +123,95 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 				}
 			}
 		}
+	}
+
+	/** The seat's three faces: the back, and the back halves of the right and left sides (the hips). */
+	private static final int BACK = 0, RIGHT = 1, LEFT = 2;
+	private static final float[] SEAT_A = new float[3], SEAT_B = new float[3], SEAT_C = new float[3], SEAT_D = new float[3];
+	private static final float[] NA = new float[3], NB = new float[3], NC = new float[3], ND = new float[3];
+
+	/**
+	 * The seat (Figure.seat: two round cheeks that wrap onto the sides of the hips) over the back of the torso and the back
+	 * halves of its sides, in the skin (inflate 0: the body, 0.25 with v0 36: the jacket layer). Each point of the torso's
+	 * surface is moved where the seat puts it; the back and side faces move the shared corner points identically, so they
+	 * meet with no gap. Cells the seat leaves alone are not drawn (the body's own box is there).
+	 */
+	private static void seat(PoseStack.Pose pose, VertexConsumer vc, int light, float inflate, float v0) {
+		for (int f = BACK; f <= LEFT; f++) {
+			float aMin = f == BACK ? -4 : 0, aMax = f == BACK ? 4 : 2;
+			for (float row = 6; row < 12; row += STEP) {
+				for (float a = aMin; a < aMax; a += STEP) {
+					boolean ma = seatPoint(f, a, row, inflate, SEAT_A), mb = seatPoint(f, a + STEP, row, inflate, SEAT_B);
+					boolean mc = seatPoint(f, a + STEP, row + STEP, inflate, SEAT_C), md = seatPoint(f, a, row + STEP, inflate, SEAT_D);
+					if (!ma && !mb && !mc && !md) {
+						continue;
+					}
+					seatNormal(f, a, row, inflate, NA);
+					seatNormal(f, a + STEP, row, inflate, NB);
+					seatNormal(f, a + STEP, row + STEP, inflate, NC);
+					seatNormal(f, a, row + STEP, inflate, ND);
+					seatVertex(pose, vc, light, f, a, row, v0, SEAT_A, NA);
+					seatVertex(pose, vc, light, f, a + STEP, row, v0, SEAT_B, NB);
+					seatVertex(pose, vc, light, f, a + STEP, row + STEP, v0, SEAT_C, NC);
+					seatVertex(pose, vc, light, f, a, row + STEP, v0, SEAT_D, ND);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Where the point a across face f (back: x -4..4 toward the wearer's right; sides: z 0..2 toward the back) at row goes,
+	 * in the part's frame (pixels: the player's right is -x, back is +z), drawn PROUD off the surface and inflated for the
+	 * outer layer. True if the seat moved it.
+	 */
+	private static boolean seatPoint(int f, float a, float row, float inflate, float[] out) {
+		float x = f == BACK ? a : f == RIGHT ? 4 : -4;
+		float z = f == BACK ? 2 : a;
+		Figure.seat(x, row, z, out);
+		boolean moved = out[0] != x || out[1] != row || out[2] != z;
+		float grow = inflate + PROUD;
+		// grow the box the way the outer layer grows it, so the faces still meet at the corners
+		float ox = out[0] + (f == BACK ? x / 4 * grow : Math.signum(x) * grow);
+		float oz = out[2] + (f == BACK ? grow : z / 2 * grow);
+		out[0] = -ox; // the part's frame has the player's right at -x
+		out[2] = oz;
+		return moved;
+	}
+
+	/** The surface normal at a seat point, from its neighbours, pointing out of the body (the part's frame). */
+	private static void seatNormal(int f, float a, float row, float inflate, float[] n) {
+		float[] p = new float[3], q = new float[3], r = new float[3], t = new float[3];
+		seatPoint(f, a - 0.1F, row, inflate, p);
+		seatPoint(f, a + 0.1F, row, inflate, q);
+		seatPoint(f, a, row - 0.1F, inflate, r);
+		seatPoint(f, a, row + 0.1F, inflate, t);
+		float ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2];
+		float wx = t[0] - r[0], wy = t[1] - r[1], wz = t[2] - r[2];
+		float nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+		// out of the body: +z on the back, the wearer's right (-x in this frame) on the right side, +x on the left
+		float ox = f == RIGHT ? -1 : f == LEFT ? 1 : 0, oz = f == BACK ? 1 : 0;
+		if (nx * ox + nz * oz < 0) {
+			nx = -nx;
+			ny = -ny;
+			nz = -nz;
+		}
+		float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+		if (!(len > 1e-6F)) {
+			n[0] = ox;
+			n[1] = 0;
+			n[2] = oz;
+			return;
+		}
+		n[0] = nx / len;
+		n[1] = ny / len;
+		n[2] = nz / len;
+	}
+
+	/** One seat vertex, skinned like the torso box: back u 32..40, right side u 16 (back) .. 20, left side u 32 (back) .. 28. */
+	private static void seatVertex(PoseStack.Pose pose, VertexConsumer vc, int light, int f, float a, float row, float v0, float[] p,
+		float[] n) {
+		float u = f == BACK ? 32 + (a + 4) : f == RIGHT ? 16 + (2 - a) : 28 + (a + 2);
+		vertex(pose, vc, light, p[0], p[1], p[2], n[0], n[1], n[2], u, v0 + row);
 	}
 
 	private static void corner(PoseStack.Pose pose, VertexConsumer vc, int light, FigureShape.Face face, float inflate, float v0, float x,

@@ -294,20 +294,20 @@ public class FigureCollidersCheck {
 		m[5] = S;   // col1 = S * (0, 1, 0)
 		m[8] = S;   // col2 = S * (1, 0, 0): local +z goes to world +x
 		m[15] = 1;
-		float b = FigureShape.bump(FigureShape.Face.BACK, -1.9f, 9.8f, 0, 1, 0, 0, 1, 0, 0, 1);
-		if (Math.abs(b - 2.4f) > 0.1f) {
-			throw new AssertionError("rotatedMatrixTransforms: expected the seat peak at 2.4, got " + b);
+		float b = FigureShape.bump(FigureShape.Face.BACK, -1.8f, 9.4f, 0, 1, 0, 0, 1, 0, 0, 1);
+		if (Math.abs(b - 2.25f) > 0.1f) {
+			throw new AssertionError("rotatedMatrixTransforms: expected the seat peak at 2.25, got " + b);
 		}
-		float[][] pts = { { 1.9f, 9.8f, 2 + b }, { 1.9f, 9.8f, 2 + b - 0.35f } };
+		float[][] pts = { { 1.8f, 9.4f, 2 + b }, { 1.8f, 9.4f, 2 + b - 0.35f } };
 		float[][] fin = collide(m, 0, 1, 0, 0, 1, 0, 0, 1, pts);
 		// world x = S * local z: both points must end at the surface (2 + b) less the 0.15 tolerance.
 		if (fin[0][0] < (2 + b - TOL) * S || fin[1][0] < (2 + b - 0.35f) * S + (0.35f - TOL) * S) {
 			throw new AssertionError("rotatedMatrixTransforms: not transformed or not cleared (x=" + fin[0][0]
 					+ "/" + fin[1][0] + ", want >= " + ((2 + b - TOL) * S) + ")");
 		}
-		// And the rotation really happened: world z = -S * local x = -1.9S for both, unchanged by the radial push
+		// And the rotation really happened: world z = -S * local x = -1.8S for both, unchanged by the radial push
 		// being mostly along world +x.
-		if (Math.abs(fin[1][2] - (-1.9f * S)) > 0.1f * S) {
+		if (Math.abs(fin[1][2] - (-1.8f * S)) > 0.1f * S) {
 			throw new AssertionError("rotatedMatrixTransforms: wrong axis mapping (z=" + fin[1][2] + ")");
 		}
 		ok("rotatedMatrixTransforms");

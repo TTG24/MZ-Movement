@@ -375,8 +375,8 @@ public final class BodyRig {
 		Section[] torso = torso(j);
 		// the torso's bottom joins the legs when the limbs are joined: no cap there
 		if (!p.hideBody) {
-			box(o, torso, 8, 8, 4, 16, 16, 0, true, !joinLimbs);
-			if (s.jacket()) {
+			box(o, torso, 8, 8, 4, 16, 16, -torsoInset, true, !joinLimbs);
+			if (s.jacket() && torsoInset == 0) {
 				box(o, torso, 8, 8, 4, 16, 32, 0.25F, true, !joinLimbs);
 			}
 		}
@@ -410,18 +410,18 @@ public final class BodyRig {
 		Section[] legL = legSections(j, false);
 		boolean legTop = !joinLimbs;
 		if (!p.hideLegR) {
-			box(o, legR, 4, 4, 4, 0, 16, 0, legTop, true);
-			if (s.pantsR()) {
+			box(o, legR, 4, 4, 4, 0, 16, -legInset, legTop, true);
+			if (s.pantsR() && legInset == 0) {
 				box(o, legR, 4, 4, 4, 0, 32, 0.25F, legTop, true);
 			}
 		}
 		if (!p.hideLegL) {
 			if (s.mirrorLeft()) {
-				box(o, mirror(legL), 4, 4, 4, 0, 16, 0, legTop, true);
+				box(o, mirror(legL), 4, 4, 4, 0, 16, -legInset, legTop, true);
 			} else {
-				box(o, legL, 4, 4, 4, 16, 48, 0, legTop, true);
+				box(o, legL, 4, 4, 4, 16, 48, -legInset, legTop, true);
 			}
-			if (s.pantsL()) {
+			if (s.pantsL() && legInset == 0) {
 				box(o, legL, 4, 4, 4, 0, 48, 0.25F, legTop, true);
 			}
 		}
@@ -434,6 +434,8 @@ public final class BodyRig {
 	 * them over JOIN_ROWS pixels, the way the elbow and knee bend.
 	 */
 	public static boolean joinLimbs;
+	/** Pixels the torso / legs are drawn smaller this draw (set by PlayerRig under a cloth shirt or pants, else 0). */
+	public static float torsoInset, legInset;
 	/** How many pixels down a limb the bend from the body's frame into the limb's own takes. */
 	public static final float JOIN_ROWS = 4;
 

@@ -35,6 +35,10 @@ public final class GarmentPhysics {
 	private static final float FIGURE_STEP_PIXELS = 1.0F;
 	/** On the debug figure the cloth may hang this share of its usual distance from the body (fitted, not bloated). */
 	private static final float FIGURE_FIT = 0.5F;
+	/** Pant legs: sway relative to the leg dies three times as fast as other cloth's (SkinCloth.relativeDamping 10). */
+	private static final float LEG_RELATIVE_DAMPING = 30F;
+	/** Pant legs may hang this share of their usual distance from the leg, so a cuff cannot ride up off it. */
+	private static final float LEG_FIT = 0.7F;
 	/** How far around a grid point (share of the grid step) the cloth must clear the figure: half a step each way covers
 	 * the curve between grid points without lifting the cloth far past the shape. */
 	private static final float COVER = 0.5F;
@@ -107,6 +111,11 @@ public final class GarmentPhysics {
 	 * Draws this clothing piece as cloth. False when it should be drawn the rigid way (shoes, a menu, the cloth off, no
 	 * player known).
 	 */
+	/** Whether this player wears a cosmetic shirt (or pants) that is drawn as cloth in the world. */
+	public static boolean wearsCloth(AvatarRenderState state, boolean shirt) {
+		return ClothCloaks.enabled && !state.isSpectator && Clothing.asset(shirt ? state.chestEquipment : state.legsEquipment) != null;
+	}
+
 	public static boolean draw(PoseStack.Pose pose, VertexConsumer vc, BodyRig.Joints j, boolean[] show, ClothingModel model, int light,
 		int overlay, int color) {
 		ClothingModel.Piece piece = model.piece();
@@ -154,6 +163,14 @@ public final class GarmentPhysics {
 					t.rowPx[r] = GarmentSurface.rowPixels(sections, n, rows, r) - GarmentSurface.rowPixels(sections, n, rows, 0);
 				}
 				profile(t, part, garment);
+				if (part.body() == BodyRig.GarmentPart.LEG_R || part.body() == BodyRig.GarmentPart.LEG_L) {
+					// Pant legs follow the leg closely: a striding leg swings back faster than a loose cuff can follow, and the
+					// lagging cuff uncovered the leg under it (it looked like the skin clipping through the pants)
+					t.sim.relativeDamping = LEG_RELATIVE_DAMPING;
+					for (int i = 0; i < t.sim.maxDist.length; i++) {
+						t.sim.maxDist[i] *= LEG_FIT;
+					}
+				}
 				if (curvy) {
 					// and it sits closer: half the room to hang away from the body, so it reads as fitted, not bloated
 					for (int i = 0; i < t.sim.maxDist.length; i++) {
@@ -244,6 +261,12 @@ public final class GarmentPhysics {
 					b = cover(FigureShape.Face.FRONT, 4 - 8.0F * (c - k[0]) / (k[1] - k[0]), row, step);
 				} else if (c >= k[2] && c <= k[3] && k[3] > k[2]) {
 					b = cover(FigureShape.Face.BACK, -4 + 8.0F * (c - k[2]) / (k[3] - k[2]), row, step);
+				} else if (c > k[1] && c < k[2]) {
+					// the left side (the wearer's left, x = -4), from the front (z -2) to the back (z 2): the seat wraps onto the hip
+					b = sideCover(-1, -2 + 4.0F * (c - k[1]) / (k[2] - k[1]), row, step);
+				} else if (c > k[3]) {
+					// the right side (x = 4), from the back (z 2) round to the front (z -2)
+					b = sideCover(1, 2 - 4.0F * (c - k[3]) / (t.cols - k[3]), row, step);
 				} else {
 					continue;
 				}
@@ -255,6 +278,23 @@ public final class GarmentPhysics {
 				}
 			}
 		}
+	}
+
+	private static final float[] SIDE_OUT = new float[3];
+
+	/** How far the seat pushes a side of the hips out (pixels) at depth z and row, cleared like cover() over the grid spacing. */
+	private static float sideCover(int sign, float z, float row, float step) {
+		if (!Figure.hasSeat()) {
+			return 0;
+		}
+		float h = step * COVER, best = 0;
+		for (int i = -2; i <= 2; i++) {
+			for (int j = -2; j <= 2; j++) {
+				Figure.seat(4 * sign, row + j * h / 2, z + i * h / 2, SIDE_OUT);
+				best = Math.max(best, Math.abs(SIDE_OUT[0]) - 4);
+			}
+		}
+		return best;
 	}
 
 	/**

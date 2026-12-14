@@ -17,7 +17,13 @@ public final class PlayerRig {
 	/** Whether a player model is slim-armed (the model's own flag). */
 	public interface SlimAccess {
 		boolean tacticalMovement$slim();
+
+		/** The state the model was last posed for (null before the first pose). */
+		net.minecraft.client.renderer.entity.state.AvatarRenderState tacticalMovement$posedFor();
 	}
+
+	/** How much smaller (pixels) the skin is drawn under a cloth shirt or pants, so the cloth always has room over it. */
+	private static final float UNDER_CLOTH_INSET = 0.25F;
 
 	public static boolean enabled = true;
 
@@ -103,7 +109,19 @@ public final class PlayerRig {
 				BodyRig.drawClothing(poseStack.last(), vc, j, show, clothing.piece(), light, overlay, color);
 			}
 		} else {
-			BodyRig.drawPlayer(poseStack.last(), vc, j, show, light, overlay, color);
+			// Under a cloth shirt or pants the skin (and its outer layer) would poke through the cloth wherever the cloth lags
+			// the body (a swinging cuff, a hem): draw it a little smaller there, and leave its outer layer out
+			net.minecraft.client.renderer.entity.state.AvatarRenderState state = m instanceof SlimAccess a ? a.tacticalMovement$posedFor() : null;
+			boolean shirt = state != null && com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.wearsCloth(state, true);
+			boolean pants = state != null && com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.wearsCloth(state, false);
+			BodyRig.torsoInset = shirt || pants ? UNDER_CLOTH_INSET : 0;
+			BodyRig.legInset = pants ? UNDER_CLOTH_INSET : 0;
+			try {
+				BodyRig.drawPlayer(poseStack.last(), vc, j, show, light, overlay, color);
+			} finally {
+				BodyRig.torsoInset = 0;
+				BodyRig.legInset = 0;
+			}
 		}
 		return true;
 	}

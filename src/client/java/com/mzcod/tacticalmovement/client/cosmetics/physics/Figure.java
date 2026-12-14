@@ -63,6 +63,20 @@ public final class Figure {
 			JIGGLE.lift(FigureJiggle.Part.SEAT));
 	}
 
+	/**
+	 * Where a point of the torso's surface goes with the seat (pixels; x toward the wearer's right, row down, z toward the
+	 * back), with this frame's bounce: FigureSeat, so the seat wraps round onto the sides of the hips.
+	 */
+	public static void seat(float x, float row, float z, float[] out) {
+		FigureSeat.displace(x, row, z, on ? hips : 0, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
+			JIGGLE.lift(FigureJiggle.Part.SEAT), out);
+	}
+
+	/** Whether the seat is on (hips above 0). */
+	public static boolean hasSeat() {
+		return on && hips > 0;
+	}
+
 	private static final float[] TORSO16 = new float[16];
 	private static final Matrix4f SCRATCH = new Matrix4f();
 
