@@ -64,17 +64,26 @@ public final class Figure {
 	}
 
 	/**
-	 * Where a point of the torso's surface goes with the seat (pixels; x toward the wearer's right, row down, z toward the
-	 * back), with this frame's bounce: FigureSeat, so the seat wraps round onto the sides of the hips.
+	 * Where a point of the torso's surface goes with the figure (pixels; x toward the wearer's right, row down, z toward
+	 * the back), with this frame's bounce: the bust (FigureLobes.BUST) on the front and the seat (FigureLobes.SEAT) on the
+	 * back, both round and wrapping onto the torso's sides. Points neither reaches come back exactly unchanged.
 	 */
-	public static void seat(float x, float row, float z, float[] out) {
-		FigureSeat.displace(x, row, z, on ? hips : 0, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
+	public static void body(float x, float row, float z, float[] out) {
+		out[0] = x;
+		out[1] = row;
+		out[2] = z;
+		if (!on) {
+			return;
+		}
+		FigureLobes.BUST.add(x, row, z, bust, JIGGLE.dx(FigureJiggle.Part.BUST), JIGGLE.dy(FigureJiggle.Part.BUST),
+			JIGGLE.lift(FigureJiggle.Part.BUST), out);
+		FigureLobes.SEAT.add(x, row, z, hips, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
 			JIGGLE.lift(FigureJiggle.Part.SEAT), out);
 	}
 
-	/** Whether the seat is on (hips above 0). */
-	public static boolean hasSeat() {
-		return on && hips > 0;
+	/** Whether the figure is on (bust or hips above 0). */
+	public static boolean hasFigure() {
+		return on && (bust > 0 || hips > 0);
 	}
 
 	private static final float[] TORSO16 = new float[16];

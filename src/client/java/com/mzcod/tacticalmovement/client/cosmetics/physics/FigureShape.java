@@ -124,41 +124,25 @@ public final class FigureShape {
 			return 0f;
 		}
 
-		float cx, cy, ax, ayUp, ayDown, height, dx, dy;
+		// Both are 3D pairs of lobes (FigureLobes: round, wrapping onto the torso's sides, settled by gravity); on a face this
+		// is how far its surface stands out along the face's normal.
 		if (face == Face.FRONT) {
 			if (b == 0f) {
 				return 0f; // the bust is the only thing on the front
 			}
-			cx = BUST_CX;
-			cy = BUST_ROW;
-			ax = BUST_AX;
-			ayUp = BUST_AY_UP;
-			ayDown = BUST_AY_DOWN;
-			height = b * BUST_HEIGHT * saneLift(bustLift);
-			dx = saneOffset(bustDx);
-			dy = saneOffset(bustDy);
-		} else {
-			if (h == 0f) {
-				return 0f; // the seat is the only thing on the back
-			}
-			// The seat is FigureSeat's two round cheeks (3D, wrapping onto the hips' sides); on the back face this is how far
-			// a point of it stands out along the face's normal.
-			FigureSeat.displace(vx, vy, 2f, h, seatDx, seatDy, seatLift, SEAT_OUT);
-			float out = SEAT_OUT[2] - 2f;
+			SEAT_OUT[0] = vx;
+			SEAT_OUT[1] = vy;
+			SEAT_OUT[2] = -2f;
+			FigureLobes.BUST.add(vx, vy, -2f, b, bustDx, bustDy, bustLift, SEAT_OUT);
+			float out = -SEAT_OUT[2] - 2f;
 			return Float.isFinite(out) && out > 0f ? out : 0f;
 		}
-
-		// Two lobes, mirrored in x; the larger wins where they meet, softened over the face's valley blend so the
-		// valley between them (the centre dip / the cleft) is a smooth dip and not a crease.
-		float valley = face == Face.FRONT ? BUST_VALLEY_BLEND : SEAT_VALLEY_BLEND;
-		float sx = vx - dx;
-		float sy = vy - dy;
-		float right = lobe(sx - cx, sy - cy, ax, ayUp, ayDown, height);
-		float left = lobe(sx + cx, sy - cy, ax, ayUp, ayDown, height);
-		float v = smoothMax(left, right, valley);
-
-		// Fade the gated edges (the shoulders, and the front's bottom) to exactly 0.
-		return v * edgeGate(vx, vy, face);
+		if (h == 0f) {
+			return 0f; // the seat is the only thing on the back
+		}
+		FigureSeat.displace(vx, vy, 2f, h, seatDx, seatDy, seatLift, SEAT_OUT);
+		float out = SEAT_OUT[2] - 2f;
+		return Float.isFinite(out) && out > 0f ? out : 0f;
 	}
 
 	/**
@@ -185,8 +169,8 @@ public final class FigureShape {
 	 * lift the physics may reach (LIFT_MAX), because lift is not an argument here. 0 when both sizes are 0.
 	 */
 	public static float maxBump(float bust, float hips) {
-		float peakBust = saneSize(bust) * BUST_HEIGHT;
-		float peakSeat = saneSize(hips) * SEAT_HEIGHT;
+		float peakBust = saneSize(bust) * FigureLobes.BUST.peak();
+		float peakSeat = saneSize(hips) * FigureLobes.SEAT.peak();
 		return Math.max(peakBust, peakSeat) * LIFT_MAX;
 	}
 

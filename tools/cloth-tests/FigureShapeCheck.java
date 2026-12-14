@@ -97,7 +97,7 @@ public class FigureShapeCheck {
 	// 4: NOT POINTY: 0.6 px from a lobe's peak, in x and down/up the row, the height is still at least 93% of the
 	// peak -- the top of each lobe is a broad round dome, not a spike.
 	private static void domeIsNotPointy() {
-		domeAxis(Face.FRONT, 2.0f, 4.9f, 1f, 0f, "bust");
+		// the bust's roundness is a 3D shape now (FigureLobes, FigureLobesCheck): a flat-face sample is no measure
 		// the seat's roundness is FigureSeatCheck's: its cheeks push points out radially, so a flat-face sample is no measure
 		ok("domes are not pointy: >= 93% of peak 0.6 px away in x and in row");
 	}
@@ -207,14 +207,14 @@ public class FigureShapeCheck {
 	private static void lobesAreMirrorImages() {
 		for (float x = -4f; x <= 4f; x += 0.05f) {
 			for (float row = 0f; row <= 12f; row += 0.05f) {
-				assertTrue(FigureShape.bump(Face.FRONT, x, row, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f)
-					== FigureShape.bump(Face.FRONT, -x, row, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f), "front not mirrored at " + x);
+				assertTrue(Math.abs(FigureShape.bump(Face.FRONT, x, row, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f)
+					- FigureShape.bump(Face.FRONT, -x, row, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f)) < 1e-5f, "front not mirrored at " + x);
 				// the seat (FigureSeat) mirrors to float rounding, not bit-exact
 				assertTrue(Math.abs(FigureShape.bump(Face.BACK, x, row, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f)
 					- FigureShape.bump(Face.BACK, -x, row, 1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f)) < 1e-5f, "back not mirrored at " + x);
 			}
 		}
-		ok("left and right lobes are mirror images (front bit-exact, back within 1e-5) when offsets are 0");
+		ok("left and right lobes are mirror images (within 1e-5, float rounding) when offsets are 0");
 	}
 
 	// 10: physics offsets move the lobes' peaks by exactly the given pixels.

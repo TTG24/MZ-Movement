@@ -36,10 +36,8 @@ public final class GarmentPhysics {
 	private static final float FIGURE_STEP_PIXELS = 0.5F;
 	/** On the debug figure the cloth may hang this share of its usual distance from the body (it hugs the figure). */
 	private static final float FIGURE_FIT = 0.3F;
-	/** Extra room (pixels) the cloth keeps over the seat, so its straight grid edges clear the round cheeks. */
-	private static final float SEAT_MARGIN = 0.4F;
-	/** Extra room (pixels) the cloth keeps over the bust, so its grid edges clear the curve and the skin never shows. */
-	private static final float BUST_MARGIN = 0.25F;
+	/** Extra room (pixels) the cloth keeps over the bust and the seat, so its straight grid edges clear the round shapes. */
+	private static final float SHAPE_MARGIN = 0.35F;
 	/** How far either side (pixels) the cloth over the seat looks for its highest point, to bridge the cleft. */
 	private static final float BRIDGE_PX = 1.5F;
 	/** On the debug figure the cloth's pull back onto the body is this much firmer. */
@@ -48,9 +46,6 @@ public final class GarmentPhysics {
 	private static final float LEG_RELATIVE_DAMPING = 30F;
 	/** Pant legs may hang this share of their usual distance from the leg, so a cuff cannot ride up off it. */
 	private static final float LEG_FIT = 0.7F;
-	/** How far around a grid point (share of the grid step) the cloth must clear the figure: half a step each way covers
-	 * the curve between grid points without lifting the cloth far past the shape. */
-	private static final float COVER = 0.35F;
 	/** Not drawn for longer than this: the garment snaps onto the body instead of stepping from where it was left. */
 	private static final long GAP_NS = 250_000_000L;
 	private static final long FORGET_NS = 20_000_000_000L;
@@ -262,33 +257,30 @@ public final class GarmentPhysics {
 	 * from the +R corner (x = 4) to -R (x = -4); back columns from -R to +R.
 	 */
 	private static void figure(Tube t, float step, float[] sections, int n) {
+		// Every point of the torso's cloth goes where the figure puts the skin under it (Figure.body: the bust and the seat,
+		// round and wrapping onto the sides). Columns run round the box: the front from the wearer's right (x 4) to left,
+		// the left side from the front (z -2) to the back, the back from left to right, the right side back to front.
 		int[] k = t.corners;
 		for (int r = 0; r < t.rows; r++) {
 			float row = t.rowPx[r];
 			for (int c = 0; c < t.cols; c++) {
-				float b;
+				float x, z;
 				if (c >= k[0] && c <= k[1] && k[1] > k[0]) {
-					b = cover(FigureShape.Face.FRONT, 4 - 8.0F * (c - k[0]) / (k[1] - k[0]), row, step);
+					x = 4 - 8.0F * (c - k[0]) / (k[1] - k[0]);
+					z = -2;
+				} else if (c > k[1] && c < k[2]) {
+					x = -4;
+					z = -2 + 4.0F * (c - k[1]) / (k[2] - k[1]);
+				} else if (c >= k[2] && c <= k[3] && k[3] > k[2]) {
+					x = -4 + 8.0F * (c - k[2]) / (k[3] - k[2]);
+					z = 2;
+				} else if (c > k[3]) {
+					x = 4;
+					z = 2 - 4.0F * (c - k[3]) / (t.cols - k[3]);
 				} else {
-					// The seat moves the skin out from its cheeks' centres (sideways and up/down as well as out), so the cloth
-					// over it is moved exactly the same way: the back from the wearer's left (x -4) to right, the left side
-					// from the front (z -2) to the back, the right side from the back round to the front
-					if (c >= k[2] && c <= k[3] && k[3] > k[2]) {
-						seatRest(t, r * t.cols + c, -4 + 8.0F * (c - k[2]) / (k[3] - k[2]), row, 2, sections, n);
-					} else if (c > k[1] && c < k[2]) {
-						seatRest(t, r * t.cols + c, -4, row, -2 + 4.0F * (c - k[1]) / (k[2] - k[1]), sections, n);
-					} else if (c > k[3]) {
-						seatRest(t, r * t.cols + c, 4, row, 2 - 4.0F * (c - k[3]) / (t.cols - k[3]), sections, n);
-					}
 					continue;
 				}
-				if (b > 0) {
-					b += BUST_MARGIN * Math.min(1, b);
-					int i = r * t.cols + c;
-					t.mx[i] += t.mnx[i] * b / 16;
-					t.my[i] += t.mny[i] * b / 16;
-					t.mz[i] += t.mnz[i] * b / 16;
-				}
+				shapeRest(t, r * t.cols + c, x, row, z, sections, n);
 			}
 		}
 	}
@@ -296,26 +288,35 @@ public final class GarmentPhysics {
 	private static final float[] SEAT_D = new float[3];
 
 	/**
-	 * Moves the cloth's rest point i the way the seat moves the skin under it (Figure.seat at the torso point x across, row
-	 * down, z toward the back), in the torso's own frame at that row, plus SEAT_MARGIN out along the cloth's normal where the
-	 * seat is, so the grid's straight edges between points still clear the round cheeks.
+	 * Moves the cloth's rest point i the way the figure moves the skin under it (Figure.body at the torso point x across,
+	 * row down, z toward the back), in the torso's own frame at that row, plus SHAPE_MARGIN out along the cloth's normal
+	 * where the figure is, so the grid's straight edges between points still clear the round shapes.
 	 */
-	private static void seatRest(Tube t, int i, float x, float row, float z, float[] sections, int n) {
-		if (!Figure.hasSeat()) {
+	private static void shapeRest(Tube t, int i, float x, float row, float z, float[] sections, int n) {
+		if (!Figure.hasFigure()) {
 			return;
 		}
-		Figure.seat(x, row, z, SEAT_D);
+		Figure.body(x, row, z, SEAT_D);
 		float dX = SEAT_D[0] - x, dRow = SEAT_D[1] - row, dZ = SEAT_D[2] - z;
-		if (z >= 2) {
-			// Fabric bridges the cleft between the cheeks instead of following the skin down into it: over the back the
-			// cloth stands as far out as the seat does anywhere within BRIDGE_PX either side (otherwise, walking, the cloth's
-			// straight grid edges out of the cleft cut under the next cheek and the skin showed)
+		if (z >= 2 || z <= -2) {
+			// Fabric bridges the dip between the two lobes (the centre dip, the cleft) instead of following the skin down into
+			// it: over the front and the back the cloth stands as far out as the figure does anywhere within BRIDGE_PX either
+			// side (otherwise its straight grid edges out of the dip cut under the next lobe and the skin showed)
+			float sign = z > 0 ? 1 : -1;
 			for (int k = -2; k <= 2; k++) {
 				if (k == 0) {
 					continue;
 				}
-				Figure.seat(x + k * BRIDGE_PX / 2, row, z, SEAT_D);
-				dZ = Math.max(dZ, SEAT_D[2] - z);
+				Figure.body(x + k * BRIDGE_PX / 2, row, z, SEAT_D);
+				dZ = sign * Math.max(sign * dZ, sign * (SEAT_D[2] - z));
+			}
+			if (z <= -2) {
+				// and a shirt hangs straight down off the bust instead of tucking in under it (where gravity folds the skin):
+				// it stands as far out as the bust does anywhere up to BRIDGE_PX above
+				for (int k = 1; k <= 2; k++) {
+					Figure.body(x, row - k * BRIDGE_PX / 2, z, SEAT_D);
+					dZ = Math.min(dZ, SEAT_D[2] - z);
+				}
 			}
 		}
 		float len = (float) Math.sqrt(dX * dX + dRow * dRow + dZ * dZ);
@@ -335,7 +336,7 @@ public final class GarmentPhysics {
 		float ux = lerp(sections[a + 6], sections[b + 6], w), uy = lerp(sections[a + 7], sections[b + 7], w), uz = lerp(sections[a + 8], sections[b + 8], w);
 		float fx = lerp(sections[a + 9], sections[b + 9], w), fy = lerp(sections[a + 10], sections[b + 10], w), fz = lerp(sections[a + 11], sections[b + 11], w);
 		// x along the right, row down (against up), z toward the back (against front); pixels to blocks
-		float m = Math.min(1, len) * SEAT_MARGIN;
+		float m = Math.min(1, len) * SHAPE_MARGIN;
 		t.mx[i] += (rx * dX - ux * dRow - fx * dZ + t.mnx[i] * m) / 16;
 		t.my[i] += (ry * dX - uy * dRow - fy * dZ + t.mny[i] * m) / 16;
 		t.mz[i] += (rz * dX - uz * dRow - fz * dZ + t.mnz[i] * m) / 16;
@@ -343,22 +344,6 @@ public final class GarmentPhysics {
 
 	private static float lerp(float a, float b, float t) {
 		return a + (b - a) * t;
-	}
-
-	/**
-	 * The figure's height the cloth must clear at a grid point: the highest point of the shape within the grid's spacing around
-	 * it. The grid (about 1.5 px) is coarser than the bust's curve, so resting on the shape at the points alone let the cloth
-	 * cut straight across under the peaks and the skin showed through.
-	 */
-	private static float cover(FigureShape.Face face, float x, float row, float step) {
-		// 3 x 3 samples over +-h: on the fine figure grid that covers the curve between grid points
-		float h = step * COVER, best = 0;
-		for (int i = -1; i <= 1; i++) {
-			for (int j = -1; j <= 1; j++) {
-				best = Math.max(best, Figure.bump(face, x + i * h, row + j * h));
-			}
-		}
-		return best;
 	}
 
 	/** Draws the simulated tube with the garment's texture (BodyRig's layout), capped top and bottom like box(). */
