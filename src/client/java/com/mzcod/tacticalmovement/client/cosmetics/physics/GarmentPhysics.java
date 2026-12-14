@@ -1,0 +1,255 @@
+package com.mzcod.tacticalmovement.client.cosmetics.physics;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mzcod.tacticalmovement.client.cosmetics.Clothing;
+import com.mzcod.tacticalmovement.client.cosmetics.ClothingModel;
+import com.mzcod.tacticalmovement.client.cutscene.body.BodyRig;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.equipment.EquipmentAsset;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+/**
+ * Cosmetic shirts and pants as cloth, for players in the world: every part of the garment (a shirt's torso and sleeves,
+ * the pants' waist and legs) is a cloth tube skinned to the bending body. Each point rests where the rigid garment would
+ * be and may stray from there as far as the garment's fit allows (glued at the collar, shoulders and waistband, looser
+ * toward hems and cuffs), with the wearer's movement, gravity, the weather and the Ambience areas moving it.
+ *
+ * Drawn from PlayerRig in place of BodyRig.drawClothing, at draw time (the clothing model knows which player it was posed
+ * for then); a garment drawn in a menu, or with /tacticaledbg cloth off, is drawn the rigid way.
+ */
+public final class GarmentPhysics {
+	/** Grid density: about one point per this many pixels. */
+	private static final float STEP_PIXELS = 1.5F;
+	private static final long FORGET_NS = 20_000_000_000L;
+
+	/** One simulated tube: a part of one garment on one player. */
+	private static final class Tube {
+		final SkinCloth sim;
+		final int cols, rows, sections;
+		final float[] mx, my, mz, mnx, mny, mnz, rowPx, uv = new float[8];
+		final int[] corners = new int[4];
+		long lastStep;
+		boolean placed;
+
+		Tube(int cols, int rows, int sections) {
+			this.cols = cols;
+			this.rows = rows;
+			this.sections = sections;
+			sim = new SkinCloth(cols, rows, true);
+			int n = cols * rows;
+			mx = new float[n];
+			my = new float[n];
+			mz = new float[n];
+			mnx = new float[n];
+			mny = new float[n];
+			mnz = new float[n];
+			rowPx = new float[rows];
+		}
+	}
+
+	/** A player's air (the same wind for all their garments), updated once per frame. */
+	private static final class Air {
+		final ClothWind wind = new ClothWind();
+		final ClothWind.Inputs in = new ClothWind.Inputs();
+		long lastUpdate, lastSeen;
+	}
+
+	/** One part of a garment: which body part, its box size and where its texture starts. */
+	private record Part(BodyRig.GarmentPart body, GarmentFit.Piece piece, boolean arm, float w, float d, float u0, float v0, int show) {
+	}
+
+	private static final Part[] SHIRT = {
+		new Part(BodyRig.GarmentPart.TORSO, GarmentFit.Piece.SHIRT_TORSO, false, 8, 4, 16, 16, 1),
+		new Part(BodyRig.GarmentPart.ARM_R, GarmentFit.Piece.SLEEVE, true, 4, 4, 40, 16, 2),
+		new Part(BodyRig.GarmentPart.ARM_L, GarmentFit.Piece.SLEEVE, true, 4, 4, 40, 16, 3)};
+	private static final Part[] PANTS = {
+		new Part(BodyRig.GarmentPart.TORSO, GarmentFit.Piece.PANTS_WAIST, false, 8, 4, 16, 16, 1),
+		new Part(BodyRig.GarmentPart.LEG_R, GarmentFit.Piece.PANTS_LEG, false, 4, 4, 0, 16, 4),
+		new Part(BodyRig.GarmentPart.LEG_L, GarmentFit.Piece.PANTS_LEG, false, 4, 4, 0, 16, 5)};
+
+	private static final Map<String, Tube> TUBES = new HashMap<>();
+	private static final Map<Integer, Air> AIR = new HashMap<>();
+	private static final Matrix4f M = new Matrix4f();
+	private static final Matrix3f N = new Matrix3f();
+	private static final Vector3f V = new Vector3f();
+	private static final float[] NORMAL = new float[3];
+	private static long lastSweep;
+
+	private GarmentPhysics() {
+	}
+
+	/**
+	 * Draws this clothing piece as cloth. False when it should be drawn the rigid way (shoes, a menu, the cloth off, no
+	 * player known).
+	 */
+	public static boolean draw(PoseStack.Pose pose, VertexConsumer vc, BodyRig.Joints j, boolean[] show, ClothingModel model, int light,
+		int overlay, int color) {
+		ClothingModel.Piece piece = model.piece();
+		AvatarRenderState state = model.posedFor();
+		Minecraft mc = Minecraft.getInstance();
+		ClientLevel level = mc.level;
+		if (!ClothCloaks.enabled || piece == ClothingModel.Piece.SHOES || state == null || level == null || state.isSpectator) {
+			return false;
+		}
+		Vec3 cam = mc.gameRenderer.mainCamera().position();
+		M.set(pose.pose());
+		// In a menu the player is drawn somewhere else entirely: compare the pelvis with where the player really is
+		M.transformPosition((float) j.pelvis.x, (float) j.pelvis.y, (float) j.pelvis.z, V);
+		if (Math.abs(V.x + cam.x - state.x) > 1.5 || Math.abs(V.y + cam.y - (state.y + state.boundingBoxHeight * 0.4)) > 1.5
+			|| Math.abs(V.z + cam.z - state.z) > 1.5) {
+			return false;
+		}
+		N.set(pose.normal());
+		boolean shirt = piece == ClothingModel.Piece.SHIRT;
+		ResourceKey<EquipmentAsset> asset = Clothing.asset(shirt ? state.chestEquipment : state.legsEquipment);
+		GarmentCloth.Garment garment = GarmentCloth.garment(asset);
+		long now = System.nanoTime();
+		Air air = air(mc, level, state, now);
+
+		for (Part part : shirt ? SHIRT : PANTS) {
+			if (!show[part.show()]) {
+				continue;
+			}
+			float gw = part.arm() ? j.armWidth : part.w();
+			float[] sections = BodyRig.garmentSections(j, part.body());
+			int n = sections.length / GarmentSurface.STRIDE;
+			int cols = GarmentSurface.cols(gw, part.d(), STEP_PIXELS);
+			int rows = GarmentSurface.rows(sections, n, STEP_PIXELS);
+			String key = state.id + ":" + piece + ":" + part.body() + ":" + garment.fit() + ":" + gw;
+			Tube t = TUBES.get(key);
+			if (t == null || t.cols != cols || t.rows != rows || t.sections != n) {
+				t = new Tube(cols, rows, n);
+				TUBES.put(key, t);
+				for (int r = 0; r < rows; r++) {
+					t.rowPx[r] = GarmentSurface.rowPixels(sections, n, rows, r) - GarmentSurface.rowPixels(sections, n, rows, 0);
+				}
+				profile(t, part, garment);
+				GarmentSurface.corners(cols, gw, part.d(), t.corners);
+			}
+			rest(t, sections, n, gw, part, piece.inflate, cam);
+			if (!t.placed) {
+				t.sim.snap();
+				t.placed = true;
+				t.lastStep = now;
+			} else if (now - t.lastStep > 1_000_000L) {
+				float dt = Math.min(0.05F, (now - t.lastStep) / 1e9F);
+				t.lastStep = now;
+				t.sim.step(dt, air.wind);
+			}
+			emit(t, sections, n, part, cam, vc, light, overlay, color);
+		}
+		sweep(now);
+		return true;
+	}
+
+	/** How loose each point of this tube may be, from the garment's fit and its hem or cuffs. */
+	private static void profile(Tube t, Part part, GarmentCloth.Garment garment) {
+		int hem = 0;
+		float stiffness = 0.5F;
+		for (GarmentCloth.Part p : garment.parts()) {
+			boolean mine = p.type() == GarmentCloth.Type.HEM ? part.piece() == GarmentFit.Piece.SHIRT_TORSO
+				: part.piece() == GarmentFit.Piece.PANTS_LEG;
+			if (mine) {
+				hem = p.length();
+				stiffness = p.stiffness();
+			}
+		}
+		float length = t.rowPx[t.rows - 1];
+		GarmentFit.profile(part.piece(), garment.fit(), stiffness, hem, length, t.cols, t.rows, t.rowPx, t.sim.maxDist, t.sim.spring);
+	}
+
+	/** The rest surface this frame: built in the joints' space as BodyRig would draw it, then moved into the world. */
+	private static void rest(Tube t, float[] sections, int n, float gw, Part part, float inflate, Vec3 cam) {
+		GarmentSurface.build(sections, n, gw, part.w(), part.d(), part.u0(), part.v0(), inflate, t.cols, t.rows, t.mx, t.my, t.mz, t.mnx, t.mny,
+			t.mnz);
+		SkinCloth s = t.sim;
+		for (int i = 0; i < t.mx.length; i++) {
+			M.transformPosition(t.mx[i], t.my[i], t.mz[i], V);
+			s.tx[i] = (float) (V.x + cam.x);
+			s.ty[i] = (float) (V.y + cam.y);
+			s.tz[i] = (float) (V.z + cam.z);
+			N.transform(t.mnx[i], t.mny[i], t.mnz[i], V).normalize();
+			s.nx[i] = V.x;
+			s.ny[i] = V.y;
+			s.nz[i] = V.z;
+		}
+	}
+
+	/** Draws the simulated tube with the garment's texture (BodyRig's layout), and the tops of the sleeves. */
+	private static void emit(Tube t, float[] sections, int n, Part part, Vec3 cam, VertexConsumer vc, int light, int overlay, int color) {
+		SkinCloth s = t.sim;
+		int cols = t.cols;
+		for (int r = 0; r + 1 < t.rows; r++) {
+			for (int c = 0; c < cols; c++) {
+				int c1 = (c + 1) % cols;
+				GarmentSurface.cellUv(c, r, cols, t.rows, sections, n, part.w(), part.d(), part.u0(), part.v0(), t.uv);
+				vertex(s, r * cols + c, cam, t.uv[0], t.uv[1], vc, light, overlay, color);
+				vertex(s, r * cols + c1, cam, t.uv[2], t.uv[3], vc, light, overlay, color);
+				vertex(s, (r + 1) * cols + c1, cam, t.uv[4], t.uv[5], vc, light, overlay, color);
+				vertex(s, (r + 1) * cols + c, cam, t.uv[6], t.uv[7], vc, light, overlay, color);
+			}
+		}
+		if (part.arm()) {
+			// the top of the sleeve over the shoulder, as box() draws it: +R at u0+d, -R at u0+d+w; -F at v0, +F at v0+d
+			int[] k = t.corners;
+			float u0 = part.u0(), v0 = part.v0(), w = part.w(), d = part.d();
+			vertex(s, k[3], cam, u0 + d, v0, vc, light, overlay, color);
+			vertex(s, k[2], cam, u0 + d + w, v0, vc, light, overlay, color);
+			vertex(s, k[1], cam, u0 + d + w, v0 + d, vc, light, overlay, color);
+			vertex(s, k[0], cam, u0 + d, v0 + d, vc, light, overlay, color);
+		}
+	}
+
+	private static void vertex(SkinCloth s, int i, Vec3 cam, float u, float v, VertexConsumer vc, int light, int overlay, int color) {
+		s.normal(i, NORMAL);
+		// the texture coordinates are pixels of a 64 x 32 garment texture, as BodyRig's clothing uses
+		vc.addVertex((float) (s.x[i] - cam.x), (float) (s.y[i] - cam.y), (float) (s.z[i] - cam.z), color, u / 64.0F, v / 32.0F, overlay, light,
+			NORMAL[0], NORMAL[1], NORMAL[2]);
+	}
+
+	/** This player's air, updated at most once a frame. */
+	private static Air air(Minecraft mc, ClientLevel level, AvatarRenderState state, long now) {
+		Air a = AIR.computeIfAbsent(state.id, id -> new Air());
+		a.lastSeen = now;
+		if (now - a.lastUpdate > 1_000_000L) {
+			float dt = a.lastUpdate == 0 ? 0.016F : Math.min(0.05F, (now - a.lastUpdate) / 1e9F);
+			a.lastUpdate = now;
+			ClothCloaks.weather(mc, level, state, a.wind, a.in, dt);
+		}
+		return a;
+	}
+
+	private static void sweep(long now) {
+		if (now - lastSweep < 5_000_000_000L) {
+			return;
+		}
+		lastSweep = now;
+		for (Iterator<Air> it = AIR.values().iterator(); it.hasNext();) {
+			if (now - it.next().lastSeen > FORGET_NS) {
+				it.remove();
+			}
+		}
+		for (Iterator<Map.Entry<String, Tube>> it = TUBES.entrySet().iterator(); it.hasNext();) {
+			if (now - it.next().getValue().lastStep > FORGET_NS) {
+				it.remove();
+			}
+		}
+	}
+
+	/** Drops every tube (cloth off, resource reload: the fits may have changed). */
+	public static void clear() {
+		TUBES.clear();
+		AIR.clear();
+	}
+}

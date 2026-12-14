@@ -30,4 +30,21 @@ public final class ClothingModel extends PlayerModel {
 	public Piece piece() {
 		return piece;
 	}
+
+	/**
+	 * The player this model was last posed for. The model is shared by every player and drawn later than it is posed;
+	 * the game poses it again with the right player right before drawing, so at draw time this is the player being drawn
+	 * (the cloth physics needs to know whose garment it is moving, and where they are).
+	 */
+	private net.minecraft.client.renderer.entity.state.AvatarRenderState posedFor;
+
+	@Override
+	public void setupAnim(net.minecraft.client.renderer.entity.state.AvatarRenderState state) {
+		super.setupAnim(state);
+		posedFor = state;
+	}
+
+	public net.minecraft.client.renderer.entity.state.AvatarRenderState posedFor() {
+		return posedFor;
+	}
 }

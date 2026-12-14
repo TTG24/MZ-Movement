@@ -602,7 +602,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 					.then(ClientCommands.literal("off").executes(ctx -> {
 						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks.enabled = false;
 						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothCloaks.clear();
-						com.mzcod.tacticalmovement.client.cosmetics.physics.ClothGarments.clear();
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
 						send(ctx, "cloth cloaks off");
 						return 1;
 					})))

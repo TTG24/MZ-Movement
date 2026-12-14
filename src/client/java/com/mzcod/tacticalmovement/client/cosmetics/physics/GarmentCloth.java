@@ -1,6 +1,5 @@
 package com.mzcod.tacticalmovement.client.cosmetics.physics;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -30,46 +29,58 @@ import java.util.Map;
 public final class GarmentCloth {
 	public enum Type { HEM, CUFFS }
 
-	/** The same four sides, in the same order, as {@link GarmentLayout.Side}. */
+	/** The four sides a part may hang on. */
 	public enum Side { FRONT, BACK, LEFT, RIGHT }
 
 	/** One part; sides is never changed after loading (callers must not change it either). */
 	public record Part(Type type, int length, EnumSet<Side> sides, float stiffness) {
 	}
 
-	private static volatile Map<Identifier, List<Part>> parts = Map.of();
+	/** A garment's settings: how loosely it moves (fit) and its loose parts. */
+	public record Garment(GarmentFit.Fit fit, List<Part> parts) {
+	}
+
+	/** A shirt or pants with no file moves too, with a regular fit and no extra loose parts. */
+	public static final Garment REGULAR = new Garment(GarmentFit.Fit.REGULAR, List.of());
+
+	private static volatile Map<Identifier, Garment> garments = Map.of();
 
 	private GarmentCloth() {
 	}
 
 	/** The parts of a worn equipment asset, or an empty list. */
 	public static List<Part> parts(ResourceKey<EquipmentAsset> asset) {
+		return garment(asset).parts();
+	}
+
+	/** The settings of a worn equipment asset (regular fit, no parts, when it has none). */
+	public static Garment garment(ResourceKey<EquipmentAsset> asset) {
 		if (asset == null) {
-			return List.of();
+			return REGULAR;
 		}
-		return parts.getOrDefault(asset.identifier(), List.of());
+		return garments.getOrDefault(asset.identifier(), REGULAR);
 	}
 
 	/** Reads the parts again on every resource reload (joining a server with its pack, F3+T). */
 	public static void register() {
 		ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(TacticalMovement.id("garment_cloth"),
-			new SimpleReloadListener<Map<Identifier, List<Part>>>() {
+			new SimpleReloadListener<Map<Identifier, Garment>>() {
 				@Override
-				protected Map<Identifier, List<Part>> prepare(PreparableReloadListener.SharedState state) {
+				protected Map<Identifier, Garment> prepare(PreparableReloadListener.SharedState state) {
 					return load(state.resourceManager().listResources("cloth", id -> id.getPath().endsWith(".json")));
 				}
 
 				@Override
-				protected void apply(Map<Identifier, List<Part>> prepared, PreparableReloadListener.SharedState state) {
-					parts = prepared;
+				protected void apply(Map<Identifier, Garment> prepared, PreparableReloadListener.SharedState state) {
+					garments = prepared;
 					// new textures may differ in size, and the parts may have changed
-					ClothGarments.clear();
+					GarmentPhysics.clear();
 				}
 			});
 	}
 
-	private static Map<Identifier, List<Part>> load(Map<Identifier, Resource> files) {
-		Map<Identifier, List<Part>> out = new HashMap<>();
+	private static Map<Identifier, Garment> load(Map<Identifier, Resource> files) {
+		Map<Identifier, Garment> out = new HashMap<>();
 		for (Map.Entry<Identifier, Resource> e : files.entrySet()) {
 			Identifier file = e.getKey();
 			// cloth/chest_field_jacket__none.json -> the equipment asset <namespace>:chest_field_jacket__none
@@ -77,22 +88,22 @@ public final class GarmentCloth {
 			String name = path.substring("cloth/".length(), path.length() - ".json".length());
 			try (Reader reader = e.getValue().openAsReader()) {
 				JsonElement root = JsonParser.parseReader(reader);
-				JsonArray list = root.isJsonObject() && root.getAsJsonObject().has("parts") && root.getAsJsonObject().get("parts").isJsonArray()
-					? root.getAsJsonObject().getAsJsonArray("parts") : null;
-				if (list == null) {
-					TacticalMovement.LOGGER.warn("Garment cloth {}: no \"parts\" list", file);
+				if (!root.isJsonObject()) {
+					TacticalMovement.LOGGER.warn("Garment cloth {}: not a JSON object", file);
 					continue;
 				}
+				JsonObject o = root.getAsJsonObject();
+				GarmentFit.Fit fit = o.has("fit") ? GarmentFit.fit(o.get("fit").getAsString()) : GarmentFit.Fit.REGULAR;
 				java.util.ArrayList<Part> read = new java.util.ArrayList<>();
-				for (JsonElement el : list) {
-					Part part = part(file, el);
-					if (part != null) {
-						read.add(part);
+				if (o.has("parts") && o.get("parts").isJsonArray()) {
+					for (JsonElement el : o.getAsJsonArray("parts")) {
+						Part part = part(file, el);
+						if (part != null) {
+							read.add(part);
+						}
 					}
 				}
-				if (!read.isEmpty()) {
-					out.put(Identifier.fromNamespaceAndPath(file.getNamespace(), name), Collections.unmodifiableList(read));
-				}
+				out.put(Identifier.fromNamespaceAndPath(file.getNamespace(), name), new Garment(fit, Collections.unmodifiableList(read)));
 			} catch (Exception ex) {
 				TacticalMovement.LOGGER.warn("Garment cloth {} could not be read: {}", file, ex.toString());
 			}

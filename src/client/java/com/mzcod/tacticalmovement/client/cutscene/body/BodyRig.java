@@ -257,6 +257,34 @@ public final class BodyRig {
 		}
 	}
 
+	/** The garment parts {@link #garmentSections} can give: the torso, each arm, each leg. */
+	public enum GarmentPart { TORSO, ARM_R, ARM_L, LEG_R, LEG_L }
+
+	/**
+	 * A garment part's sections as drawClothing builds them (left limbs mirrored the same way), as plain floats for the cloth
+	 * physics: 13 a section (centre, right, up and front axes, texture row), in the joints' space.
+	 */
+	public static float[] garmentSections(Joints j, GarmentPart part) {
+		Section[] s = switch (part) {
+			case TORSO -> torso(j);
+			case ARM_R -> limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1));
+			case ARM_L -> mirror(limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1)));
+			case LEG_R -> limb(j.hipR, j.kneeR, j.footR, j.kneePoleR);
+			case LEG_L -> mirror(limb(j.hipL, j.kneeL, j.footL, j.kneePoleL));
+		};
+		float[] out = new float[s.length * 13];
+		for (int i = 0; i < s.length; i++) {
+			Section x = s[i];
+			int k = i * 13;
+			out[k] = (float) x.c.x; out[k + 1] = (float) x.c.y; out[k + 2] = (float) x.c.z;
+			out[k + 3] = (float) x.r.x; out[k + 4] = (float) x.r.y; out[k + 5] = (float) x.r.z;
+			out[k + 6] = (float) x.u.x; out[k + 7] = (float) x.u.y; out[k + 8] = (float) x.u.z;
+			out[k + 9] = (float) x.f.x; out[k + 10] = (float) x.f.y; out[k + 11] = (float) x.f.z;
+			out[k + 12] = x.row;
+		}
+		return out;
+	}
+
 	/** Torso: neck, the middle of the spine, the pelvis. */
 	private static Section[] torso(Joints j) {
 		return new Section[] {new Section(j.torsoTop != null ? j.torsoTop : j.neck, j.cR, j.cU, j.cF, 0), new Section(j.mid, j.mR, j.mU, j.mF, 6),
