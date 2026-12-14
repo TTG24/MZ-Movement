@@ -45,7 +45,7 @@ public final class FigureSeat {
 	 * nearly constant over the +-1 px the targets sample, so the bump stays >= 80% of the peak across that disc.
 	 */
 	private static final float CX = 1.8f;
-	private static final float CY = 9.4f;
+	private static final float CY = 9.9f;
 	private static final float CZ = 1.0f;
 
 	/**
@@ -61,7 +61,7 @@ public final class FigureSeat {
 	 */
 	private static final float AX = 2.6f;
 	private static final float AY_UP = 2.6f;
-	private static final float AY_DOWN = 2.2f;
+	private static final float AY_DOWN = 1.9f;
 	private static final float AZ = 3.25f;
 
 	/**

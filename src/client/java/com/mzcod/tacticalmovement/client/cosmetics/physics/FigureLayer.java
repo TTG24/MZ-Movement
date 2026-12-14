@@ -26,6 +26,8 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 	private static final float STEP = 0.5F;
 	/** Drawn this far off the flat face (pixels), so the bumps' flat edges never fight with it. */
 	private static final float PROUD = 0.02F;
+	/** How much smaller (pixels) the figure is drawn under a cloth shirt or pants (as PlayerRig draws the body). */
+	private static final float UNDER_CLOTH_INSET = 0.25F;
 	private static final Vector3f V = new Vector3f();
 	private static final Vector3f P = new Vector3f();
 	private static final Vector3f N = new Vector3f();
@@ -55,11 +57,15 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 			state.walkAnimationSpeed);
 
 		Identifier skin = state.skin.body().texturePath();
-		boolean jacket = state.showJacket;
+		// Under a cloth shirt or pants the figure is drawn a little smaller and without the outer layer, as the body is
+		// (PlayerRig), so a fitted garment never shows the skin through it
+		boolean covered = GarmentPhysics.wearsCloth(state, true) || GarmentPhysics.wearsCloth(state, false);
+		boolean jacket = state.showJacket && !covered;
+		float base = covered ? -UNDER_CLOTH_INSET : 0;
 		collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(skin), (pose, vc) -> {
-			face(pose, vc, light, FigureShape.Face.FRONT, 0, 20);
+			face(pose, vc, light, FigureShape.Face.FRONT, base, 20);
 			if (Figure.hasSeat()) {
-				seat(pose, vc, light, 0, 20);
+				seat(pose, vc, light, base, 20);
 			}
 			if (jacket) {
 				face(pose, vc, light, FigureShape.Face.FRONT, 0.25F, 36);

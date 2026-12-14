@@ -65,7 +65,7 @@ public class FigureShapeCheck {
 		}
 		// and each does show on its own face
 		assertTrue(FigureShape.bump(Face.FRONT, 1.75f, 4.5f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f) > 1f, "bust missing on front");
-		assertTrue(FigureShape.bump(Face.BACK, 1.8f, 9.4f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f) > 0.7f, "seat missing on back");
+		assertTrue(FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f) > 0.7f, "seat missing on back");
 		ok("bust only on FRONT, seat only on BACK");
 	}
 
@@ -76,7 +76,7 @@ public class FigureShapeCheck {
 		assertTrue(Math.abs(bustPeak - 2.2f) <= 0.05f * 2.2f, "bust peak " + bustPeak + " not within 5% of 2.2");
 		float leftPeak = FigureShape.bump(Face.FRONT, -1.75f, 4.5f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f);
 		assertTrue(Math.abs(leftPeak - 2.2f) <= 0.05f * 2.2f, "left bust peak " + leftPeak + " not within 5% of 2.2");
-		float seatPeak = FigureShape.bump(Face.BACK, 1.8f, 9.4f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f);
+		float seatPeak = FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f);
 		assertTrue(Math.abs(seatPeak - 2.25f) <= 0.05f * 2.25f, "seat peak " + seatPeak + " not within 5% of 2.25");
 
 		// the centres are the maximum: no 0.05 px grid point beats them on either face
@@ -232,8 +232,8 @@ public class FigureShapeCheck {
 
 		// seat: shift to (1.3, 10.9)
 		float sdx = -0.7f, sdy = 0.6f;
-		float smoved = FigureShape.bump(Face.BACK, 1.8f + sdx, 9.4f + sdy, 0f, 1f, 0f, 0f, 1f, sdx, sdy, 1f);
-		float sold = FigureShape.bump(Face.BACK, 1.8f, 9.4f, 0f, 1f, 0f, 0f, 1f, sdx, sdy, 1f);
+		float smoved = FigureShape.bump(Face.BACK, 1.8f + sdx, 9.9f + sdy, 0f, 1f, 0f, 0f, 1f, sdx, sdy, 1f);
+		float sold = FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, sdx, sdy, 1f);
 		assertTrue(Math.abs(smoved - 2.25f) <= 0.05f * 2.25f, "shifted seat peak " + smoved + " not ~2.25");
 		assertTrue(sold < smoved - 0.01f, "old seat centre should be down the slope, got " + sold + " vs " + smoved);
 		ok("offsets move the peaks by the given pixels");
@@ -252,8 +252,8 @@ public class FigureShapeCheck {
 			"lift 0 and -5 should clamp to 0.7: " + at0 + "," + atNeg + " vs " + at07);
 		assertTrue(Math.abs(at13 - 1.3f * at1) < 1e-4f, "lift should scale linearly: " + at13 + " vs " + (1.3f * at1));
 
-		float seat1 = FigureShape.bump(Face.BACK, 1.8f, 9.4f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f);
-		float seat13 = FigureShape.bump(Face.BACK, 1.8f, 9.4f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 9f);
+		float seat1 = FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f);
+		float seat13 = FigureShape.bump(Face.BACK, 1.8f, 9.9f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 9f);
 		assertTrue(Math.abs(seat13 - 1.3f * seat1) < 1e-4f, "seat lift should scale linearly: " + seat13 + " vs "
 			+ (1.3f * seat1));
 		ok("lift scales the height and clamps to 0.7..1.3");
