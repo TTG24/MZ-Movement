@@ -42,6 +42,8 @@ public final class ZombieFigureCommand {
 				ZombieFigure.enabled = false;
 				return say(ctx, "mesh zombie body OFF (Blockbench boxes)");
 			}))
+			.then(ClientCommands.literal("hit").executes(ctx -> say(ctx, hit(false) + " zombie(s) hit (wounds painted)")))
+			.then(ClientCommands.literal("corpse").executes(ctx -> say(ctx, hit(true) + " corpse(s) left (the zombies stay: /kill them)")))
 			.then(toggle("bones", v -> ZombieFigure.showBones = v))
 			.then(toggle("wire", v -> ZombieFigure.showWire = v))
 			.then(toggle("shade", v -> ZombieShading.enabled = v))
@@ -107,6 +109,37 @@ public final class ZombieFigureCommand {
 				set.accept(false);
 				return say(ctx, name + " off");
 			}));
+	}
+
+	/**
+	 * Debug, singleplayer (no MinecraftZombies to send hits): every zombie within 12 blocks shot from where you stand, in
+	 * the chest, the head and a leg, as the server's BloodPayload would tell it (wounds painted, WoundFx); killed: each also
+	 * leaves its ragdoll corpse (Corpses) beside the living one.
+	 */
+	private static int hit(boolean killed) {
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (mc.player == null || mc.level == null) {
+			return 0;
+		}
+		int n = 0;
+		var eye = mc.player.getEyePosition();
+		for (var z : mc.level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class, mc.player.getBoundingBox().inflate(12))) {
+			for (double h : new double[] {1.25, 1.65, 0.5}) {
+				var at = z.position().add(0, h * z.getBbHeight() / 1.95, 0);
+				var dir = at.subtract(eye).normalize();
+				var p = new com.mzcod.tacticalmovement.network.BloodPayload(at.x, at.y, at.z, z.getId(), false,
+					h > 1.5 ? com.mzcod.tacticalmovement.network.BloodPayload.HEADSHOT : com.mzcod.tacticalmovement.network.BloodPayload.SHOT,
+					(float) dir.x, (float) dir.y, (float) dir.z);
+				com.mzcod.tacticalmovement.client.wounds.WoundFx.onHit(mc, p);
+			}
+			if (killed) {
+				var dir = z.position().subtract(eye).normalize();
+				com.mzcod.tacticalmovement.client.wounds.Corpses.spawn(mc, new com.mzcod.tacticalmovement.network.BloodPayload(z.getX(),
+					z.getY() + 1.2, z.getZ(), z.getId(), true, com.mzcod.tacticalmovement.network.BloodPayload.SHOT, (float) dir.x, 0, (float) dir.z));
+			}
+			n++;
+		}
+		return n;
 	}
 
 	private static int say(CommandContext<FabricClientCommandSource> ctx, String message) {

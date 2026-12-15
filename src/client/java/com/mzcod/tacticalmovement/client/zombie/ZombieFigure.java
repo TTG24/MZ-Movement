@@ -42,10 +42,18 @@ public final class ZombieFigure {
 	/** Debug: every zombie's detail (-1: by distance). */
 	public static int forceDetail = -1;
 	/** Within these distances (blocks) the mesh is drawn at HIGH, MEDIUM, LOW; beyond the last, the boxes (a few pixels tall). */
-	static final double HIGH_BLOCKS = 5, MEDIUM_BLOCKS = 12, MESH_BLOCKS = 48;
+	static final double HIGH_BLOCKS = 4, MEDIUM_BLOCKS = 10, MESH_BLOCKS = 48;
 
-	private static final ZombieBody BODY = new ZombieBody();
-	private static final ZombieBody.Look LOOK = new ZombieBody.Look();
+	/** One ZombieBody per thread that builds (its meshes and scratch are its own). */
+	private static final ThreadLocal<ZombieBody> BODY = ThreadLocal.withInitial(ZombieBody::new);
+	/** Below this many zombies a frame the builds run on the render thread alone. */
+	private static final int PARALLEL_FROM = 4;
+
+	/** A zombie to build this frame: into its frame, from its model, bones and look. */
+	private record Job(ZombieBody.Frame frame, BbModel model, Matrix4f[] bones, ZombieBody.Look look) {
+	}
+
+	private static final java.util.List<Job> PENDING = new java.util.ArrayList<>();
 	private static final Map<Long, Slot> FRAMES = new HashMap<>();
 	/** Per skin: what its pixels say (the female figure's weight, how far down its hat layer is painted). */
 	private record SkinInfo(float female, float hatRows) {
@@ -95,27 +103,20 @@ public final class ZombieFigure {
 			detail = d2 < HIGH_BLOCKS * HIGH_BLOCKS ? ZombieBody.HIGH : d2 < MEDIUM_BLOCKS * MEDIUM_BLOCKS ? ZombieBody.MEDIUM : ZombieBody.LOW;
 		}
 		long t0 = System.nanoTime();
-		Slot slot;
-		try {
-			long key = live ? id : ~(long) id;
-			slot = FRAMES.computeIfAbsent(key, k -> new Slot());
-			slot.used = t0;
-			LOOK.detail = detail;
-			SkinInfo info = skinInfo(skin);
-			LOOK.female = Float.isNaN(forceFemale) ? info.female : forceFemale;
-			LOOK.hatRows = info.hatRows;
-			LOOK.jaw = live ? ZombieMouth.degrees(id, state) : 0;
-			slot.frame.wounds = wounds != null;
-			if (!BODY.build(m, bones, LOOK, slot.frame)) {
-				return false;
-			}
-		} catch (Throwable e) {
-			failed = true;
-			LOG.error("[ZombieFigure] the mesh body failed; zombies are drawn with their boxes from now on", e);
-			return false;
-		}
+		long key = live ? id : ~(long) id;
+		Slot slot = FRAMES.computeIfAbsent(key, k -> new Slot());
+		slot.used = t0;
+		// built later, with every other zombie of this frame, on several threads at once (flush)
+		ZombieBody.Look look = new ZombieBody.Look();
+		look.detail = detail;
+		SkinInfo info = skinInfo(skin);
+		look.female = Float.isNaN(forceFemale) ? info.female : forceFemale;
+		look.hatRows = info.hatRows;
+		look.jaw = live ? ZombieMouth.degrees(id, state) : 0;
+		slot.frame.wounds = wounds != null;
+		slot.frame.clear();
+		PENDING.add(new Job(slot.frame, m, bones, look));
 		ZombieBody.Frame f = slot.frame;
-		stat(System.nanoTime() - t0, f);
 		if (FRAMES.size() > 256) {
 			long stale = t0 - 3_000_000_000L;
 			FRAMES.values().removeIf(s -> s.used < stale);
@@ -176,10 +177,50 @@ public final class ZombieFigure {
 		return true;
 	}
 
+	/**
+	 * Builds every zombie submitted since the last flush, before the first of their geometry is drawn: the whole frame's
+	 * zombies at once, spread over the common pool's threads (each with its own ZombieBody). A build that fails leaves its
+	 * frame empty and turns the mesh body off (the boxes from the next frame on).
+	 */
+	static void flush() {
+		if (PENDING.isEmpty()) {
+			return;
+		}
+		long t0 = System.nanoTime();
+		Job[] jobs = PENDING.toArray(new Job[0]);
+		PENDING.clear();
+		java.util.function.Consumer<Job> run = j -> {
+			try {
+				if (!BODY.get().build(j.model, j.bones, j.look, j.frame)) {
+					j.frame.clear();
+				}
+			} catch (Throwable e) {
+				j.frame.clear();
+				if (!failed) {
+					failed = true;
+					LOG.error("[ZombieFigure] the mesh body failed; zombies are drawn with their boxes from now on", e);
+				}
+			}
+		};
+		if (jobs.length >= PARALLEL_FROM) {
+			java.util.Arrays.stream(jobs).parallel().forEach(run);
+		} else {
+			for (Job j : jobs) {
+				run.accept(j);
+			}
+		}
+		long verts = 0;
+		for (Job j : jobs) {
+			verts += j.frame.count[0] + j.frame.count[1];
+		}
+		stat(System.nanoTime() - t0, jobs.length, verts);
+	}
+
 	/** Emits a frame's layer: each vertex taken into the pose, its colour its shading times tint, texture pixels / size (the
 	 * wound atlas's place instead, quads off the atlas left out, when wound). */
 	private static void replay(ZombieBody.Frame f, int layer, PoseStack.Pose pose, VertexConsumer vc, int light, int overlay, int tint,
 		float size, boolean wound) {
+		flush();
 		float[] d = f.data[layer];
 		int[] col = f.color[layer];
 		int n = f.count[layer];
@@ -218,6 +259,7 @@ public final class ZombieFigure {
 
 	/** Debug: the layer's quads as lines. */
 	private static void wire(ZombieBody.Frame f, int layer, PoseStack.Pose pose, VertexConsumer vc, int color) {
+		flush();
 		float[] d = f.data[layer];
 		int n = f.count[layer];
 		for (int q = 0; q + 3 < n; q += 4) {
@@ -287,18 +329,18 @@ public final class ZombieFigure {
 		return info;
 	}
 
-	private static void stat(long ns, ZombieBody.Frame f) {
+	private static void stat(long ns, int zombies, long verts) {
 		long now = System.nanoTime();
 		if (statStart == 0) {
 			statStart = now;
 		}
 		buildNs += ns;
-		drawn++;
-		vertices += f.count[0] + f.count[1];
+		drawn += zombies;
+		vertices += verts;
 		if (now - statStart > 1_000_000_000L) {
 			int fps = Math.max(1, Minecraft.getInstance().getFps());
 			double secs = (now - statStart) / 1.0E9;
-			lastStats = String.format("%.1f zombies/frame, build %.3f ms/frame, skin vertices %.3f ms/frame, %.0f vertices/zombie, %d fps",
+			lastStats = String.format("%.1f zombies/frame, build %.3f ms/frame (parallel), skin vertices %.3f ms/frame, %.0f vertices/zombie, %d fps",
 				drawn / secs / fps, buildNs / 1.0E6 / secs / fps, drawNs / 1.0E6 / secs / fps, (double) vertices / Math.max(1, drawn), fps);
 			statStart = now;
 			buildNs = drawNs = drawn = vertices = 0;
@@ -307,7 +349,8 @@ public final class ZombieFigure {
 
 	/** The last second's cost, for /tacticaledbg zombiefig stats. */
 	public static String stats() {
-		return (enabled ? "mesh body on" : "mesh body OFF") + (failed ? " (FAILED, see log)" : "") + ": " + lastStats;
+		return (enabled ? "mesh body on" : "mesh body OFF") + (failed ? " (FAILED, see log)" : "") + ", now " + Minecraft.getInstance().getFps()
+			+ " fps; last second of mesh drawing: " + lastStats;
 	}
 
 	/** Turns the mesh body back on after a failure (the debug command's "on"). */

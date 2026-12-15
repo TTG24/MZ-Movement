@@ -34,7 +34,7 @@ public final class ZombieMouth {
 			flutter = 0.15F;
 		} else if (sound.contains("ambient")) {
 			seconds = 1.8F;
-			open = 18;
+			open = 14;
 			flutter = 0.45F;
 		} else if (sound.contains("hurt") || sound.contains("death")) {
 			seconds = 0.6F;
@@ -51,10 +51,10 @@ public final class ZombieMouth {
 		if (!Float.isNaN(force)) {
 			return force * MAX;
 		}
-		float t = System.nanoTime() / 1.0E9F;
+		float t = (float) ((System.nanoTime() % 3_600_000_000_000L) / 1.0E9);
 		// slack: hanging a little open, drifting with a slow breath of its own
 		float phase = entityId * 1.7F;
-		float open = 3 + 3 * (0.5F + 0.5F * (float) Math.sin(t * 0.9F + phase)) * (0.6F + 0.4F * (float) Math.sin(t * 0.37F + phase * 0.5F));
+		float open = 1.5F + 2.5F * (0.5F + 0.5F * (float) Math.sin(t * 0.9F + phase)) * (0.6F + 0.4F * (float) Math.sin(t * 0.37F + phase * 0.5F));
 		// the claw (or a crawler's bite): wide at the height of the swing
 		if (state instanceof HumanoidRenderState h && h.swingAnimation > 0) {
 			open = Math.max(open, 26 * (float) Math.sin(Math.min(1, h.swingAnimation * 1.3F) * Math.PI));

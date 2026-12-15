@@ -89,6 +89,7 @@ public final class ZombiePreview {
 		mouthSheet(root, out, gore, eyes);
 		looksSheet(root, out, gore, eyes, report);
 		bench(root, out, report);
+		benchParallel(BbModel.read(new FileReader(root + "/" + MODELS + "mz_zombie.bbmodel", StandardCharsets.UTF_8)), report);
 		java.nio.file.Files.writeString(new File(out, "report.txt").toPath(), report.toString());
 		System.out.print(report);
 	}
@@ -230,6 +231,41 @@ public final class ZombiePreview {
 					t[1] / 1.0E6 / frameCount, t[2] / 1.0E6 / frameCount, t[3] / 1.0E6 / frameCount));
 				java.util.Arrays.fill(t, 0);
 			}
+		}
+	}
+
+	/** The same 30 zombies built the way the game does it (ZombieFigure.flush): all at once, over the common pool's threads. */
+	static void benchParallel(BbModel m, StringBuilder report) {
+		String[] anims = {"walk_1", "walk_3", "sprint_2", "idle_2", "crawl_1", "walk_7"};
+		ThreadLocal<ZombieBody> bodies = ThreadLocal.withInitial(ZombieBody::new);
+		ZombieBody.Frame[] frames = new ZombieBody.Frame[30];
+		for (int i = 0; i < 30; i++) {
+			frames[i] = new ZombieBody.Frame();
+		}
+		for (int level = 0; level < 3; level++) {
+			final int lv = level;
+			long ns = 0;
+			int frameCount = 400;
+			for (int fr = 0; fr < frameCount; fr++) {
+				Matrix4f[][] bones = new Matrix4f[30][];
+				for (int z = 0; z < 30; z++) {
+					bones[z] = pose(m, new String[] {"", anims[z % anims.length], String.valueOf((fr + z * 7) * 0.016F)});
+				}
+				final int f0 = fr;
+				long t0 = System.nanoTime();
+				java.util.stream.IntStream.range(0, 30).parallel().forEach(z -> {
+					ZombieBody.Look look = new ZombieBody.Look();
+					look.detail = lv;
+					look.hatRows = 3;
+					look.jaw = (f0 + z) % 20;
+					bodies.get().build(m, bones[z], look, frames[z]);
+				});
+				if (fr >= 100) {
+					ns += System.nanoTime() - t0;
+				}
+			}
+			report.append(String.format("bench detail %d, parallel on %d threads: %.3f ms a frame for 30 zombies%n", level,
+				java.util.concurrent.ForkJoinPool.getCommonPoolParallelism() + 1, ns / 1.0E6 / (frameCount - 100)));
 		}
 	}
 

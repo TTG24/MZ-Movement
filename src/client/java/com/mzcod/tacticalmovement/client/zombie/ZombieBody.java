@@ -457,13 +457,14 @@ public final class ZombieBody {
 		}
 	}
 
-	private static final Map<Integer, Meshes> MESHES = new HashMap<>();
+	/** Per thread (a PartMesh keeps its emit's scratch in itself): the meshes built so far, by level and figure. */
+	private static final ThreadLocal<Map<Integer, Meshes>> MESHES = ThreadLocal.withInitial(HashMap::new);
 
-	/** The meshes for this level and figure (the size rounded to a twentieth: only a few are ever built). */
-	static synchronized Meshes meshes(int level, float female) {
+	/** The meshes for this level and figure (the size rounded to a twentieth: only a few are ever built), this thread's. */
+	static Meshes meshes(int level, float female) {
 		int f = Math.round(Math.max(0, Math.min(1, female)) * 20);
 		int key = level * 100 + f;
-		return MESHES.computeIfAbsent(key, k -> new Meshes(level, f / 20F));
+		return MESHES.get().computeIfAbsent(key, k -> new Meshes(level, f / 20F));
 	}
 
 	// ------------------------------------------------------------------------------------------------------------ bones

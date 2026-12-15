@@ -15,7 +15,7 @@ public final class ZombieShading {
 	/** How far the drawn normal leans toward up (the player figure's skin: 0.35). */
 	public static final float WRAP = 0.3F;
 	/** Shadowed side: how much red, green and blue are dimmed (cold), and all of it a little darker than living skin. */
-	static final float COLD_R = 0.24F, COLD_G = 0.12F, COLD_B = 0.03F, UNDEAD = 0.95F;
+	static final float COLD_R = 0.18F, COLD_G = 0.09F, COLD_B = 0.02F, UNDEAD = 1F;
 	/** Minecraft's two entity light directions (as BodyRig's soft skin uses them). */
 	private static final float[] L0 = unit(0.2F, 1F, -0.7F), L1 = unit(-0.2F, 1F, 0.7F);
 	/** Debug: creases and cold shadows off (plain white), to compare. */
