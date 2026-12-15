@@ -28,8 +28,10 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Held debug poses on the ground (/tacticaledbg pose &lt;name&gt; | off): sitting, a leaning back sit, lying on the back or the
- * stomach, kneeling on both knees or on one.
+ * Held debug poses on the ground (/tacticaledbg pose &lt;name&gt; [left|right] | off): sitting, a leaning back sit, lying on the
+ * back or the stomach, kneeling on both knees or on one, and relaxed model-shoot poses: standing with a hand on the hip
+ * (pinup), lying on one side propped on an elbow (recline), on the back propped on both elbows (lounge), kneeling up with the
+ * hands behind the head (kneelarch), standing and looking back over the shoulder (overshoulder).
  *
  * Why it works the way it does: a pose is a whole-body tilt about the hips plus fixed part angles, applied last over every
  * other animation (it owns the model while active). The tilt is put on the model's ROOT part, so everything that draws from
@@ -77,16 +79,27 @@ public final class FigurePoses {
 	public static float eyeForward = 3.0F;
 	/** The own body drawn in first person slides this far back (blocks) as the pose lets go (see firstPersonSlide). */
 	public static float slideBack = 0.8F;
+	/** How far above its rounded sole an upright foot's contact may stay (keeps the bent-shin poses on the capsule). */
+	public static float soleMargin = 0.4F;
 
 	/** Part order in a pose's angle table. */
 	private static final int HEAD = 0, RARM = 1, RFORE = 2, LARM = 3, LFORE = 4, RLEG = 5, RSHIN = 6, LLEG = 7, LSHIN = 8;
 
 	/**
-	 * One pose: whole-body tilt about the hips (radians, + = lean back), the head moved toward the face by headZ px (lying
-	 * on the back: the head's back lines up with the torso's), how much the head follows the look, and the part angles.
+	 * One pose: whole-body tilt about the hips (radians, + = lean back), a whole-body roll about the hips (radians, + = the
+	 * body's left side goes down: lying on the left side; mirrored for the left variant), the head moved toward the face by
+	 * headZ px (lying on the back: the head's back lines up with the torso's), how much the head follows the look, and the
+	 * part angles.
 	 */
-	public record Shape(float tilt, float headZ, float look, float[][] parts) {
+	public record Shape(float tilt, float roll, float headZ, float look, float[][] parts) {
+		/** A pose without roll. */
+		public Shape(float tilt, float headZ, float look, float[][] parts) {
+			this(tilt, 0.0F, headZ, look, parts);
+		}
 	}
+
+	/** Poses that have a left and a right variant (/tacticaledbg pose &lt;name&gt; left|right). */
+	private static final java.util.Set<String> SIDED = java.util.Set.of("kneel1", "pinup", "recline", "lounge", "overshoulder");
 
 	public static final Map<String, Shape> POSES = new LinkedHashMap<>();
 	/** The male figure's variants of the same names (fitted offline with the same floor and contact rules as POSES). */
@@ -122,6 +135,30 @@ public final class FigurePoses {
 			{ 0.1F, 0, 0 }, { -0.05F, 0, 0.08F }, { -0.2F, 0, 0 }, { -0.3F, 0, 0.2F }, { -0.7F, 0, 0 },
 			{ 0.18F, 0, 0.03F }, { 1.25F, 0, 0 }, { -1.5F, 0, -0.05F }, { 1.5F, 0, 0 } }));
 
+		// Standing, the weight on the left leg (the right knee forward and in, on the toes), the right hand on the hip, the
+		// left hand behind the head, the head tilted a little
+		POSES.put("pinup", new Shape(0.0F, -0.06F, 0.0F, 0.7F, new float[][] {
+			{ 0.08F, -0.25F, -0.12F }, { 0.83F, -1.09F, -0.14F }, { -1.21F, 0, 0 }, { 2.6F, -0.98F, 0.85F }, { -0.92F, 0.04F, 0.03F },
+			{ -0.45F, -0.47F, 0.05F }, { 0.66F, 0, 0 }, { 0, 0, 0.1F }, { 0, 0, 0.02F } }));
+		// Lying on the left side, propped on the left elbow (forearm forward on the floor), the right hand on the hip, the
+		// right knee drawn forward to the floor, the left leg long
+		POSES.put("recline", new Shape(0.0F, 1.0F, 0.0F, 0.6F, new float[][] {
+			{ 0.05F, -0.1F, -0.7F }, { 0.39F, -0.74F, -0.02F }, { -0.8F, 0, 0 }, { -0.83F, -0.09F, -0.6F }, { -0.81F, 0, 0 },
+			{ -0.78F, -0.28F, 0.3F }, { 1.33F, 0, 0 }, { -0.05F, 0.03F, 0.57F }, { 0, 0, 0 } }));
+		// On the back, propped on both elbows (forearms on the floor), the right knee up, the left leg long, head tilted
+		POSES.put("lounge", new Shape(1.2F, 0.0F, 0.6F, new float[][] {
+			{ 0.62F, 0, 0.18F }, { 1.4F, 0.05F, 0.03F }, { -1.79F, 0, 0 }, { 1.4F, -0.05F, -0.03F }, { -1.79F, 0, 0 },
+			{ -1.28F, 0.06F, 0.08F }, { 1.86F, 0, 0 }, { -0.4F, 0.12F, 0.11F }, { 0.09F, 0, 0 } }));
+		// Kneeling up (thighs upright, knees apart), the hands behind the head, leaning back a little, head tilted
+		POSES.put("kneelarch", new Shape(0.12F, -0.8F, 0.6F, new float[][] {
+			{ -0.12F, 0.25F, 0.15F }, { 2.58F, 0.98F, -0.83F }, { -0.9F, -0.03F, -0.03F }, { 2.58F, -0.98F, 0.83F }, { -0.9F, 0.03F, 0.03F },
+			{ -0.01F, 0.02F, 0.11F }, { 1.62F, 0, 0 }, { -0.01F, -0.02F, -0.11F }, { 1.62F, 0, 0 } }));
+		// Standing on the right leg, looking back over the right shoulder, the right hand on the hip, the left knee in with
+		// the heel up
+		POSES.put("overshoulder", new Shape(0.0F, 0.06F, 0.0F, 0.3F, new float[][] {
+			{ 0.1F, 1.15F, -0.12F }, { 0.89F, -0.87F, -0.19F }, { -1.19F, -0.01F, 0 }, { 0.19F, 0.42F, -0.13F }, { -0.36F, 0, -0.01F },
+			{ 0, 0, -0.1F }, { 0, 0, -0.02F }, { -0.23F, 0.45F, 0.08F }, { 0.69F, 0, 0 } }));
+
 		// ---- male variants ----
 		// Sitting, knees up and apart, leaning in a little with the forearms resting on the knees, hands hanging past them
 		MALE_POSES.put("sit", new Shape(-0.2F, 0.0F, 1.0F, new float[][] {
@@ -153,6 +190,27 @@ public final class FigurePoses {
 		MALE_POSES.put("kneel1", new Shape(-0.32F, 0.0F, 1.0F, new float[][] {
 			{ -0.2F, 0, 0 }, { -0.25F, 0, 0.1F }, { -0.3F, 0, 0 }, { -0.79F, -0.33F, 0.44F }, { -0.37F, -0.36F, 0.81F },
 			{ 0.1F, 0, 0.06F }, { 1.35F, 0, 0 }, { -1.85F, -0.15F, -0.06F }, { 1.72F, 0, 0 } }));
+		// Confident stance: feet apart, the weight on the left leg, thumbs in the belt with the elbows out, chin up
+		MALE_POSES.put("pinup", new Shape(0.0F, -0.03F, 0.0F, 0.9F, new float[][] {
+			{ -0.1F, -0.15F, 0 }, { 0.08F, -0.8F, 0.17F }, { -0.91F, -0.1F, -0.08F }, { 0.08F, 0.8F, -0.17F }, { -0.91F, 0.1F, 0.08F },
+			{ -0.15F, 0.03F, 0.18F }, { 0, 0, -0.03F }, { 0, 0, -0.08F }, { 0, 0, 0.03F } }));
+		// Lying on the left side, propped on the left elbow, the right knee up with the right arm resting along the body
+		// to it, the left leg long
+		MALE_POSES.put("recline", new Shape(0.0F, 1.0F, 0.0F, 0.6F, new float[][] {
+			{ 0, 0, -0.65F }, { -0.38F, -0.82F, 0.75F }, { -0.21F, -0.04F, -0.2F }, { -0.8F, -0.1F, -0.48F }, { -0.81F, 0, 0 },
+			{ -1.73F, 1.04F, -0.66F }, { 1.53F, 0.02F, 0 }, { 0, 0, 0.57F }, { 0, 0, 0 } }));
+		// On the back, propped on both elbows, the right knee up and out, the left leg long, head level
+		MALE_POSES.put("lounge", new Shape(1.2F, 0.0F, 0.8F, new float[][] {
+			{ 0.95F, 0, 0 }, { 1.21F, 0, 0.08F }, { -1.57F, 0, 0 }, { 1.21F, 0, -0.08F }, { -1.57F, 0, 0 },
+			{ -1.26F, 0.29F, 0.26F }, { 1.82F, 0, 0 }, { -0.38F, -0.25F, -0.09F }, { 0.04F, 0, 0.03F } }));
+		// Kneeling up, knees wide, the hands behind the head with the elbows wide, chest out
+		MALE_POSES.put("kneelarch", new Shape(0.08F, -0.8F, 0.8F, new float[][] {
+			{ -0.05F, 0, 0 }, { 2.7F, 0.94F, -0.97F }, { -1.25F, -0.07F, -0.02F }, { 2.7F, -0.94F, 0.97F }, { -1.25F, 0.07F, 0.02F },
+			{ -0.01F, 0.04F, 0.26F }, { 1.6F, 0, 0 }, { -0.01F, -0.04F, -0.26F }, { 1.6F, 0, 0 } }));
+		// Feet apart, the left hand in the pocket, the right arm hanging loose, looking back over the right shoulder
+		MALE_POSES.put("overshoulder", new Shape(0.0F, 0.03F, 0.0F, 0.3F, new float[][] {
+			{ 0.05F, 1.1F, 0 }, { 0.12F, 0.12F, 0.16F }, { -0.11F, 0, -0.04F }, { 0.15F, 0.54F, -0.04F }, { -0.53F, 0.06F, 0.11F },
+			{ 0, 0, 0.05F }, { 0, 0, -0.01F }, { -0.1F, 0.04F, -0.14F }, { 0.03F, 0, -0.01F } }));
 	}
 
 	/** A player's pose: which (by name: the body picks the table), mirrored, its blend, where it started, whether it is ending. */
@@ -399,11 +457,14 @@ public final class FigurePoses {
 		limb(PARTS[5], PARTS[6], p[mir ? RARM : LARM], p[mir ? RFORE : LFORE], mir, w);
 		limb(PARTS[7], PARTS[8], p[mir ? LLEG : RLEG], p[mir ? LSHIN : RSHIN], mir, w);
 		limb(PARTS[9], PARTS[10], p[mir ? RLEG : LLEG], p[mir ? RSHIN : LSHIN], mir, w);
+		// whole body: tilt and roll about the hips (model (0, 12, 0)) on the root
 		ModelPart root = PARTS[0];
 		root.resetPose();
-		float t = s.tilt * w;
+		float t = s.tilt * w, r = (mir ? -s.roll : s.roll) * w;
 		root.xRot = -t;
-		root.y = 12.0F - 12.0F * Mth.cos(t);
+		root.zRot = r;
+		root.x = 12.0F * Mth.cos(t) * Mth.sin(r);
+		root.y = 12.0F - 12.0F * Mth.cos(t) * Mth.cos(r);
 		root.z = 12.0F * Mth.sin(t);
 	}
 
@@ -494,9 +555,25 @@ public final class FigurePoses {
 		}
 		low = Math.max(low, chain(PARTS[3], PARTS[4], -0.75F, -1.0F, 4.0F, 1.75F));
 		low = Math.max(low, chain(PARTS[5], PARTS[6], 0.75F, -1.0F, 4.0F, 1.75F));
-		low = Math.max(low, chain(PARTS[7], PARTS[8], 0.0F, 1.0F, 6.0F, 2.0F));
-		low = Math.max(low, chain(PARTS[9], PARTS[10], 0.0F, 1.0F, 6.0F, 2.0F));
+		low = Math.max(low, Math.min(chain(PARTS[7], PARTS[8], 0.0F, 1.0F, 6.0F, 2.0F), leg(PARTS[7], PARTS[8])));
+		low = Math.max(low, Math.min(chain(PARTS[9], PARTS[10], 0.0F, 1.0F, 6.0F, 2.0F), leg(PARTS[9], PARTS[10])));
 		return low;
+	}
+
+	/**
+	 * A leg whose foot is no lower than its sole: the thigh and knee as in chain, the foot end as the shin's bottom face
+	 * (rounded by 0.5) plus soleMargin. A straight, upright shin stands on its sole, not on the capsule's end 1.7 px below
+	 * it; bent shins keep the capsule (the margin is larger than the two differ by in the sitting and kneeling poses).
+	 */
+	private static float leg(ModelPart upper, ModelPart lower) {
+		local(upper, ROOT, PART);
+		float a = Math.max(y(PART, 0.0F, 1.0F, 0.0F), y(PART, 0.0F, 6.0F, 0.0F));
+		local(lower, PART, CHILD);
+		float sole = -1.0E9F;
+		for (int i = 0; i < 4; i++) {
+			sole = Math.max(sole, y(CHILD, (i & 1) == 0 ? -1.5F : 1.5F, 5.5F, (i & 2) == 0 ? -1.5F : 1.5F));
+		}
+		return Math.max(Math.max(a, y(CHILD, 0.0F, 0.0F, 0.0F)) + 2.0F, sole + 0.5F + soleMargin);
 	}
 
 	/** Lowest point of a two-segment limb (upper from top to upperEnd, lower 6 px from its pivot) as capsules of radius r. */
@@ -580,7 +657,7 @@ public final class FigurePoses {
 		}));
 		for (String name : POSES.keySet()) {
 			var lit = ClientCommands.literal(name).executes(ctx -> startCmd(ctx.getSource(), name, false));
-			if (name.equals("kneel1")) {
+			if (SIDED.contains(name)) {
 				lit.then(ClientCommands.literal("right").executes(ctx -> startCmd(ctx.getSource(), name, false)));
 				lit.then(ClientCommands.literal("left").executes(ctx -> startCmd(ctx.getSource(), name, true)));
 			}
