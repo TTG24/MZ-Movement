@@ -89,6 +89,24 @@ public final class Figure {
 	/** The seat carried on down each leg (FigureSurface.seatOnLeg), with this frame's bounce: what the legs' meshes are
 	 * built from, so the seat runs from the lower torso over the top of the thighs with no seam. */
 	public static final PartMesh.Heights LEG_R = leg(true), LEG_L = leg(false);
+	/** The left leg's heights reflected (s -> -s): a mesh built with them and drawn mirrored is exactly the left leg, for
+	 * textures that paint one leg for both (the armour layout, old skins), even while the bounce shifts the seat sideways. */
+	public static final PartMesh.Heights LEG_L_MIRRORED = new PartMesh.Heights() {
+		@Override
+		public float front(float s, float row) {
+			return 0;
+		}
+
+		@Override
+		public float back(float s, float row) {
+			return LEG_L.back(-s, row);
+		}
+
+		@Override
+		public int version() {
+			return version;
+		}
+	};
 
 	private static PartMesh.Heights leg(boolean right) {
 		return new PartMesh.Heights() {

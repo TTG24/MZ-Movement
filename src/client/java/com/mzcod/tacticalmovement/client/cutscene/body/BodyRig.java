@@ -258,10 +258,10 @@ public final class BodyRig {
 		if (meshShape != null) {
 			// the figure's pants legs: layers of the legs' meshes, as the torso's
 			if (show[4]) {
-				meshLeg(o, legSections(j, true), true, PANTS_OFFSET, !joinLimbs, 0, 16, false);
+				meshLeg(o, j, true, PANTS_OFFSET, !joinLimbs, 0, 16, false);
 			}
 			if (show[5]) {
-				meshLeg(o, legSections(j, false), false, PANTS_OFFSET, !joinLimbs, 0, 16, true);
+				meshLeg(o, j, false, PANTS_OFFSET, !joinLimbs, 0, 16, true);
 			}
 			return;
 		}
@@ -304,18 +304,20 @@ public final class BodyRig {
 	/** Torso: neck, the middle of the spine, the pelvis; in human mode a section every pixel, narrowed at the waist. */
 	private static Section[] torso(Joints j) {
 		Vec3 top = j.torsoTop != null ? j.torsoTop : j.neck;
+		Vec3[] pf = pelvisFrame(j);
+		Vec3 pR = pf[0], pU = pf[1], pF = pf[2];
 		if (!humanBody) {
 			return new Section[] {new Section(top, j.cR, j.cU, j.cF, 0), new Section(j.mid, j.mR, j.mU, j.mF, 6),
-				new Section(j.pelvis, j.pR, j.pU, j.pF, 12)};
+				new Section(j.pelvis, pR, pU, pF, 12)};
 		}
 		Section[] s = new Section[13];
 		for (int row = 0; row <= 12; row++) {
 			boolean upper = row <= 6;
 			double t = upper ? row / 6.0 : (row - 6) / 6.0;
 			Vec3 c = upper ? top.lerp(j.mid, t) : j.mid.lerp(j.pelvis, t);
-			Vec3 r = (upper ? j.cR.lerp(j.mR, t) : j.mR.lerp(j.pR, t)).normalize();
-			Vec3 u = (upper ? j.cU.lerp(j.mU, t) : j.mU.lerp(j.pU, t)).normalize();
-			Vec3 f = (upper ? j.cF.lerp(j.mF, t) : j.mF.lerp(j.pF, t)).normalize();
+			Vec3 r = (upper ? j.cR.lerp(j.mR, t) : j.mR.lerp(pR, t)).normalize();
+			Vec3 u = (upper ? j.cU.lerp(j.mU, t) : j.mU.lerp(pU, t)).normalize();
+			Vec3 f = (upper ? j.cF.lerp(j.mF, t) : j.mF.lerp(pF, t)).normalize();
 			// the right and front axes are scaled: box() and the cloth draw a section r * half-width across, f * half-depth deep
 			s[row] = new Section(c, r.scale(waistWidth(row)), u, f.scale(waistDepth(row)), row);
 		}
@@ -408,6 +410,9 @@ public final class BodyRig {
 	private static final Slot HEAD = new Slot(new PartMesh(8, 8, 8, 0.5F), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(false), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(true));
 	private static final Slot ARM4_R = arm(4, true), ARM4_L = arm(4, false), ARM3_R = arm(3, true), ARM3_L = arm(3, false);
 	private static final Slot LEG_R = leg(true), LEG_L = leg(false);
+	/** The left leg built as a right-leg mesh with the left leg's heights reflected: drawn mirrored it is exactly the left leg,
+	 * wearing the right leg's texture mirrored (the armour layout, old skins). */
+	private static final Slot LEG_LM = leg(true);
 
 	private static Slot arm(float w, boolean right) {
 		return new Slot(new PartMesh(w, 4, 12, 0.5F), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(false, right), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(true, right));
@@ -423,6 +428,11 @@ public final class BodyRig {
 		return meshShape == com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.SURFACE ? (right ? com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.LEG_R : com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.LEG_L) : null;
 	}
 
+	/** The heights of LEG_LM (the left leg's, reflected), or none without the figure. */
+	private static PartMesh.Heights legShapeMirrored() {
+		return meshShape == com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.SURFACE ? com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.LEG_L_MIRRORED : null;
+	}
+
 	/**
 	 * One layer of the torso mesh (offset pixels out), mapped onto the posed torso's sections (SectionMapper: smooth through a
 	 * bend or a lean). v0: the texture's torso origin row (16; the skin's outer layer 32). bottomCap: the torso's underside
@@ -434,18 +444,97 @@ public final class BodyRig {
 
 	/** One layer of a leg's mesh: the figure's legs carry the seat on down from the torso. mirror: the right leg's texture
 	 * and mesh mirrored onto the left leg (the armour layout and old skins paint one leg for both). */
-	private static void meshLeg(Out o, Section[] s, boolean right, float offset, boolean capTop, float u0, float v0, boolean mirror) {
-		boolean meshRight = mirror ? !right : right;
-		Slot slot = meshRight ? LEG_R : LEG_L;
-		emitMapped(o, s, slot.get(legShape(meshRight)), offset, capTop, true, u0, v0, 4, mirror);
+	private static void meshLeg(Out o, Joints j, boolean right, float offset, boolean capTop, float u0, float v0, boolean mirror) {
+		// a mirrored leg (the left one wearing the right one's texture) is LEG_LM drawn mirrored: the left leg's own shape
+		PartMesh mesh = mirror ? (right ? LEG_L : LEG_LM).get(right ? legShape(false) : legShapeMirrored())
+			: (right ? LEG_R : LEG_L).get(legShape(right));
+		if (!joinLimbs || j.pR == null) {
+			emitMapped(o, legSections(j, right), mesh, offset, capTop, true, u0, v0, 4, mirror);
+			return;
+		}
+		// joined: each point a blend of the pelvis (the torso carried on down) and the leg's own pose, the seat held by the
+		// pelvis longest (LimbBlend), so the hip bends without dragging the seat along
+		Section[] leg = shapeLimb(right ? limb(j.hipR, j.kneeR, j.footR, j.kneePoleR) : limb(j.hipL, j.kneeL, j.footL, j.kneePoleL), true);
+		Vec3 socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET * hipWidth() / 16.0));
+		BODY_FRAME[0] = (float) socket.x; BODY_FRAME[1] = (float) socket.y; BODY_FRAME[2] = (float) socket.z;
+		Vec3[] pf = pelvisFrame(j);
+		BODY_FRAME[3] = (float) pf[0].x; BODY_FRAME[4] = (float) pf[0].y; BODY_FRAME[5] = (float) pf[0].z;
+		BODY_FRAME[6] = (float) pf[1].x; BODY_FRAME[7] = (float) pf[1].y; BODY_FRAME[8] = (float) pf[1].z;
+		BODY_FRAME[9] = (float) pf[2].x; BODY_FRAME[10] = (float) pf[2].y; BODY_FRAME[11] = (float) pf[2].z;
+		BLEND.set(BODY_FRAME, sectionFloats(leg), leg.length, 2 * legDepth(0));
+		blend = BLEND;
+		try {
+			emitPlaced(o, mesh, offset, capTop, true, u0, v0, 4, mirror);
+		} finally {
+			blend = null;
+		}
 	}
 
+	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend BLEND = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend();
+	private static final float[] THIGH_R = new float[3], THIGH_L = new float[3];
+
+	/**
+	 * The pelvis's frame {right, up, front} the torso's bottom and the legs hang from. On the mesh body with joined limbs it
+	 * turns under with the thighs in a deep bend (a squat or the tactical crouch: LimbBlend.pelvisTilt), so the hip itself
+	 * never has to bend 140 degrees; otherwise the model's own.
+	 */
+	private static final Vec3[] PELVIS = new Vec3[3];
+
+	private static Vec3[] pelvisFrame(Joints j) {
+		PELVIS[0] = j.pR;
+		PELVIS[1] = j.pU;
+		PELVIS[2] = j.pF;
+		if (meshShape == null || !joinLimbs || j.pR == null || j.kneeR == null || j.kneeL == null || j.hipR == null || j.hipL == null) {
+			return PELVIS;
+		}
+		Vec3 a = j.kneeR.subtract(j.hipR), b = j.kneeL.subtract(j.hipL);
+		THIGH_R[0] = (float) a.x; THIGH_R[1] = (float) a.y; THIGH_R[2] = (float) a.z;
+		THIGH_L[0] = (float) b.x; THIGH_L[1] = (float) b.y; THIGH_L[2] = (float) b.z;
+		float t = com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.pelvisTilt((float) j.pU.x, (float) j.pU.y, (float) j.pU.z, (float) j.pF.x, (float) j.pF.y,
+			(float) j.pF.z, THIGH_R, THIGH_L);
+		if (t == 0) {
+			return PELVIS;
+		}
+		double c = Math.cos(t), s = Math.sin(t);
+		PELVIS[1] = j.pU.scale(c).subtract(j.pF.scale(s));
+		PELVIS[2] = j.pF.scale(c).add(j.pU.scale(s));
+		return PELVIS;
+	}
+	private static final float[] BODY_FRAME = new float[12];
+	/** The blend emitPlaced maps through (a joined leg's or arm's), or null for MAPPER. */
+	private static com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend blend;
+
 	/** One layer of an arm's mesh (aw: the arm's width, 3 for slim arms; tw: the texture's width across its front). */
-	private static void meshArm(Out o, Section[] s, boolean right, float aw, float offset, float u0, float v0, float tw, boolean mirror) {
+	private static void meshArm(Out o, Joints j, Section[] s, boolean right, float aw, float offset, float u0, float v0, float tw,
+		boolean mirror) {
 		boolean meshRight = mirror ? !right : right;
 		Slot slot = aw < 4 ? (meshRight ? ARM3_R : ARM3_L) : (meshRight ? ARM4_R : ARM4_L);
-		emitMapped(o, s, slot.get(null), offset, true, true, u0, v0, tw, mirror);
+		PartMesh mesh = slot.get(null);
+		if (!joinLimbs || j.cR == null) {
+			emitMapped(o, s, mesh, offset, true, true, u0, v0, tw, mirror);
+			return;
+		}
+		// joined: the arm's top stays flat on the shoulder and the arm turns out of it over a few rows, about its own pivot
+		// (LimbBlend, as the legs at the hips), so a reach far forward or out (the crouch's arms) never folds the shoulder
+		Section[] arm = shapeLimb(right ? limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1))
+			: limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1)), false);
+		Vec3 top = j.torsoTop != null ? j.torsoTop : j.neck;
+		Vec3 socket = top.add(j.cR.scale((right ? 1 : -1) * (4 + j.armWidth / 2) / 16.0));
+		BODY_FRAME[0] = (float) socket.x; BODY_FRAME[1] = (float) socket.y; BODY_FRAME[2] = (float) socket.z;
+		BODY_FRAME[3] = (float) j.cR.x; BODY_FRAME[4] = (float) j.cR.y; BODY_FRAME[5] = (float) j.cR.z;
+		BODY_FRAME[6] = (float) j.cU.x; BODY_FRAME[7] = (float) j.cU.y; BODY_FRAME[8] = (float) j.cU.z;
+		BODY_FRAME[9] = (float) j.cF.x; BODY_FRAME[10] = (float) j.cF.y; BODY_FRAME[11] = (float) j.cF.z;
+		ARM_BLEND.set(BODY_FRAME, sectionFloats(arm), arm.length, 2);
+		blend = ARM_BLEND;
+		try {
+			emitPlaced(o, mesh, offset, true, true, u0, v0, tw, mirror);
+		} finally {
+			blend = null;
+		}
 	}
+
+	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend ARM_BLEND = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend().zones(com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_START,
+		com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_END, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_START, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_END, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_PIVOT);
 
 	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper MAPPER = new com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper();
 	/** The hat layer stands this far out (pixels), as Minecraft's own. */
@@ -462,6 +551,12 @@ public final class BodyRig {
 	 */
 	private static void emitMapped(Out o, Section[] s, PartMesh mesh, float offset, boolean capTop, boolean capBottom, float u0, float v0,
 		float tw, boolean mirror) {
+		MAPPER.set(sectionFloats(s), s.length);
+		emitPlaced(o, mesh, offset, capTop, capBottom, u0, v0, tw, mirror);
+	}
+
+	/** The sections in SectionMapper's float layout (a shared buffer). */
+	private static float[] sectionFloats(Section[] s) {
 		if (sectionFloats.length < s.length * 13) {
 			sectionFloats = new float[s.length * 13];
 		}
@@ -475,10 +570,23 @@ public final class BodyRig {
 			f[k + 9] = (float) x.f.x; f[k + 10] = (float) x.f.y; f[k + 11] = (float) x.f.z;
 			f[k + 12] = x.row;
 		}
-		MAPPER.set(f, s.length);
+		return f;
+	}
+
+	private static void place(float x, float row, float z, float nx, float ny, float nz) {
+		if (blend != null) {
+			blend.map(x, row, z, nx, ny, nz, MAPPED);
+		} else {
+			MAPPER.map(x, row, z, nx, ny, nz, MAPPED);
+		}
+	}
+
+	/** Emits a built mesh's layer through the mapper set up (MAPPER, or BLEND for a joined leg). */
+	private static void emitPlaced(Out o, PartMesh mesh, float offset, boolean capTop, boolean capBottom, float u0, float v0, float tw,
+		boolean mirror) {
 		if (!mirror) {
 			mesh.emit(offset, capTop, capBottom, u0, v0, tw, (x, row, z, nx, ny, nz, u, v) -> {
-				MAPPER.map(x, row, z, nx, ny, nz, MAPPED);
+				place(x, row, z, nx, ny, nz);
 				o.vertex(MAPPED[0], MAPPED[1], MAPPED[2], u, v, MAPPED[3], MAPPED[4], MAPPED[5]);
 			});
 			return;
@@ -492,7 +600,7 @@ public final class BodyRig {
 				quadVerts = 0;
 				for (int i = 3; i >= 0; i--) {
 					int p = i * 8;
-					MAPPER.map(QUAD[p], QUAD[p + 1], QUAD[p + 2], QUAD[p + 3], QUAD[p + 4], QUAD[p + 5], MAPPED);
+					place(QUAD[p], QUAD[p + 1], QUAD[p + 2], QUAD[p + 3], QUAD[p + 4], QUAD[p + 5]);
 					o.vertex(MAPPED[0], MAPPED[1], MAPPED[2], QUAD[p + 6], QUAD[p + 7], MAPPED[3], MAPPED[4], MAPPED[5]);
 				}
 			}
@@ -510,7 +618,7 @@ public final class BodyRig {
 	 * one mirrored), for GarmentPhysics on the figure: it follows the seat down the thigh exactly, over the skin. */
 	public static void drawMeshLeg(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean right, float offset, int light, int overlay,
 		int color) {
-		meshLeg(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), legSections(j, right), right, offset, !joinLimbs, 0, 16, !right);
+		meshLeg(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, right, offset, !joinLimbs, 0, 16, !right);
 	}
 
 	/** A limb's sections with their width and depth scaled by row (human mode), so the boxes and the clothing take its shape. */
@@ -656,15 +764,15 @@ public final class BodyRig {
 			// 64 x 32 skins paint one arm for both: the right one mirrored)
 			boolean mirror = s.mirrorLeft();
 			if (!p.hideArmR) {
-				meshArm(o, armR, true, aw, 0, 40, 16, aw, false);
+				meshArm(o, j, armR, true, aw, 0, 40, 16, aw, false);
 				if (s.sleeveR()) {
-					meshArm(o, armR, true, aw, JACKET_OFFSET, 40, 32, aw, false);
+					meshArm(o, j, armR, true, aw, JACKET_OFFSET, 40, 32, aw, false);
 				}
 			}
 			if (!p.hideArmL) {
-				meshArm(o, armL, false, aw, 0, mirror ? 40 : 32, mirror ? 16 : 48, aw, mirror);
+				meshArm(o, j, armL, false, aw, 0, mirror ? 40 : 32, mirror ? 16 : 48, aw, mirror);
 				if (s.sleeveL() && !mirror) {
-					meshArm(o, armL, false, aw, JACKET_OFFSET, 48, 48, aw, false);
+					meshArm(o, j, armL, false, aw, JACKET_OFFSET, 48, 48, aw, false);
 				}
 			}
 		} else {
@@ -693,15 +801,15 @@ public final class BodyRig {
 			// carry the seat on down the thighs
 			boolean mirror = s.mirrorLeft();
 			if (!p.hideLegR) {
-				meshLeg(o, legR, true, -legInset, legTop, 0, 16, false);
+				meshLeg(o, j, true, -legInset, legTop, 0, 16, false);
 				if (s.pantsR() && legInset == 0) {
-					meshLeg(o, legR, true, JACKET_OFFSET, legTop, 0, 32, false);
+					meshLeg(o, j, true, JACKET_OFFSET, legTop, 0, 32, false);
 				}
 			}
 			if (!p.hideLegL) {
-				meshLeg(o, legL, false, -legInset, legTop, mirror ? 0 : 16, mirror ? 16 : 48, mirror);
+				meshLeg(o, j, false, -legInset, legTop, mirror ? 0 : 16, mirror ? 16 : 48, mirror);
 				if (s.pantsL() && legInset == 0 && !mirror) {
-					meshLeg(o, legL, false, JACKET_OFFSET, legTop, 0, 48, false);
+					meshLeg(o, j, false, JACKET_OFFSET, legTop, 0, 48, false);
 				}
 			}
 			return;

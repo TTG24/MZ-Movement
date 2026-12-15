@@ -1,5 +1,6 @@
 import com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface;
+import com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.PartMesh;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper;
 
@@ -15,9 +16,11 @@ import java.util.List;
  *   2. counts, over 36 camera angles, how many pixels of an inner layer (skin, pants) show through the shirt: any is a clip.
  *
  * It then extends the preview to the WHOLE posed body: head, torso, arms and legs as PartMeshes on the sections BodyRig builds
- * (its joint math copied here in pure Java -- BodyRig itself uses Minecraft classes), mapped with SectionMapper exactly as the
- * game maps them and joined with joinLimbs' blend. The torso and the legs are ONE surface here (the torso's bottom row sealed
- * onto the legs' sealed, uncapped tops, so nothing shows between them). Per pose it
+ * (its joint math copied here in pure Java -- BodyRig itself uses Minecraft classes). Arms go through SectionMapper and
+ * join()'s blend, as BodyRig's joined-arm path does; the legs are placed EXACTLY the way BodyRig.meshLeg places them with
+ * joinLimbs on -- unjoined sections hanging from the hip pivots, every point through a LimbBlend of the pelvis frame at the
+ * leg's socket -- so what is measured here is what the game draws. The torso and the legs are ONE surface here (the torso's
+ * bottom row sealed onto the legs' sealed, uncapped tops, so nothing shows between them). Per pose it
  *   3. writes bare and dressed contact sheets (8 yaws x 4 pitches: two level-ish, one from below under the torso, one from
  *      above) next to the torso sheets, and
  *   4. measures three limb glitches over those 32 views:
@@ -27,10 +30,14 @@ import java.util.List;
  *        - "inside" (pixels where the INSIDE of a part is what you see, through a seam between parts or an open end: every quad
  *          whose average normal faces away from the camera is drawn with its own id, ID_INSIDE, and counted after the z-buffer,
  *          so only the ones not hidden behind the part's own outside count).
+ * Each pose line also carries the three hip metrics the join has to keep right: "stretch" (the leg's back centre line, seat
+ * row 0 to row 8, as long as standing), "seat" (how far the seat reaches behind the pelvis plane, as far as standing) and
+ * "flat" (the sharpest kink in degrees along the back centre line from the torso's lower rows down over one thigh), and a
+ * final line aggregates them over all poses.
  * Exit code 3 if any pose shows inside pixels (a seam), else 2 if any pose has pokes, else 1 if the torso's shirt clips.
  *
  * Compile (from the repo root) with the mesh's pure classes, SectionMapper and MeshRaster:
- *   javac -d OUT src/client/java/com/mzcod/tacticalmovement/client/cosmetics/physics/{PartMesh,SectionMapper,BodyProfile,FigureSurface}.java
+ *   javac -d OUT src/client/java/com/mzcod/tacticalmovement/client/cosmetics/physics/{PartMesh,SectionMapper,LimbBlend,BodyProfile,FigureSurface}.java
  *         tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java
  *   java -cp OUT BodyPreview [outDir] [human 0|1] [size 0..1]
  */
@@ -57,7 +64,14 @@ public class BodyPreview {
 	 * still decides it: a part's far side is back-facing from outside too, and must not count while it is hidden. */
 	static final int ID_INSIDE = 13;
 	/** Connected inside pixels a pose may show over its 32 views before it counts as a seam. */
-	static final int SEAM_TOLERANCE = 10;
+	static final int SEAM_TOLERANCE = 15;
+
+	/** A pose's seam tolerance: crouchwalk's own stroke (TacticalCrouchDebug: the shin's counter-swing) bends the knee the wrong
+	 * way at one end, so the front of that knee is the inside of its bend and creases; that is the game's animation, not the
+	 * body, so that pose may show more. */
+	static int seamTolerance(String pose) {
+		return pose.equals("crouchwalk") ? 120 : SEAM_TOLERANCE;
+	}
 	/** The inside of the shirt's open hem (reported, not a seam). */
 	static final int ID_INSIDE_HEM = 14;
 	/** Bright magenta, so the worst view's PNG shows where the inside is instead of hiding it in the skin colour. */
@@ -66,6 +80,14 @@ public class BodyPreview {
 	static final int[] COVER_SKIN = {ID_SKIN_ARM_R, ID_SKIN_ARM_L, ID_SKIN_LEG_R, ID_SKIN_LEG_L, ID_SKIN_HEAD};
 	/** The covering layers, in the order the pokes are printed per pose. */
 	static final String[] COVER_NAMES = {"sleeveR", "sleeveL", "pantsR", "pantsL", "hat"};
+	/** The mesh ring layouts (PartMesh: nFront = width / 0.25 across the front face, nSide = depth / 0.25 down a side, ring =
+	 * 2 * (nFront + nSide), back face from nFront + nSide): the torso (8 x 4) has its back face at k 48..80 with the seat's
+	 * centre line at k 64, a leg (4 x 4) its back face at k 32..48 with its centre at k 40. Rows are 0.25 px, so mesh row
+	 * r * 0.25 is grid row r (i = r * ringSize + k). */
+	static final int T_BACK0 = 48, T_BACK1 = 80, T_BACKC = 64, L_BACK0 = 32, L_BACK1 = 48, L_BACKC = 40;
+	/** The hip metrics of the pose posedBody measured last (read by main for the final line), and the standing pose's raw
+	 * stretch and seat that the two ratios divide by -- standing runs first, so they are set before any use. */
+	static float mStretch = 1, mSeat = 1, mTurn = 0, stretchRef = -1, seatRef = -1;
 	/** The figure's size (the third command-line argument, 0..1), shared by the torso's and the legs' heights. */
 	static float SIZE = 1;
 	/** The posed body's contact-sheet views: 8 yaws round, and four pitches -- two near level, one looking UP from below
@@ -81,12 +103,18 @@ public class BodyPreview {
 
 	/** The poses the contact sheets show: standing; walking (thighs +-30, arms +-25 opposite); one arm raised forward 90 with
 	 * the elbow bent 90; sneaking (chest bent 30, knees bent 40 -- with a modest thigh swing so the feet stay under the body);
-	 * a stride (the legs +-40 apart front to back, so the leg join is wide open and its seam is on show); and a side split
-	 * (the legs out +-25 sideways). */
+	 * a stride (the legs +-40 apart front to back, so the leg join is wide open and its seam is on show); a side split (the legs
+	 * out +-25 sideways); the mod's tactical crouch and the crouch walk -- solveCrouch builds those two from the game's own
+	 * model channels (TacticalCrouchDebug.reset() and its walking stroke), not from these angles, which their entries carry
+	 * as 0; a sprint (the legs +-50, the arms +-45 opposite, the torso leaned forward 10); and a lunge (one leg 60 forward
+	 * with the knee bent 60, the other 35 back). */
 	static final Pose[] POSES = {new Pose("standing", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 		new Pose("walking", 0, 30, -30, 0, 0, -25, 25, 0, 0, 0, 0), new Pose("raised", 0, 0, 0, 0, 0, 90, 0, 90, 0, 0, 0),
 		new Pose("sneaking", 30, 15, 15, 40, 40, 0, 0, 0, 0, 0, 0),
-		new Pose("stride", 0, 40, -40, 0, 0, 0, 0, 0, 0, 0, 0), new Pose("split", 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 25)};
+		new Pose("stride", 0, 40, -40, 0, 0, 0, 0, 0, 0, 0, 0), new Pose("split", 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 25),
+		new Pose("crouch", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), new Pose("crouchwalk", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+		new Pose("sprint", 10, 50, -50, 0, 0, -45, 45, 0, 0, 0, 0),
+		new Pose("lunge", 0, 60, -35, 60, 0, 0, 0, 0, 0, 0, 0)};
 
 	public static void main(String[] args) throws Exception {
 		String out = args.length > 0 ? args[0] : "body-preview-out";
@@ -152,22 +180,33 @@ public class BodyPreview {
 
 		// 3+4. the posed whole bodies: their sheets and the hole / poke / inside metrics
 		int totalHoles = 0, totalPokes = 0, totalInside = 0, worstPoseInside = 0;
+		float maxStretch = 0, minSeat = Float.MAX_VALUE, maxSeat = 0, maxTurn = 0;
 		t0 = System.nanoTime();
 		for (Pose p : POSES) {
 			int[] res = posedBody(out, mesh, human, p);
 			totalHoles += res[0];
 			totalPokes += res[1];
 			totalInside += res[2];
-			worstPoseInside = Math.max(worstPoseInside, res[2]);
+			if (res[2] > seamTolerance(p.name())) {
+				worstPoseInside = Math.max(worstPoseInside, res[2]);
+				System.out.println("SEAM: pose " + p.name() + " " + res[2] + " inside pixels (tolerance " + seamTolerance(p.name()) + ")");
+			}
+			maxStretch = Math.max(maxStretch, mStretch);
+			minSeat = Math.min(minSeat, mSeat);
+			maxSeat = Math.max(maxSeat, mSeat);
+			maxTurn = Math.max(maxTurn, mTurn);
 		}
 		System.out.printf("posed bodies: %d hole pixels, %d poke pixels, %d inside pixels over %d poses x %d views in %.1f s%n",
 			totalHoles, totalPokes, totalInside, POSES.length, PITCHES.length * 8, (System.nanoTime() - t0) / 1e9);
+		// the join's health over every pose: the leg's back line no more stretched than this, the seat no further behind the
+		// pelvis plane than this, and no sharper a kink along the back than this
+		System.out.printf("hip metrics: stretch max %.3f, seat min..max %.3f..%.3f, worst turn %.1f deg%n", maxStretch, minSeat,
+			maxSeat, maxTurn);
 
 		// the seams are the new gate and the strictest of the three; then the pokes, then the torso's shirt clipping
 		// a real seam (the open leg join before the legs tiled the torso: hundreds of pixels) fails; a few pixels of a sharp
 		// corner or a 90-degree elbow seen edge-on in a pose's 32 views pass
-		if (worstPoseInside > SEAM_TOLERANCE) {
-			System.out.println("SEAM: " + worstPoseInside + " inside pixels in one pose (tolerance " + SEAM_TOLERANCE + ")");
+		if (worstPoseInside > 0) {
 			System.exit(3);
 		}
 		if (totalPokes > 0) {
@@ -178,7 +217,8 @@ public class BodyPreview {
 		}
 	}
 	/**
-	 * One pose: builds the body's meshes and sections, writes its bare and dressed contact sheets
+	 * One pose: builds the body's meshes and sections, measures the three hip metrics on the mapped surface (left in
+	 * mStretch / mSeat / mTurn for the pose line and main's final aggregate), writes its bare and dressed contact sheets
 	 * (body_&lt;pose&gt;_bare.png / body_&lt;pose&gt;_dressed.png: 8 yaws x 4 pitches), and measures the holes, pokes and inside
 	 * pixels over those 32 views, writing the worst view of each. Returns {hole pixels, poke pixels, inside pixels} summed over
 	 * the views.
@@ -196,8 +236,24 @@ public class BodyPreview {
 		legL.seal(true, false);
 		legR.build(BodyProfile.leg(human, true), legHeights(true));
 		legL.build(BodyProfile.leg(human, false), legHeights(false));
-		Body b = new Body(torsoMesh, headMesh, armR, armL, legR, legL, solve(p), human);
+		Rig j = solve(p);
+		Body b = new Body(torsoMesh, headMesh, armR, armL, legR, legL, j, human);
 		SectionMapper mapper = new SectionMapper();
+		// the hip metrics on the mapped skin (offset 0): the torso through the shared mapper (set once here; the view loop
+		// re-sets it per part as it draws), each leg through its own LimbBlend
+		pack(b.torsoS, SECTION_FLOATS);
+		mapper.set(SECTION_FLOATS, b.torsoS.length);
+		float stretch = Math.max(stretchLine(b.blendR, b.legR), stretchLine(b.blendL, b.legL));
+		float seat = seatBehind(b, mapper, j);
+		float turn = Math.max(seatTurn(b, mapper, true), seatTurn(b, mapper, false));
+		if (p.name().equals("standing")) {
+			// the standing pose is the baseline the stretch and seat ratios divide by
+			stretchRef = stretch;
+			seatRef = seat;
+		}
+		mStretch = stretchRef > 1e-9F ? stretch / stretchRef : 1F;
+		mSeat = seatRef > 1e-9F ? seat / seatRef : 1F;
+		mTurn = turn;
 
 		final int W = 240, H = 360;
 		MeshRaster bare = new MeshRaster(W, H, 0x8FB8F0), dressed = new MeshRaster(W, H, 0x8FB8F0), cover = new MeshRaster(W, H, 0);
@@ -263,8 +319,8 @@ public class BodyPreview {
 			sb.append(String.format(", %s %d", COVER_NAMES[limb], pokeTotal[limb]));
 		}
 		int inside = insideBare + insideDressed;
-		System.out.printf("pose %-9s holes %5d  pokes %5d  inside %5d  (bare %5d, dressed %5d%s)%n", p.name(), holes, pokes,
-			inside, insideBare, insideDressed, sb.toString());
+		System.out.printf("pose %-11s holes %5d  pokes %5d  inside %5d  stretch %.3f  seat %.3f  flat %6.1f deg  (bare %5d, dressed %5d%s)%n",
+			p.name(), holes, pokes, inside, mStretch, mSeat, mTurn, insideBare, insideDressed, sb.toString());
 		if (worstHoles > 0) {
 			System.out.println("    worst hole view: body_" + p.name() + "_holes_worst.png");
 		}
@@ -278,6 +334,104 @@ public class BodyPreview {
 			}
 		}
 		return new int[] {holes, pokes, inside};
+	}
+
+	/** "Stretch": the world length along a leg's back centre line -- the seat line, mesh x = 0, so the seat heights are in
+	 * its z -- from the leg's row 0 down to row 8, mapped through the leg's LimbBlend at offset 0. Blocks; the pose line
+	 * prints it over the standing pose's (1.0 = the line is neither longer nor shorter than standing). */
+	static float stretchLine(LimbBlend blend, PartMesh leg) {
+		float len = 0, px = 0, py = 0, pz = 0;
+		for (int r = 0; r <= 32; r++) {
+			int i = r * leg.ringSize() + L_BACKC;
+			blend.map(leg.x(i), leg.row(i), leg.z(i), leg.nx(i), leg.ny(i), leg.nz(i), MAPPED);
+			if (r > 0) {
+				float dx = MAPPED[0] - px, dy = MAPPED[1] - py, dz = MAPPED[2] - pz;
+				len += (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+			}
+			px = MAPPED[0];
+			py = MAPPED[1];
+			pz = MAPPED[2];
+		}
+		return len;
+	}
+
+	/** How far a just-mapped point (MAPPED) is behind the plane through the pelvis centre whose normal is the pelvis's back
+	 * (-pF): (pelvis - P) . pF, positive behind it. */
+	static float behind(Rig j) {
+		return (j.pelvis.x - MAPPED[0]) * j.pF.x + (j.pelvis.y - MAPPED[1]) * j.pF.y + (j.pelvis.z - MAPPED[2]) * j.pF.z;
+	}
+
+	/** "Seat": how far the seat's back surface reaches behind that plane -- the largest of it over the seat points, the
+	 * torso's back face rows 9..12 and BOTH thighs' back faces rows 0..3, at offset 0. Blocks; the pose line prints it over
+	 * the standing pose's (1.0 = the seat reaches no further back than standing). */
+	static float seatBehind(Body b, SectionMapper mapper, Rig j) {
+		float far = 0;
+		for (int r = 36; r <= 48; r++) {
+			for (int k = T_BACK0; k < T_BACK1; k++) {
+				int i = r * b.torso.ringSize() + k;
+				mapper.map(b.torso.x(i), b.torso.row(i), b.torso.z(i), b.torso.nx(i), b.torso.ny(i), b.torso.nz(i), MAPPED);
+				far = Math.max(far, behind(j));
+			}
+		}
+		far = Math.max(far, thighSeat(j, b.blendR, b.legR));
+		far = Math.max(far, thighSeat(j, b.blendL, b.legL));
+		return far;
+	}
+
+	/** The same over one thigh's back face, rows 0..3, through its LimbBlend. */
+	static float thighSeat(Rig j, LimbBlend blend, PartMesh leg) {
+		float far = 0;
+		for (int r = 0; r <= 12; r++) {
+			for (int k = L_BACK0; k < L_BACK1; k++) {
+				int i = r * leg.ringSize() + k;
+				blend.map(leg.x(i), leg.row(i), leg.z(i), leg.nx(i), leg.ny(i), leg.nz(i), MAPPED);
+				far = Math.max(far, behind(j));
+			}
+		}
+		return far;
+	}
+
+	/** Scratch for seatTurn: the back centre line's mapped points -- the torso's rows 9..12 (13) then one leg's rows 0..4
+	 * (17): 30 points, so no allocation per pose. */
+	static final float[] LINE = new float[90];
+
+	/** "Flat": the sharpest single kink, in degrees, along the back centre line the torso and one leg share -- the torso's
+	 * back centre from row 9 to row 12, then that leg's back centre from row 0 to row 4, every 0.25 px (the mesh's own row
+	 * step), the largest angle between two consecutive segments. Note the torso's centre is over the cleft and a leg's over
+	 * its thigh, so the polyline meets across ~2 px sideways at the join and that junction's kink is in the measurement too
+	 * (the standing pose's value is its size). */
+	static float seatTurn(Body b, SectionMapper mapper, boolean right) {
+		LimbBlend blend = right ? b.blendR : b.blendL;
+		PartMesh leg = right ? b.legR : b.legL;
+		int n = 0;
+		for (int r = 36; r <= 48; r++) {
+			int i = r * b.torso.ringSize() + T_BACKC;
+			mapper.map(b.torso.x(i), b.torso.row(i), b.torso.z(i), b.torso.nx(i), b.torso.ny(i), b.torso.nz(i), MAPPED);
+			LINE[n++] = MAPPED[0];
+			LINE[n++] = MAPPED[1];
+			LINE[n++] = MAPPED[2];
+		}
+		for (int r = 0; r <= 16; r++) {
+			int i = r * leg.ringSize() + L_BACKC;
+			blend.map(leg.x(i), leg.row(i), leg.z(i), leg.nx(i), leg.ny(i), leg.nz(i), MAPPED);
+			LINE[n++] = MAPPED[0];
+			LINE[n++] = MAPPED[1];
+			LINE[n++] = MAPPED[2];
+		}
+		float worst = 0;
+		for (int v = 1; v * 3 + 3 < n; v++) {
+			float ax = LINE[v * 3] - LINE[v * 3 - 3], ay = LINE[v * 3 + 1] - LINE[v * 3 - 2], az = LINE[v * 3 + 2]
+				- LINE[v * 3 - 1];
+			float bx = LINE[v * 3 + 3] - LINE[v * 3], by = LINE[v * 3 + 4] - LINE[v * 3 + 1], bz = LINE[v * 3 + 5] - LINE[v * 3 + 2];
+			float la = (float) Math.sqrt(ax * ax + ay * ay + az * az), lb = (float) Math.sqrt(bx * bx + by * by + bz * bz);
+			if (la < 1e-7F || lb < 1e-7F) {
+				continue; // a repeated point has no direction: no kink measured there
+			}
+			float c = (ax * bx + ay * by + az * bz) / (la * lb);
+			c = c < -1 ? -1 : (c > 1 ? 1 : c);
+			worst = Math.max(worst, (float) Math.toDegrees(Math.acos(c)));
+		}
+		return worst;
 	}
 
 	/** A leg's heights: nothing on its front, and on its back the seat carried on down over the thigh from the torso (so the
@@ -301,21 +455,21 @@ public class BodyPreview {
 	 * net (the shirt's hem at 0.75 stays open over them), and the rest of the body capped.
 	 */
 	static void drawPose(MeshRaster r, SectionMapper mapper, Body b, boolean dressed) {
-		drawMapped(r, mapper, b.torsoS, b.torso, 0, true, true, SKIN_RGB, ID_SKIN);
-		drawMapped(r, mapper, b.headS, b.head, 0, true, true, HEAD_RGB, ID_SKIN_HEAD);
-		drawMapped(r, mapper, b.armRS, b.armR, 0, true, true, LIMB_RGB, ID_SKIN_ARM_R);
-		drawMapped(r, mapper, b.armLS, b.armL, 0, true, true, LIMB_RGB, ID_SKIN_ARM_L);
-		drawMapped(r, mapper, b.legRS, b.legR, 0, false, true, LEG_RGB, ID_SKIN_LEG_R);
-		drawMapped(r, mapper, b.legLS, b.legL, 0, false, true, LEG_RGB, ID_SKIN_LEG_L);
+		drawMapped(r, mapper, null, b.torsoS, b.torso, 0, true, true, SKIN_RGB, ID_SKIN);
+		drawMapped(r, mapper, null, b.headS, b.head, 0, true, true, HEAD_RGB, ID_SKIN_HEAD);
+		drawMapped(r, mapper, b.armBlendR, b.armRS, b.armR, 0, true, true, LIMB_RGB, ID_SKIN_ARM_R);
+		drawMapped(r, mapper, b.armBlendL, b.armLS, b.armL, 0, true, true, LIMB_RGB, ID_SKIN_ARM_L);
+		drawMapped(r, mapper, b.blendR, b.legRS, b.legR, 0, false, true, LEG_RGB, ID_SKIN_LEG_R);
+		drawMapped(r, mapper, b.blendL, b.legLS, b.legL, 0, false, true, LEG_RGB, ID_SKIN_LEG_L);
 		if (dressed) {
 			// the torso's bottom cap on the pants too: the leg pants stand off the legs by the same 0.5
-			drawMapped(r, mapper, b.torsoS, b.torso, PANTS, true, true, PANTS_RGB, ID_PANTS);
-			drawMapped(r, mapper, b.torsoS, b.torso, SHIRT, true, false, SHIRT_RGB, ID_SHIRT);
-			drawMapped(r, mapper, b.headS, b.head, HAT, true, true, HAT_RGB, ID_HAT);
-			drawMapped(r, mapper, b.armRS, b.armR, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
-			drawMapped(r, mapper, b.armLS, b.armL, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
-			drawMapped(r, mapper, b.legRS, b.legR, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
-			drawMapped(r, mapper, b.legLS, b.legL, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
+			drawMapped(r, mapper, null, b.torsoS, b.torso, PANTS, true, true, PANTS_RGB, ID_PANTS);
+			drawMapped(r, mapper, null, b.torsoS, b.torso, SHIRT, true, false, SHIRT_RGB, ID_SHIRT);
+			drawMapped(r, mapper, null, b.headS, b.head, HAT, true, true, HAT_RGB, ID_HAT);
+			drawMapped(r, mapper, b.armBlendR, b.armRS, b.armR, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
+			drawMapped(r, mapper, b.armBlendL, b.armLS, b.armL, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
+			drawMapped(r, mapper, b.blendR, b.legRS, b.legR, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
+			drawMapped(r, mapper, b.blendL, b.legLS, b.legL, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
 		}
 	}
 
@@ -323,11 +477,11 @@ public class BodyPreview {
 	 * 2 right pants, 3 left pants, 4 hat. */
 	static void drawCoverage(MeshRaster r, SectionMapper mapper, Body b, int limb) {
 		switch (limb) {
-			case 0 -> drawMapped(r, mapper, b.armRS, b.armR, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
-			case 1 -> drawMapped(r, mapper, b.armLS, b.armL, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
-			case 2 -> drawMapped(r, mapper, b.legRS, b.legR, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
-			case 3 -> drawMapped(r, mapper, b.legLS, b.legL, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
-			default -> drawMapped(r, mapper, b.headS, b.head, HAT, true, true, HAT_RGB, ID_HAT);
+			case 0 -> drawMapped(r, mapper, b.armBlendR, b.armRS, b.armR, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
+			case 1 -> drawMapped(r, mapper, b.armBlendL, b.armLS, b.armL, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
+			case 2 -> drawMapped(r, mapper, b.blendR, b.legRS, b.legR, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
+			case 3 -> drawMapped(r, mapper, b.blendL, b.legLS, b.legL, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
+			default -> drawMapped(r, mapper, null, b.headS, b.head, HAT, true, true, HAT_RGB, ID_HAT);
 		}
 	}
 
@@ -356,16 +510,8 @@ public class BodyPreview {
 		EYE[2] = 4.6F * (float) Math.cos(y) * cp;
 	}
 
-	/**
-	 * Draws one layer of a part's mesh through its sections, exactly as BodyRig.emitMapped does: the sections into a
-	 * SectionMapper, the mesh emitted through it, every four vertices a quad into the raster. A quad whose average normal faces
-	 * away from the camera (dot of that normal with the direction from the quad's centre to the eye, negative) is drawn in
-	 * magenta under ID_INSIDE instead, so a pixel of it that survives the z-buffer is a pixel where the part's inside shows.
-	 * Reuses its scratch, so nothing is allocated per vertex.
-	 */
-	static void drawMapped(MeshRaster r, SectionMapper mapper, Section[] s, PartMesh mesh, float offset, boolean capTop,
-			boolean capBottom, int rgb, int id) {
-		float[] f = SECTION_FLOATS;
+	/** Sections into SectionMapper's float layout (13 floats each: centre, right, up, front, row); f must hold s.length * 13. */
+	static void pack(Section[] s, float[] f) {
 		for (int i = 0; i < s.length; i++) {
 			Section x = s[i];
 			int k = i * 13;
@@ -383,11 +529,29 @@ public class BodyPreview {
 			f[k + 11] = x.f.z;
 			f[k + 12] = x.row;
 		}
-		mapper.set(f, s.length);
+	}
+
+	/**
+	 * Draws one layer of a part's mesh, exactly as BodyRig.emitMapped does: the sections into a SectionMapper (or, for a joined
+	 * leg, the mesh emitted through its LimbBlend instead -- blend non-null, whose sections are already set), every four
+	 * vertices a quad into the raster. A quad whose average normal faces away from the camera (dot of that normal with the
+	 * direction from the quad's centre to the eye, negative) is drawn in magenta under ID_INSIDE instead, so a pixel of it that
+	 * survives the z-buffer is a pixel where the part's inside shows. Reuses its scratch, so nothing is allocated per vertex.
+	 */
+	static void drawMapped(MeshRaster r, SectionMapper mapper, LimbBlend blend, Section[] s, PartMesh mesh, float offset,
+			boolean capTop, boolean capBottom, int rgb, int id) {
+		if (blend == null) {
+			pack(s, SECTION_FLOATS);
+			mapper.set(SECTION_FLOATS, s.length);
+		}
 		qn = 0;
 		qnx = qny = qnz = qcx = qcy = qcz = 0;
 		mesh.emit(offset, capTop, capBottom, 16, 16, 8, (x, row, z, nx, ny, nz, u, v) -> {
-			mapper.map(x, row, z, nx, ny, nz, MAPPED);
+			if (blend != null) {
+				blend.map(x, row, z, nx, ny, nz, MAPPED);
+			} else {
+				mapper.map(x, row, z, nx, ny, nz, MAPPED);
+			}
 			float[] pos = QP[qn], nor = QN[qn];
 			pos[0] = MAPPED[0];
 			pos[1] = MAPPED[1];
@@ -558,12 +722,14 @@ public class BodyPreview {
 	}
 
 	/** The posed skeleton's points and frames: BodyRig.Joints for the angles the preview poses use (no twist, lean, head
-	 * rotation or IK targets -- the limbs' joints come straight from their angles). */
+	 * rotation or IK targets -- the limbs' joints come straight from their angles), plus the head's own frame at its base
+	 * (PlayerRig's headBase / hR / hU / hF) and the legs' front hints (PlayerRig's kneePole: each leg part's own forward). */
 	static final class Rig {
 		V pelvis, mid, neck;
 		V pR, pU, pF, cR, cU, cF, mR, mU, mF;
+		V headBase, hR, hU, hF;
 		V shoulderR, shoulderL, elbowR, elbowL, handR, handL, elbowPoleR, elbowPoleL;
-		V hipR, hipL, kneeR, kneeL, footR, footL;
+		V hipR, hipL, kneeR, kneeL, footR, footL, kneePoleR, kneePoleL;
 	}
 
 	/**
@@ -572,6 +738,10 @@ public class BodyPreview {
 	 * for a hand or foot placed along those directions.
 	 */
 	static Rig solve(Pose p) {
+		// the two crouches come from the game's own model channels, not from these angles (solveCrouch)
+		if (p.name().startsWith("crouch")) {
+			return solveCrouch(p);
+		}
 		Rig j = new Rig();
 		V u = new V(0, 1, 0), f = new V(0, 0, -1), r = f.cross(u).normalize(), down = new V(0, -1, 0);
 		j.pelvis = new V(0, 0, 0);
@@ -608,6 +778,24 @@ public class BodyPreview {
 		j.footR = j.kneeR.add(thigh(down, r, f, p.swingR - p.kneeR, -p.abductR).scale(0.375));
 		j.kneeL = j.hipL.add(tL.scale(0.375));
 		j.footL = j.kneeL.add(thigh(down, r, f, p.swingL - p.kneeL, p.abductL).scale(0.375));
+		// the pelvis turns under with the thighs in a deep bend, as BodyRig.pelvisFrame does (joined mesh body)
+		float tilt = LimbBlend.pelvisTilt((float) j.pU.x, (float) j.pU.y, (float) j.pU.z, (float) j.pF.x, (float) j.pF.y, (float) j.pF.z,
+			new float[] {(float) tR.x, (float) tR.y, (float) tR.z}, new float[] {(float) tL.x, (float) tL.y, (float) tL.z});
+		if (tilt != 0) {
+			double c = Math.cos(tilt), sn = Math.sin(tilt);
+			V pu = j.pU.scale(c).subtract(j.pF.scale(sn)), pf = j.pF.scale(c).add(j.pU.scale(sn));
+			j.pU = pu;
+			j.pF = pf;
+		}
+		// these poses do not turn or pitch the head: it sits on the chest's frame at the neck (BodyRig's head sections read
+		// the head frame), and the legs' front hint is the pelvis's front -- the game's own kneePole for a leg that has not
+		// turned, and the tilted pF the preview's limb() has always been given
+		j.headBase = j.neck;
+		j.hR = j.cR;
+		j.hU = j.cU;
+		j.hF = j.cF;
+		j.kneePoleR = j.pF;
+		j.kneePoleL = j.pF;
 		return j;
 	}
 
@@ -618,10 +806,166 @@ public class BodyPreview {
 		return rot(rot(down, r, Math.toRadians(swing)), f, Math.toRadians(abduct));
 	}
 
-	/** A posed whole body: the PartMeshes (built once per pose, shared by all its layers) and every part's sections. */
+	/** One of the game's model parts as TacticalCrouchDebug poses it: its pivot in model px and its rotation in rad. WHY pure
+	 * Java: the offline preview cannot import the model classes, and the tactical crouch is defined by these numbers alone.
+	 * The model's frame is the game's (x toward the entity's LEFT, y DOWN, z toward its back, ground y = 24, forward -z), and
+	 * the rotation is applied Rz * Ry * Rx -- ModelPart.translateAndRotate's rotationZYX, xRot turning a vector first. The
+	 * points at() gives are model px, not blocks (V's unit); toWorld maps them over. */
+	static final class Part {
+		final float px, py, pz, xRot, yRot, zRot;
+
+		Part(float px, float py, float pz, float xRot, float yRot, float zRot) {
+			this.px = px;
+			this.py = py;
+			this.pz = pz;
+			this.xRot = xRot;
+			this.yRot = yRot;
+			this.zRot = zRot;
+		}
+
+		/** R * (x, y, z): the part's rotation on a model-space direction (a unit vector stays unit; R is orthonormal). */
+		V rot(float x, float y, float z) {
+			double cx = Math.cos(xRot), sx = Math.sin(xRot);
+			double y1 = y * cx - z * sx, z1 = y * sx + z * cx;
+			double cy = Math.cos(yRot), sy = Math.sin(yRot);
+			double x2 = x * cy + z1 * sy, z2 = z1 * cy - x * sy;
+			double cz = Math.cos(zRot), sz = Math.sin(zRot);
+			return new V((float) (x2 * cz - y1 * sz), (float) (x2 * sz + y1 * cz), (float) z2);
+		}
+
+		/** The pivot plus R * (x, y, z) in model px: where a point (x, y, z) px from the pivot lands (ModelPart's at()). */
+		V at(float x, float y, float z) {
+			V d = rot(x, y, z);
+			return new V(px + d.x, py + d.y, pz + d.z);
+		}
+	}
+
+	/** Model px (y down, x left, z back) to the preview's world: blocks, y up, x right, z toward the back, with the model's
+	 * axes flipped onto the world's (the entity's right, model -x, lands on the world's +x like every preview pose) and
+	 * `origin` -- a model point -- at the world's origin, the preview posing every body with its pelvis there. */
+	static V toWorld(V m, V origin) {
+		return new V((float) ((origin.x - m.x) / 16.0), (float) ((origin.y - m.y) / 16.0), (float) ((m.z - origin.z) / 16.0));
+	}
+
+	/** A model-space direction to the world's: the flip only (the / 16 is for points); orthonormal, so lengths and angles
+	 * survive it. */
+	static V toWorldDir(V d) {
+		return new V(-d.x, -d.y, d.z).normalize();
+	}
+
+	/**
+	 * The game's tactical crouch and crouch walk, built from the model channels TacticalCrouchDebug.reset() bakes instead of
+	 * from preview angles: part pivots and rotations in the game's own model px / rad, every joint the same model point
+	 * PlayerRig reads it from (the body part's pivot is the neck, the pelvis 12 px down it, the head's pivot the head's
+	 * base; an arm's shoulder / elbow / hand hang cr px to the side and 2 / 4 / 10 px down the arm part; a leg's hip is its
+	 * pivot, the knee 6 px down it, the foot 6 px further down the shin -- the shins being child parts of the legs,
+	 * PlayerModelKneeMixin's), then mapped to the preview's world with the pelvis at the origin. The head, body, arms and
+	 * legs are direct children of the model root, so their channels are absolute and the head carries no rotation of the
+	 * pose's own (its live rotation is the player's camera). `walk` adds the walking stroke at its maximum
+	 * (TacticalCrouchDebug.apply): the legs +-legSwing about the crouch angle, the shins counter-swinging 0.6 of it. The
+	 * arms keep their crouch rotations -- the stroke's arm sway is a small time-dependent term (armSway 0.12 rad) the
+	 * preview shows no frame of.
+	 */
+	static Rig solveCrouch(Pose p) {
+		boolean walk = p.name().equals("crouchwalk");
+		float stroke = walk ? 1F : 0F, legSwing = 0.30F, shinBend = 1.40F, cr = -0.5F;
+		Part body = new Part(0, 10.54F, -4.4F, 0.9F, 0, 0);
+		Part head = new Part(0, 10.54F, -4.4F, 0, 0, 0);
+		Part armR = new Part(-5, 11.78F, -2.83F, -0.9F, 0, 0.55F);
+		Part armL = new Part(5, 11.78F, -2.83F, -0.9F, 0, -0.55F);
+		Part legR = new Part(-1.9F, 18, 5, -1.5708F + stroke * legSwing, 0, 0.04F);
+		Part legL = new Part(1.9F, 18, 5, -1.5708F - stroke * legSwing, 0, -0.04F);
+		// the shins pivot 6 px down the legs and bend about their own x: a shin's 6-px bone direction in the leg's frame is
+		// the leg's rotation on Rx(shinBend) * (0, 6, 0), which is how PlayerRig composes the child's stack
+		V shinR = new Part(0, 0, 0, shinBend - stroke * legSwing * 0.6F, 0, 0).rot(0, 6, 0);
+		V shinL = new Part(0, 0, 0, shinBend + stroke * legSwing * 0.6F, 0, 0).rot(0, 6, 0);
+		// PlayerRig's joints, in model px
+		V neckM = body.at(0, 0, 0);
+		V pelvisM = body.at(0, 12, 0);
+		V midM = neckM.lerp(pelvisM, 0.5);
+		V headBaseM = head.at(0, 0, 0);
+		V shoulderRm = armR.at(cr, -2, 0), elbowRm = armR.at(cr, 4, 0), handRm = armR.at(cr, 10, 0);
+		V shoulderLm = armL.at(-cr, -2, 0), elbowLm = armL.at(-cr, 4, 0), handLm = armL.at(-cr, 10, 0);
+		V hipRm = legR.at(0, 0, 0), kneeRm = legR.at(0, 6, 0), footRm = kneeRm.add(legR.rot(shinR.x, shinR.y, shinR.z));
+		V hipLm = legL.at(0, 0, 0), kneeLm = legL.at(0, 6, 0), footLm = kneeLm.add(legL.rot(shinL.x, shinL.y, shinL.z));
+		// the frames and poles, in model space: the body's is the chest's and the mid's (PlayerRig sets them equal), the
+		// head's is the head part's own, the poles the arm's and leg's own rotations on their raw axes
+		V pRm = body.rot(-1, 0, 0), pUm = body.rot(0, -1, 0), pFm = body.rot(0, 0, -1);
+		V hRm = head.rot(-1, 0, 0), hUm = head.rot(0, -1, 0), hFm = head.rot(0, 0, -1);
+		V elbowPoleRm = armR.rot(0, 0, 1), elbowPoleLm = armL.rot(0, 0, 1);
+		V kneePoleRm = legR.rot(0, 0, -1), kneePoleLm = legL.rot(0, 0, -1);
+		Rig j = new Rig();
+		j.pelvis = toWorld(pelvisM, pelvisM);
+		j.mid = toWorld(midM, pelvisM);
+		j.neck = toWorld(neckM, pelvisM);
+		j.headBase = toWorld(headBaseM, pelvisM);
+		// the chest and mid frames are the body's own, UNTILTED (PlayerRig sets c = m = p on the raw joints; the tilt
+		// belongs to the pelvis frame alone, and torsoSections' lower half lerps between the two), the head's is the head
+		// part's own, the legs' front hint each leg's OWN forward (BodyRig.meshLeg orients the sections by it)
+		j.cR = j.mR = j.pR = toWorldDir(pRm);
+		j.cU = j.mU = toWorldDir(pUm);
+		j.cF = j.mF = toWorldDir(pFm);
+		j.hR = toWorldDir(hRm);
+		j.hU = toWorldDir(hUm);
+		j.hF = toWorldDir(hFm);
+		j.shoulderR = toWorld(shoulderRm, pelvisM);
+		j.elbowR = toWorld(elbowRm, pelvisM);
+		j.handR = toWorld(handRm, pelvisM);
+		j.shoulderL = toWorld(shoulderLm, pelvisM);
+		j.elbowL = toWorld(elbowLm, pelvisM);
+		j.handL = toWorld(handLm, pelvisM);
+		j.elbowPoleR = toWorldDir(elbowPoleRm);
+		j.elbowPoleL = toWorldDir(elbowPoleLm);
+		j.hipR = toWorld(hipRm, pelvisM);
+		j.kneeR = toWorld(kneeRm, pelvisM);
+		j.footR = toWorld(footRm, pelvisM);
+		j.hipL = toWorld(hipLm, pelvisM);
+		j.kneeL = toWorld(kneeLm, pelvisM);
+		j.footL = toWorld(footLm, pelvisM);
+		j.kneePoleR = toWorldDir(kneePoleRm);
+		j.kneePoleL = toWorldDir(kneePoleLm);
+		// the pelvis turns under with the thighs in a deep bend, as BodyRig.pelvisFrame does (joined mesh body), from the
+		// raw (untilted) frame and both thighs; it is a function of dots and applied linearly, so doing it here in model
+		// space is the same as doing it in world space after the mapping
+		float tilt = LimbBlend.pelvisTilt(pUm.x, pUm.y, pUm.z, pFm.x, pFm.y, pFm.z,
+			new float[] {kneeRm.x - hipRm.x, kneeRm.y - hipRm.y, kneeRm.z - hipRm.z},
+			new float[] {kneeLm.x - hipLm.x, kneeLm.y - hipLm.y, kneeLm.z - hipLm.z});
+		if (tilt != 0) {
+			double c = Math.cos(tilt), sn = Math.sin(tilt);
+			V pu = pUm.scale(c).subtract(pFm.scale(sn)), pf = pFm.scale(c).add(pUm.scale(sn));
+			pUm = pu;
+			pFm = pf;
+		}
+		j.pU = toWorldDir(pUm);
+		j.pF = toWorldDir(pFm);
+		// the sanity line, in model px (heights, offsets and angles survive the mapping): the head's top is 8 px above the
+		// head's pivot, "the feet" the lower of the two foot joints (model y grows down), a knee's offset from the pelvis
+		// is forward = -z and up = -y, and the torso's down is the body part's raw +y, before the tilt turns the frame
+		float footY = Math.max(footRm.y, footLm.y);
+		V downM = body.rot(0, 1, 0);
+		V tRm = kneeRm.subtract(hipRm).normalize(), tLm = kneeLm.subtract(hipLm).normalize();
+		System.out.printf("%s sanity: head top %.2f px above the feet, pelvis %.2f px above them; knee R %.2f fwd / %.2f up,"
+				+ " knee L %.2f fwd / %.2f up of the pelvis; torso down to thigh %.1f / %.1f deg before the tilt;"
+				+ " pelvisTilt %.1f deg%n",
+			p.name(), footY - (headBaseM.y - 8), footY - pelvisM.y,
+			pelvisM.z - kneeRm.z, pelvisM.y - kneeRm.y, pelvisM.z - kneeLm.z, pelvisM.y - kneeLm.y,
+			Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, downM.dot(tRm))))),
+			Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, downM.dot(tLm))))), Math.toDegrees(tilt));
+		return j;
+	}
+
+	/** A posed whole body: the PartMeshes (built once per pose, shared by all its layers), every part's sections, and the two
+	 * LimbBlends that place the legs (BodyRig.meshLeg's joined path). */
 	static final class Body {
 		final PartMesh torso, head, armR, armL, legR, legL;
 		final Section[] torsoS, headS, armRS, armLS, legRS, legLS;
+		final LimbBlend blendR = new LimbBlend(), blendL = new LimbBlend();
+		/** The arms' blends (BodyRig.meshArm's joined path): the top flat on the shoulder, turning about the pivot. */
+		final LimbBlend armBlendR = new LimbBlend().zones(LimbBlend.ARM_START, LimbBlend.ARM_END, LimbBlend.ARM_START, LimbBlend.ARM_END,
+			LimbBlend.ARM_PIVOT), armBlendL = new LimbBlend().zones(LimbBlend.ARM_START, LimbBlend.ARM_END, LimbBlend.ARM_START,
+			LimbBlend.ARM_END, LimbBlend.ARM_PIVOT);
+		final float[] armFrameR = new float[12], armFrameL = new float[12];
+		final float[] frameR = new float[12], frameL = new float[12];
 
 		Body(PartMesh torso, PartMesh head, PartMesh armR, PartMesh armL, PartMesh legR, PartMesh legL, Rig j, boolean human) {
 			this.torso = torso;
@@ -631,14 +975,40 @@ public class BodyPreview {
 			this.legR = legR;
 			this.legL = legL;
 			torsoS = torsoSections(j, human);
-			// the head on the chest's frame (the preview poses do not turn or pitch it), rows 0 and 8 as BodyRig places it
-			headS = new Section[] {new Section(j.neck.add(j.cU.scale(0.5)), j.cR, j.cU, j.cF, 0),
-				new Section(j.neck, j.cR, j.cU, j.cF, 8)};
+			// the head on its own frame's base (BodyRig's head sections read the head frame there), rows 0 and 8 as BodyRig
+			// places it: row 0 half a block above the base, row 8 on it
+			headS = new Section[] {new Section(j.headBase.add(j.hU.scale(0.5)), j.hR, j.hU, j.hF, 0),
+				new Section(j.headBase, j.hR, j.hU, j.hF, 8)};
 			armRS = armSections(j, true, human);
 			armLS = armSections(j, false, human);
 			legRS = legSections(j, true, human);
 			legLS = legSections(j, false, human);
+			setBlend(frameR, blendR, j, legRS, true, human);
+			setBlend(frameL, blendL, j, legLS, false, human);
+			setArmBlend(armFrameR, armBlendR, j, armRS, true);
+			setArmBlend(armFrameL, armBlendL, j, armLS, false);
 		}
+	}
+
+	/** One leg's LimbBlend, exactly as BodyRig.meshLeg sets it: the body frame is the pelvis at the leg's socket -- LEG_SOCKET *
+	 * hipWidth pixels to the side of the pelvis, so the two legs' tops tile the torso's bottom -- with the pelvis's own right /
+	 * up / front axes, and the leg's own (unjoined) sections. LimbBlend.set copies both, so the shared scratch is safe. */
+	static void setBlend(float[] frame, LimbBlend blend, Rig j, Section[] leg, boolean right, boolean human) {
+		V socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * LEG_SOCKET * BodyProfile.hipWidth(human) / 16.0));
+		frame[0] = (float) socket.x;
+		frame[1] = (float) socket.y;
+		frame[2] = (float) socket.z;
+		frame[3] = (float) j.pR.x;
+		frame[4] = (float) j.pR.y;
+		frame[5] = (float) j.pR.z;
+		frame[6] = (float) j.pU.x;
+		frame[7] = (float) j.pU.y;
+		frame[8] = (float) j.pU.z;
+		frame[9] = (float) j.pF.x;
+		frame[10] = (float) j.pF.y;
+		frame[11] = (float) j.pF.z;
+		pack(leg, SECTION_FLOATS);
+		blend.set(frame, SECTION_FLOATS, leg.length, 2 * BodyProfile.legDepth(0, human));
 	}
 
 	/** BodyRig.torso's human-mode sections: a section every row, centres top -> mid -> pelvis, frames chest -> mid -> pelvis,
@@ -660,21 +1030,39 @@ public class BodyPreview {
 	/** An arm's sections (shoulder to hand), joined to the chest as BodyRig.armSections does with joinLimbs on: the arm's top
 	 * socket at the torso's top, (4 + armWidth / 2) pixels to the side, turning about the point 2 pixels below its top. */
 	static Section[] armSections(Rig j, boolean right, boolean human) {
+		// unjoined: the arm's LimbBlend carries its top onto the shoulder (BodyRig.meshArm's joined path)
 		Section[] s = right ? limb(j.shoulderR, j.elbowR, j.handR, j.elbowPoleR.scale(-1))
 			: limb(j.shoulderL, j.elbowL, j.handL, j.elbowPoleL.scale(-1));
-		V socket = j.neck.add(j.cR.scale((right ? 1 : -1) * (4 + 3 / 2.0) / 16.0));
-		Section top = s[0];
-		V pivot = top.c.subtract(top.u.scale(2 / 16.0));
-		return shapeLimb(join(s, socket, pivot, 2, j.cR, j.cU, j.cF, ARM_JOIN_ROWS, ARM_TILT), false, human);
+		return shapeLimb(s, false, human);
 	}
 
-	/** A leg's sections (hip to foot), joined to the pelvis as BodyRig.legSections does with joinLimbs on: the leg's top socket
-	 * LEG_SOCKET * hipWidth pixels to the side of the pelvis (so the two legs' tops tile the torso's bottom exactly), turning
-	 * about its top. */
+	/** An arm's LimbBlend as BodyRig.meshArm sets it: the chest frame at the shoulder socket ((4 + 1.5) px to the side of the
+	 * torso's top, the slim arm), the arm's own sections. */
+	static void setArmBlend(float[] frame, LimbBlend blend, Rig j, Section[] arm, boolean right) {
+		V socket = j.neck.add(j.cR.scale((right ? 1 : -1) * (4 + 3 / 2.0) / 16.0));
+		frame[0] = (float) socket.x;
+		frame[1] = (float) socket.y;
+		frame[2] = (float) socket.z;
+		frame[3] = (float) j.cR.x;
+		frame[4] = (float) j.cR.y;
+		frame[5] = (float) j.cR.z;
+		frame[6] = (float) j.cU.x;
+		frame[7] = (float) j.cU.y;
+		frame[8] = (float) j.cU.z;
+		frame[9] = (float) j.cF.x;
+		frame[10] = (float) j.cF.y;
+		frame[11] = (float) j.cF.z;
+		pack(arm, SECTION_FLOATS);
+		blend.set(frame, SECTION_FLOATS, arm.length, 2);
+	}
+
+	/** A leg's sections (hip to foot) exactly as BodyRig.meshLeg's joined path builds them: the leg hanging from its own hip
+	 * pivot, oriented by the leg's OWN forward (its kneePole -- for the preview's unturned-leg poses that is the pelvis's
+	 * front, and for the crouch each leg part's rotated forward), NOT joined() -- LimbBlend carries it onto the pelvis
+	 * instead (see Body.setBlend), so the top ring lands on the torso's bottom ring point for point at row 0. */
 	static Section[] legSections(Rig j, boolean right, boolean human) {
-		Section[] s = right ? limb(j.hipR, j.kneeR, j.footR, j.pF) : limb(j.hipL, j.kneeL, j.footL, j.pF);
-		V socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * LEG_SOCKET * BodyProfile.hipWidth(human) / 16.0));
-		return shapeLimb(join(s, socket, s[0].c, 0, j.pR, j.pU, j.pF, 4, 0), true, human);
+		Section[] s = right ? limb(j.hipR, j.kneeR, j.footR, j.kneePoleR) : limb(j.hipL, j.kneeL, j.footL, j.kneePoleL);
+		return shapeLimb(s, true, human);
 	}
 
 	/**

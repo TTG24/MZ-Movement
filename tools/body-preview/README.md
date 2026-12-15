@@ -26,6 +26,15 @@ cannot cross. Cosmetic sleeves, pant legs and cloaks stay cloth (`SkinCloth`, `C
    back side, i.e. into it through a gap; 6 poses incl. stride and split, from below and above too; up to 10 per pose pass:
    a sharp corner or a 90-degree elbow seen edge-on).
 
+How the hips and shoulders move (1.8.55): a joined leg's mesh is placed by LimbBlend, not bent round one curve. Each point
+is a blend of where the pelvis carries it (the torso continued down) and where the leg does, weighted by row: the front of
+the hip goes over to the leg over rows 0..5, the back (the seat) over rows 1..3.5, so the seat stays a round shape on the
+pelvis and the leg below is just the leg. The outside of the bend turns round the joint, the inside blends straight (it
+tucks into the body). In a deep bend (the tactical crouch, 142 degrees at the hip) the pelvis turns under with the thighs
+first (LimbBlend.pelvisTilt: half of the bend past 70 degrees, at most 40). Arms use the same blend at the shoulder (their
+top flat on the shoulder, turning about the model's pivot 2 px down). In game, tools/hip-shots.sh shoots all this with the
+dev orbit camera (#orbit), bare and in pants; the preview's poses include the game's exact crouch and crouch-walk.
+
 How the body joins: the legs' tops (PartMesh on the torso's 0.25 grid, inner corners sharp at the top, sockets +-2 hip
 widths) land point for point on the torso's sealed bottom ring in every layer (PartMeshCheck (j)), with the torso's bottom
 cap under them as a safety net. The seat runs from the lower torso over the top of the thighs (FigureSurface.seatOnLeg),

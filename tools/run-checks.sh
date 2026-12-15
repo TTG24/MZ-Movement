@@ -25,6 +25,7 @@ run figcol FigureCollidersCheck $P/FigureShape.java $P/FigureSurface.java $P/Clo
 TAILN=400 run idle IdleJumpCheck $P/ClothSim.java $P/ClothWind.java $P/SkinCloth.java $T/IdleJumpCheck.java
 run partmesh PartMeshCheck $P/PartMesh.java $P/BodyProfile.java $P/FigureSurface.java $T/PartMeshCheck.java
 run mapper SectionMapperCheck $P/SectionMapper.java $T/SectionMapperCheck.java
+run limbblend LimbBlendCheck $P/LimbBlend.java $P/SectionMapper.java $P/PartMesh.java $P/BodyProfile.java $P/FigureSurface.java $T/LimbBlendCheck.java
 echo "===== BodyPreview (torso: 0 px through the shirt; posed body: 0 holes, 0 pokes, seams within tolerance)"
 rm -rf "$OUT/preview"; mkdir -p "$OUT/preview"
-"$JAVAC" -nowarn -d "$OUT/preview" $P/PartMesh.java $P/SectionMapper.java $P/BodyProfile.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | grep -E "^(clipping|pose|posed)"
+"$JAVAC" -nowarn -d "$OUT/preview" $P/PartMesh.java $P/SectionMapper.java $P/LimbBlend.java $P/BodyProfile.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | grep -E "^(clipping|pose|posed|SEAM)"

@@ -33,6 +33,18 @@ public abstract class CameraCutsceneMixin {
 				this.rotation.rotateZ((float) Math.toRadians(view[5]));
 			}
 			this.setPosition(new Vec3(view[0], view[1], view[2]));
+			return;
+		}
+		// development client only: "#orbit" parks the third-person camera round the player to look at their body from a side
+		float[] orbit = com.mzcod.tacticalmovement.client.debug.DevCommands.orbit;
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		if (orbit != null && mc.player != null && !mc.options.getCameraType().isFirstPerson()) {
+			float yaw = mc.player.yBodyRot + orbit[0], pitch = orbit[1];
+			double yr = Math.toRadians(yaw), pr = Math.toRadians(pitch);
+			Vec3 look = new Vec3(-Math.sin(yr) * Math.cos(pr), -Math.sin(pr), Math.cos(yr) * Math.cos(pr));
+			Vec3 target = mc.player.getPosition(partialTicks).add(0, orbit[3], 0);
+			this.setRotation(yaw, pitch);
+			this.setPosition(target.subtract(look.scale(orbit[2])));
 		}
 	}
 }
