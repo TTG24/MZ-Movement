@@ -2,7 +2,7 @@
 BetterModel (on the server) draws it for players without it. One file, so both see the same zombie.
 
 Usage: python -I tools/models/zombie_body.py <out .bbmodel> [<out gore .png>]
-       python -I tools/models/zombie_body.py --looks <dir>   -> mz_zombie_1..12.bbmodel (the twelve looks, zombie_skins.py), and each with _snow / _wet / _dust (zombie_fx.py)
+       python -I tools/models/zombie_body.py --looks <dir>   -> mz_zombie_1..16.bbmodel (the sixteen looks, zombie_skins.py), and each with _snow / _wet / _dust (zombie_fx.py)
   * Server: plugins/BetterModel/models/mz_zombie_1..12.bbmodel (MZMovementPlugin gives each arena zombie one, the
     same one the mod picks: ZombieModel.skin); mz_zombie.bbmodel is only used when those aren't there.
   * Server: plugins/BetterModel/models/mz_zombie.bbmodel (MZMovementPlugin puts it on every arena zombie).
@@ -430,7 +430,7 @@ if __name__ == '__main__':
                     f.write(data)
         sys.exit(0)
     if sys.argv[1] == '--looks':
-        # The server's twelve looks: mz_zombie_1..12.bbmodel, each with its skin from zombie_skins.py
+        # The server's sixteen looks: mz_zombie_1..16.bbmodel, each with its skin from zombie_skins.py
         # and the same three more times with weather on it (zombie_fx.py): mz_zombie_N_snow / _wet / _dust, which the server
         # swaps in while a zombie is out in the snow or rain or the desert
         import zombie_skins, zombie_fx

@@ -52,7 +52,7 @@ public final class ZombieModel {
 	private static final Identifier[] FX = {TacticalMovement.id("textures/entity/zombie_fx_snow.png"),
 		TacticalMovement.id("textures/entity/zombie_fx_wet.png"), TacticalMovement.id("textures/entity/zombie_fx_dust.png")};
 	/** How many looks there are (must match ZombieModelHook.LOOKS on the server). */
-	private static final int LOOKS = 12;
+	private static final int LOOKS = 16;
 	private static final Identifier[] SKINS = new Identifier[LOOKS];
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("tacticalmovement");
 	private static final float FADE = 0.25F;

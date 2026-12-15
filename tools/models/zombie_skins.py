@@ -1,8 +1,9 @@
-"""The twelve arena zombie skins. The first five: 1940s soldiers long dead, in dark worn-out uniforms, the skin grey-green and
+"""The sixteen arena zombie skins. The first five: 1940s soldiers long dead, in dark worn-out uniforms, the skin grey-green and
 rotting with dark veins, sores and bone showing through. Plain uniforms on purpose: no badges, insignia or flags. The other
-seven (LOOKS, below): the rest of the dead, each with its own skin tone, bloodier and more torn, flesh gone in patches.
+seven (LOOKS, below): the rest of the dead, each with its own skin tone, bloodier and more torn, flesh gone in patches. The
+last four (WOMEN): more women among them, painted like the one in the print dress (long hair, lipstick, skirts).
 
-Usage: python -I tools/models/zombie_skins.py <out dir>   -> zombie_1.png .. zombie_12.png (64x64)
+Usage: python -I tools/models/zombie_skins.py <out dir>   -> zombie_1.png .. zombie_16.png (64x64)
 
 Layout: the vanilla 64x64 humanoid one (what mz_zombie.bbmodel's UVs use): head (0,0), hat layer (32,0), body (16,16),
 right arm (40,16) and right leg (0,16); the model mirrors the arm and leg for the left side. Rows on an arm or a leg run
@@ -20,6 +21,11 @@ from the shoulder / hip (0) down to the hand / sole (11): mz_zombie cuts them at
  10 gasmask    a soldier in helmet and gas mask (the eyes glow through the lenses), webbing, gaiters, shot through
  11 charred    burnt black, the skin split to the red, clothes burnt to scraps, ribs and cheekbones bare
  12 farmer     straw hat with holes, plaid shirt rolled to the elbow, denim bib overalls, mud to the shins
+ 13 nurse      white cap on blonde hair, blue-grey uniform, white apron soaked red, white cuffs, pale stockings (grey-green)
+ 14 coat       headscarf tied under the chin, auburn curls, belted camel coat to mid-calf, ripped at the shoulder (pale)
+ 15 factory    red polka-dot bandana, dark curls to the shoulders, chambray shirt rolled up, denim bib overalls (jaundiced)
+ 16 nightgown  long black hair to the waist and over the face, lace-yoked nightgown soaked from a bite at the throat,
+               the hem dragged through the dirt, barefoot (blue-grey, drowned-looking)
 """
 import os, struct, sys, zlib
 
@@ -936,8 +942,410 @@ class Farmer(Look):
 
 LOOKS = [LabCoat(61), Worker(67), Civilian(71), Dress(79), GasMask(83), Charred(89), Farmer(97)]
 
-# Every look, in order: zombie_1..12 (the mod's ZombieModel.LOOKS and MZMovementPlugin's ZombieModelHook.LOOKS count them)
-ALL = STYLES + LOOKS
+
+# ------------------------------------------------------------------------------------------------------------ the women
+# Looks 13..16: more women among the dead, painted like Dress (look 9). What makes them read as women on the blocky
+# model: long hair on the hat layer, over the top, down the back and the sides behind the face, strands by the face, and
+# on down the back of the body; thin brows and lashes; what is left of their lipstick; skirts and stockings on the legs.
+
+HAIR_BLONDE = (146, 122, 74)
+HAIR_AUBURN = (106, 54, 32)
+HAIR_BROWN = (56, 38, 30)
+HAIR_BLACK = (28, 25, 28)
+LIPSTICK = (150, 44, 56)
+UNIFORM_BLUE = (100, 112, 126)
+APRON = (160, 156, 144)
+STOCKING_PALE = (134, 130, 120)
+SHOE_BLACK = (26, 24, 24)
+CAMEL = (116, 92, 62)
+HEADSCARF = (56, 78, 66)
+HEADSCARF_DOT = (150, 140, 104)
+BLOUSE = (150, 142, 120)
+BANDANA = (128, 32, 32)
+BANDANA_DOT = (176, 166, 150)
+CHAMBRAY = (106, 120, 136)
+GOWN = (146, 118, 120)
+RIBBON = (120, 70, 84)
+
+
+class Woman(Look):
+    """One of the women: her hair colour, and how far it hangs down her back (rows of the body's back, 0 for none)."""
+    hair_colour = HAIR_LONG
+    hair_down = 3
+
+    def hair(self, x, y, salt=0):
+        """Hair: grainy, darker strands running down it."""
+        c = grain(self.hair_colour, x, y, self.seed + 9 + salt, 0.3)
+        if noise(x, y // 4, self.seed + 70 + salt) < 0.3:
+            c = shade(c, 0.78)
+        return c
+
+    def head(self, f, col, row, x, y, fw):
+        if f == 'north':
+            c = face(col, row, x, y, self.seed, self.name, self.tone)
+            if row == 1 and col in (1, 2, 5, 6):
+                c = mix(c, shade(self.hair_colour, 0.7), 0.75)  # thin brows
+            if row == 2 and col in (1, 6):
+                c = mix(SOCKET, self.hair_colour, 0.25)  # lashes at the outer corners
+            # What is left of her lipstick, on the lower lip and the corners of the mouth
+            if (row == 6 and 2 <= col <= 5 or row == 5 and col in (1, 6)) and noise(x, y, self.seed + 71) < 0.8:
+                c = mix(grain(LIPSTICK, x, y, self.seed, 0.2), MOUTH, noise(x, y, self.seed + 72) * 0.35)
+            return c
+        c = Look.head(self, f, col, row, x, y, fw)
+        if f == 'up' or f == 'south' or (row <= 1 and f != 'down'):
+            # under the hat layer's hair: more hair, the scalp where it came out
+            c = shade(self.hair(x, y, 5), 0.8) if noise(x, y, self.seed + 73) > 0.2 else self.flesh(x, y, 0.6)
+        return c
+
+    def long_hair(self, f, col, row, x, y, behind=5, strands=6):
+        """Long hair on the hat layer: over the top, down the back, down the sides behind the face (`behind` columns of
+        the side's 8), a parted fringe, a strand down each side of the face to row `strands`; torn out in clumps."""
+        if f == 'down' or noise(x, y, self.seed + 21) < 0.06:
+            return CLEAR
+        h = self.hair(x, y)
+        if f in ('up', 'south'):
+            return h
+        if f in ('east', 'west'):
+            back = col < behind if f == 'east' else col >= 8 - behind
+            return h if row <= 1 or back else CLEAR
+        if f == 'north':
+            if row == 0 and col not in (3, 4):
+                return h
+            if col in (0, 7) and row <= strands:
+                return h
+        return CLEAR
+
+    def hair_on_back(self, f, col, row, x, y, c):
+        """The hair hanging down the back of the body, to a ragged end; c where it does not reach."""
+        if f == 'south' and row < self.hair_down - (1 if noise(x, y, self.seed + 74) < 0.35 else 0):
+            return self.hair(x, y, 1)
+        if f == 'up' and row == 0 and self.hair_down:
+            return self.hair(x, y, 1)  # over the backs of the shoulders
+        return c
+
+    def legs_below_skirt(self, f, col, row, x, y, stocking, shoe, top):
+        """Stockings from `top` down, laddered, the bare leg showing through the runs; shoes."""
+        if f == 'down':
+            return grain(shoe, x, y, self.seed, 0.3)
+        if row >= 10:
+            c = grain(shoe, x, y, self.seed, 0.25)
+            return shade(c, 1.35) if row == 10 and f == 'north' and col in (1, 2) else c  # a dull shine on the toe
+        c = grain(stocking, x, y, self.seed + 2, 0.2)
+        if noise(x, y // 3, self.seed + 33) < 0.28:
+            c = self.flesh(x, y, 0.7)
+        if row == top and noise(x, y, self.seed + 34) < 0.5:
+            c = mix(c, BLOOD, 0.6)
+        return c
+
+
+class Nurse(Woman):
+    """A nurse: white cap pinned on her blonde hair, blue-grey uniform with a white apron soaked red, sleeves to the
+    elbow with white cuffs, pale stockings, black shoes; grey-green, rotting."""
+    name, tone_name, rot, blood = 'nurse', 'grey', 0.6, 0.55
+    hair_colour, hair_down = HAIR_BLONDE, 3
+
+    def hat(self, f, col, row, x, y, fw):
+        cap = grain(APRON, x, y, self.seed + 12, 0.12)
+        if noise(x // 2, y // 2, self.seed + 13) < 0.12:
+            cap = mix(cap, BLOOD, 0.75)  # spattered
+        # The cap: over all but the back of the top, its folded band across the front above the hairline
+        if f == 'up' and row >= 2:
+            return cap
+        if f == 'north' and (row == 0 and 1 <= col <= 6 or row == 1 and 2 <= col <= 5):
+            return shade(cap, 0.92 if row == 0 else 0.8)
+        if f in ('east', 'west') and row <= 1 and (col >= 3 if f == 'east' else col <= 4):
+            return shade(cap, 0.85)
+        c = self.long_hair(f, col, row, x, y, behind=5, strands=5)
+        if f == 'north' and row == 1 and col in (1, 6):
+            return self.hair(x, y)  # waves either side under the cap
+        if f == 'south' and row in (5, 6):
+            return shade(self.hair(x, y), 0.85 if row == 5 else 1.1)  # a roll of hair at the nape
+        return c
+
+    def body(self, f, col, row, x, y, fw):
+        dress = self.cloth(UNIFORM_BLUE, x, y, 0, 0.7)
+        apron = bloodied(self.cloth(APRON, x, y, 1, 0.8), x, y, self.seed + 8, 0.9)
+        if f in ('up', 'down'):
+            if f == 'up' and 2 <= col <= 5 and row >= 1:
+                return self.flesh(x, y)
+            return self.hair_on_back(f, col, row, x, y, dress)
+        c = dress
+        if f == 'north':
+            if 1 <= col <= 6 and 2 <= row <= 7:
+                c = apron  # the bib
+            if col in (1, 6) and row <= 1:
+                c = apron  # its straps over the shoulders
+            if row == 0 and col in (2, 5):
+                c = grain(APRON, x, y, self.seed, 0.1)  # the collar's points
+            if row == 0 and col in (3, 4):
+                c = self.flesh(x, y)
+            # What ran from her mouth, down the bib
+            if 2 <= col <= 5 and 1 <= row <= 7 and noise(x, y // 2, self.seed + 50) < 0.5 - row * 0.04:
+                c = mix(c, BLOOD, 0.85)
+        if f == 'south' and col in (2, 5) and row <= 7:
+            c = grain(APRON, x, y, self.seed + 3, 0.15)  # the straps, crossed at the back
+        if row == 8:
+            c = grain(APRON, x, y, self.seed + 4, 0.15)  # the apron's waistband, tied at the back
+            if f == 'south' and col in (3, 4):
+                c = shade(c, 0.8)
+        if f == 'north' and row > 8 and 1 <= col <= 6:
+            c = apron
+        if f == 'east' and 3 <= row <= 7:
+            g = gone(x, y, self.seed + 6, 0.5)  # bitten through at the side
+            if g:
+                c = g
+        return self.hair_on_back(f, col, row, x, y, c)
+
+    def arm(self, f, col, row, x, y, fw):
+        if f != 'up' and row == 5 and f != 'down':
+            return grain(APRON, x, y, self.seed + 5, 0.15)  # white cuffs at the elbow
+        c = self.sleeve_arm(f, col, row, x, y, UNIFORM_BLUE, 5)
+        if f == 'north' and 7 <= row <= 8 and col in (1, 2):
+            c = RAW if row == 7 else BONE  # scratched to the bone
+        return c
+
+    def leg(self, f, col, row, x, y, fw):
+        if row <= 6 and f != 'down':
+            c = self.cloth(UNIFORM_BLUE, x, y, 2, 0.7)
+            if f == 'north' and 0 <= col <= 3:
+                c = bloodied(self.cloth(APRON, x, y, 3, 0.8), x, y, self.seed + 9, 0.7)  # the apron's skirt
+            return shade(c, 0.75) if row == 6 else c  # the hem, just below the knee
+        return self.legs_below_skirt(f, col, row, x, y, STOCKING_PALE, SHOE_BLACK, 7)
+
+
+class CoatScarf(Woman):
+    """A woman in her camel coat and a headscarf tied under the chin, auburn curls showing at the front and down her
+    back, a blouse at the throat, belted; the coat ripped open at the shoulder; waxy pale."""
+    name, tone_name, rot, blood = 'coat', 'pale', 0.55, 0.45
+    hair_colour, hair_down = HAIR_AUBURN, 3
+
+    def scarf(self, x, y):
+        c = grain(HEADSCARF, x, y, self.seed + 12, 0.2)
+        if noise(x, y, self.seed + 14) < 0.14:
+            c = grain(HEADSCARF_DOT, x, y, self.seed, 0.2)  # the faded print
+        return bloodied(c, x, y, self.seed + 15, 0.3)
+
+    def hat(self, f, col, row, x, y, fw):
+        if f == 'down':
+            return CLEAR
+        if noise(x, y, self.seed + 21) < 0.05:
+            return CLEAR  # torn
+        if f in ('up', 'east', 'west'):
+            return self.scarf(x, y)  # over the head and the ears, tied under the chin
+        if f == 'south':
+            return self.scarf(x, y) if row <= 5 else self.hair(x, y)  # the curls come out from under it at the back
+        if f == 'north':
+            if col in (0, 7):
+                return self.scarf(x, y)
+            if row == 0:
+                return shade(self.scarf(x, y), 0.85)  # the folded edge
+            if row == 1 and noise(x, y, self.seed + 16) < 0.8:
+                return self.hair(x, y)  # curls at the front
+        return CLEAR
+
+    def body(self, f, col, row, x, y, fw):
+        coat = self.cloth(CAMEL, x, y, 0, 0.6)
+        if f in ('up', 'down'):
+            if f == 'up' and 2 <= col <= 5 and row >= 1:
+                return self.flesh(x, y)
+            return self.hair_on_back(f, col, row, x, y, coat)
+        c = coat
+        if f == 'north':
+            if 3 <= col <= 4 and row <= 2:
+                c = self.cloth(BLOUSE, x, y, 3, 0.8)  # the blouse in the V
+                if row == 0:
+                    c = self.flesh(x, y)
+            if col in (2, 5) and row <= 3:
+                c = shade(coat, 0.75)  # wide lapels
+            if col in (2, 5) and row in (5, 10):
+                c = grain((40, 30, 24), x, y, self.seed, 0.2)  # buttons
+            if 2 <= col <= 5 and row <= 5 and noise(x, y // 2, self.seed + 50) < 0.35 - row * 0.05:
+                c = mix(c, BLOOD, 0.85)
+        if row == 7:
+            c = grain(shade(CAMEL, 0.7), x, y, self.seed + 4, 0.2)  # the belt
+            if f == 'north' and col in (3, 4):
+                c = grain(METAL, x, y, self.seed, 0.25)  # its buckle
+        if f == 'west' and row <= 4:
+            g = gone(x, y, self.seed + 5, 0.6)  # ripped open at her left shoulder
+            if g:
+                c = g
+        return self.hair_on_back(f, col, row, x, y, c)
+
+    def arm(self, f, col, row, x, y, fw):
+        if f != 'up' and f != 'down' and row < 10:
+            c = self.cloth(CAMEL, x, y, 1, 0.6)
+            if row == 9:
+                c = shade(c, 0.75)  # the cuff
+            if f == 'west' and row <= 3:
+                g = gone(x, y, self.seed + 5, 0.55)
+                if g:
+                    c = g
+            return c
+        return self.sleeve_arm(f, col, row, x, y, CAMEL, 10, salt=1)
+
+    def leg(self, f, col, row, x, y, fw):
+        if row <= 7 and f != 'down':
+            c = self.cloth(CAMEL, x, y, 2, 0.7)
+            return shade(c, 0.75) if row == 7 else c  # to mid-calf
+        return self.legs_below_skirt(f, col, row, x, y, STOCKING, (44, 30, 24), 8)
+
+
+class FactoryGirl(Woman):
+    """A woman from the factory floor: red polka-dot bandana knotted at the front, dark curls under it and down to her
+    shoulders, chambray shirt rolled to the elbow, denim bib overalls, grease and blood; jaundiced."""
+    name, tone_name, rot, blood = 'factory', 'yellow', 0.55, 0.4
+    hair_colour, hair_down = HAIR_BROWN, 3
+
+    def bandana(self, x, y):
+        c = grain(BANDANA, x, y, self.seed + 12, 0.18)
+        if x % 3 == 0 and y % 3 == 1:
+            c = grain(BANDANA_DOT, x, y, self.seed, 0.15)  # the dots
+        return c
+
+    def hat(self, f, col, row, x, y, fw):
+        if f == 'down':
+            return CLEAR
+        if f == 'up':
+            return self.bandana(x, y)
+        if f == 'north':
+            if row == 0:
+                # the knot at the front, its ends sticking up
+                return shade(self.bandana(x, y), 0.8 if col in (3, 4) else 1.0)
+            if row == 1 and col in (1, 2, 5, 6):
+                return self.hair(x, y)  # pin curls at the front
+            if col in (0, 7) and row <= 5:
+                return self.hair(x, y)  # curls down by the face
+            return CLEAR
+        if row <= 2 or (f == 'south' and row == 3):
+            return self.bandana(x, y)
+        return self.long_hair(f, col, row, x, y, behind=6)
+
+    def body(self, f, col, row, x, y, fw):
+        shirt = self.cloth(CHAMBRAY, x, y, 0, 0.6)
+        denim = self.cloth(DENIM, x, y, 2, 0.7)
+        if noise(x // 2, y // 2, self.seed + 30) > 0.82:
+            denim = mix(denim, OIL, 0.55)
+        if f in ('up', 'down'):
+            if f == 'up' and 2 <= col <= 5 and row >= 1:
+                return self.flesh(x, y)
+            return self.hair_on_back(f, col, row, x, y, shirt)
+        c = shirt
+        bib = f == 'north' and 1 <= col <= 6 and row >= 3
+        strap = f in ('north', 'south') and col in (1, 6) and row < 3 or f == 'south' and abs(col - 3.5) < 1 and row >= 3
+        if bib or strap or row >= 8:
+            c = denim
+            if f == 'north' and row == 3 and col in (1, 6):
+                c = grain(METAL, x, y, self.seed, 0.2)  # the buttons on the straps
+            if f == 'north' and row in (4, 5) and 3 <= col <= 4:
+                c = shade(c, 0.85 if row == 4 else 1.1)  # bib pocket
+        if f == 'north' and row == 0 and col in (3, 4):
+            c = self.flesh(x, y)
+        if f == 'north' and row == 0 and col in (2, 5):
+            c = shade(shirt, 1.15)  # the collar
+        if f == 'north' and 5 <= row <= 9 and 0 <= col <= 2:
+            g = gone(x, y, self.seed + 3, 0.6)  # torn open at the side
+            if g:
+                c = g if g not in (BONE, BONE_DARK) else mix(RAW, SORE, 0.5)
+        return self.hair_on_back(f, col, row, x, y, c)
+
+    def arm(self, f, col, row, x, y, fw):
+        c = self.sleeve_arm(f, col, row, x, y, CHAMBRAY, 6, roll=True)
+        if f in ('north', 'east') and row in (7, 8, 9) and noise(x, y, self.seed + 35) < 0.3:
+            c = mix(c, OIL, 0.6)  # grease up the forearms
+        if f == 'east' and 7 <= row <= 8 and col in (1, 2):
+            c = RAW if row == 7 else BONE  # bitten
+        return c
+
+    def leg(self, f, col, row, x, y, fw):
+        if f == 'down':
+            return grain(BOOT_BROWN, x, y, self.seed, 0.3)
+        if row >= 10:
+            return grain(BOOT_BROWN, x, y, self.seed, 0.25)
+        c = self.cloth(DENIM, x, y, 3, 0.7)
+        if row == 9:
+            c = shade(c, 1.2)  # turned-up cuffs
+        if noise(x // 2, y // 2, self.seed + 31) > 0.85:
+            c = mix(c, OIL, 0.5)
+        if f == 'north' and 4 <= row <= 6 and col in (1, 2):
+            g = gone(x, y, self.seed + 7, 0.7)  # through at the knee
+            if g:
+                c = g
+        return c
+
+
+class Nightgown(Woman):
+    """A woman taken in the night: long black hair loose to her waist and over her face, a long dusty-rose nightgown with
+    a lace yoke, blood from the bite at her throat down the front, the hem dragged through the dirt, barefoot; drowned
+    blue-grey."""
+    name, tone_name, rot, blood = 'nightgown', 'livid', 0.7, 0.5
+    hair_colour, hair_down = HAIR_BLACK, 8
+
+    def hat(self, f, col, row, x, y, fw):
+        if f == 'north' and col in (1, 6) and row <= 1 and noise(x, y, self.seed + 21) >= 0.06:
+            return self.hair(x, y)  # falling forward over the brow
+        if f in ('east', 'west') and row >= 5 and noise(x, y, self.seed + 22) < 0.6:
+            return self.hair(x, y)  # and forward past the jaw
+        return self.long_hair(f, col, row, x, y, behind=6, strands=7)
+
+    def gown(self, x, y, salt=0):
+        return self.cloth(GOWN, x, y, salt, 0.6)
+
+    def body(self, f, col, row, x, y, fw):
+        if f in ('up', 'down'):
+            if f == 'up' and 2 <= col <= 5 and row >= 1:
+                return self.flesh(x, y)
+            return self.hair_on_back(f, col, row, x, y, self.gown(x, y))
+        c = self.gown(x, y)
+        if f == 'north':
+            if row <= 2 and 1 <= col <= 6:
+                c = grain(LACE, x, y, self.seed, 0.25) if (x + y) % 2 else shade(grain(LACE, x, y, self.seed), 0.8)  # yoke
+            if row == 0 and 3 <= col <= 4:
+                c = RAW if col == 3 else self.flesh(x, y)  # the bite at her throat
+            if row == 3 and col in (3, 4):
+                c = grain(RIBBON, x, y, self.seed, 0.2)  # a ribbon bow
+            # Soaked from the throat down
+            if 2 <= col <= 5 and noise(x, y // 3, self.seed + 50) < 0.7 - row * 0.05:
+                c = mix(c, BLOOD, 0.85)
+        if f == 'east' and 4 <= row <= 8:
+            g = gone(x, y, self.seed + 6, 0.45)
+            if g:
+                c = g
+        return self.hair_on_back(f, col, row, x, y, c)
+
+    def arm(self, f, col, row, x, y, fw):
+        if f == 'down' or row >= 10:
+            return self.hand(f, col, row, x, y)
+        c = self.gown(x, y, 1)
+        if row == 9:
+            c = grain(LACE, x, y, self.seed + 1, 0.25)  # lace cuffs
+        if f == 'north' and 5 <= row <= 7 and col in (1, 2):
+            g = gone(x, y, self.seed + 7, 0.8)  # torn through on the forearm
+            if g:
+                c = g
+        return c
+
+    def leg(self, f, col, row, x, y, fw):
+        if f == 'down':
+            c = self.flesh(x, y, 0.8)
+            return mix(c, DIRT, 0.5) if noise(x, y, self.seed + 36) < 0.6 else c  # bare, filthy soles
+        if row >= 10:
+            # Bare feet: toes worn to the bone at the front
+            c = mix(self.flesh(x, y, 0.8), DIRT, 0.4)
+            if f == 'north' and row == 11 and noise(x, y, self.seed + 37) < 0.5:
+                c = BONE
+            return c
+        c = self.gown(x, y, 2)
+        if row >= 7:
+            c = mix(c, DIRT, 0.25 + 0.15 * (row - 7))  # dragged through the dirt
+            if row == 9:
+                c = shade(grain(LACE, x, y, self.seed + 3, 0.2), 0.7)  # the hem, ragged
+        return c
+
+
+WOMEN = [Nurse(101), CoatScarf(103), FactoryGirl(107), Nightgown(109)]
+
+# Every look, in order: zombie_1..16 (the mod's ZombieModel.LOOKS and MZMovementPlugin's ZombieModelHook.LOOKS count them)
+ALL = STYLES + LOOKS + WOMEN
 
 
 def paint(style):
@@ -966,7 +1374,7 @@ def png(px):
 
 
 def skins():
-    """[(name, png bytes)] for skins 1..12."""
+    """[(name, png bytes)] for skins 1..16."""
     return [(st.name, png(paint(st))) for st in ALL]
 
 
