@@ -144,7 +144,7 @@ public final class GarmentPhysics {
 				continue;
 			}
 			if (fig && part.body() == BodyRig.GarmentPart.TORSO && BodyRig.meshShape != null) {
-				// on the figure the torso piece is a layer of the torso mesh (TorsoMesh): skin-tight, exactly over the skin
+				// on the figure the torso piece is a layer of the torso mesh (PartMesh): skin-tight, exactly over the skin
 				BodyRig.drawMeshLayer(pose, vc, j, shirt ? BodyRig.SHIRT_OFFSET : BodyRig.PANTS_OFFSET, light, overlay, color);
 				continue;
 			}

@@ -1,5 +1,7 @@
 package com.mzcod.tacticalmovement.client.cutscene.body;
 
+import com.mzcod.tacticalmovement.client.cosmetics.physics.PartMesh;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -239,17 +241,17 @@ public final class BodyRig {
 			if (meshShape != null) {
 				meshTorso(o, j, shirt ? SHIRT_OFFSET : PANTS_OFFSET, !joinLimbs, 16);
 			} else {
-				box(o, torso(j), 8, 4, 16, 16, inf);
+				box(o, torso(j), 8, 8, 4, 16, 16, inf, true, !joinLimbs);
 			}
 		}
 		if (shirt) {
 			Section[] armR = armSections(j, true);
 			Section[] armL = armSections(j, false);
 			if (show[2]) {
-				box(o, armR, j.armWidth, 4, 4, 40, 16, inf);
+				box(o, armR, j.armWidth, 4, 4, 40, 16, inf, true, true);
 			}
 			if (show[3]) {
-				box(o, mirror(armL), j.armWidth, 4, 4, 40, 16, inf);
+				box(o, mirror(armL), j.armWidth, 4, 4, 40, 16, inf, true, true);
 			}
 			return;
 		}
@@ -346,36 +348,78 @@ public final class BodyRig {
 	}
 
 	/**
-	 * When set, the torso (skin, its outer layer, and the torso of a shirt or pants) is drawn from one TorsoMesh with this
-	 * shape (the debug figure's player: PlayerRig and GarmentPhysics set it around their draws), each layer the same mesh
-	 * pushed out a fixed amount along its normals, so no layer can cross another.
+	 * When set, the body is drawn from smooth meshes (PartMesh): the torso with these heights (the debug figure's shape: the
+	 * local figure player; PlayerRig and GarmentPhysics set it around their draws), the head, arms and legs with their human
+	 * profiles. Each layer (skin, its outer layer, pants, a shirt) is the same mesh pushed out a fixed amount along its normals,
+	 * so no layer can cross another.
 	 */
-	public static com.mzcod.tacticalmovement.client.cosmetics.physics.TorsoMesh.Shape meshShape;
+	public static PartMesh.Heights meshShape;
 	/** How far out (pixels) each layer of the torso mesh is drawn: the skin's outer layer, pants, a shirt. */
 	public static final float JACKET_OFFSET = 0.25F, PANTS_OFFSET = 0.5F, SHIRT_OFFSET = 0.75F;
-	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.TorsoMesh MESH = new com.mzcod.tacticalmovement.client.cosmetics.physics.TorsoMesh();
+	private static final PartMesh TORSO_MESH = new PartMesh(8, 4, 12, 0.25F);
+	/** What the torso mesh was last built from: rebuilt only when the heights, their version or the human flag change. */
+	private static PartMesh.Heights torsoBuiltFor;
+	private static int torsoBuiltVersion = Integer.MIN_VALUE;
+	private static boolean torsoBuiltHuman;
 
 	/**
-	 * One layer of the torso mesh (offset pixels out), mapped onto the posed torso: each row's frame is the torso's, between
-	 * the neck, the middle of the spine and the pelvis (so a bend or a lean carries the mesh with it). v0: the texture's
-	 * torso origin row (16; the skin's outer layer 32), the mesh's v being in the box layout from 16.
+	 * One layer of the torso mesh (offset pixels out), mapped onto the posed torso's sections (SectionMapper: smooth through a
+	 * bend or a lean). v0: the texture's torso origin row (16; the skin's outer layer 32).
 	 */
 	private static void meshTorso(Out o, Joints j, float offset, boolean bottomCap, float v0) {
-		MESH.build(meshShape, humanBody);
-		Vec3 top = j.torsoTop != null ? j.torsoTop : j.neck;
-		float dv = v0 - 16;
-		MESH.emit(offset, bottomCap, (x, row, z, nx, ny, nz, u, v) -> {
-			boolean upper = row <= 6;
-			double t = Math.max(0, Math.min(1, upper ? row / 6.0 : (row - 6) / 6.0));
-			Vec3 c = upper ? top.lerp(j.mid, t) : j.mid.lerp(j.pelvis, t);
-			Vec3 r = (upper ? j.cR.lerp(j.mR, t) : j.mR.lerp(j.pR, t)).normalize();
-			Vec3 up = (upper ? j.cU.lerp(j.mU, t) : j.mU.lerp(j.pU, t)).normalize();
-			Vec3 f = (upper ? j.cF.lerp(j.mF, t) : j.mF.lerp(j.pF, t)).normalize();
-			// x along the right, the row's own offset from its clamped frame down the spine, z toward the back (against front)
-			double rowOff = row - (upper ? Math.max(0, Math.min(6, row)) : Math.max(6, Math.min(12, row)));
-			Vec3 w = c.add(r.scale(x / 16.0)).add(up.scale(-rowOff / 16.0)).add(f.scale(-z / 16.0));
-			Vec3 n = r.scale(nx).add(up.scale(-ny)).add(f.scale(-nz));
-			o.vertex((float) w.x, (float) w.y, (float) w.z, u, v + dv, (float) n.x, (float) n.y, (float) n.z);
+		if (torsoBuiltFor != meshShape || torsoBuiltVersion != meshShape.version() || torsoBuiltHuman != humanBody) {
+			TORSO_MESH.build(com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(humanBody), meshShape);
+			torsoBuiltFor = meshShape;
+			torsoBuiltVersion = meshShape.version();
+			torsoBuiltHuman = humanBody;
+		}
+		emitMapped(o, torso(j), TORSO_MESH, offset, true, bottomCap, 16, v0, 8);
+	}
+
+	/** The head's and the limbs' meshes (PartMesh): half-pixel grids, rebuilt only when the human flag changes. */
+	private static final PartMesh HEAD_MESH = new PartMesh(8, 8, 8, 0.5F), ARM4_MESH = new PartMesh(4, 4, 12, 0.5F),
+		ARM3_MESH = new PartMesh(3, 4, 12, 0.5F), LEG_MESH = new PartMesh(4, 4, 12, 0.5F);
+	private static final PartMesh[] PART_MESHES = {HEAD_MESH, ARM4_MESH, ARM3_MESH, LEG_MESH};
+	private static final boolean[] PART_BUILT = new boolean[4], PART_BUILT_HUMAN = new boolean[4];
+	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper MAPPER = new com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper();
+	/** The hat layer stands this far out (pixels), as Minecraft's own. */
+	public static final float HAT_OFFSET = 0.5F;
+	private static final float[] MAPPED = new float[6];
+	private static float[] sectionFloats = new float[13 * 16];
+
+	/** One layer of a part drawn as a smooth mesh on its posed sections (the profile fixes the mesh's shape, built once per
+	 * human flag). Texture in the box layout at (u0, v0), tw texture pixels across the front. */
+	private static void meshPart(Out o, Section[] s, PartMesh mesh, PartMesh.Profile profile, float offset, boolean capTop, boolean capBottom,
+		float u0, float v0, float tw) {
+		int m = mesh == HEAD_MESH ? 0 : mesh == ARM4_MESH ? 1 : mesh == ARM3_MESH ? 2 : 3;
+		if (!PART_BUILT[m] || PART_BUILT_HUMAN[m] != humanBody) {
+			mesh.build(profile, null);
+			PART_BUILT[m] = true;
+			PART_BUILT_HUMAN[m] = humanBody;
+		}
+		emitMapped(o, s, mesh, offset, capTop, capBottom, u0, v0, tw);
+	}
+
+	/** Emits a built mesh's layer through the sections' frames (SectionMapper), with no allocation per vertex. */
+	private static void emitMapped(Out o, Section[] s, PartMesh mesh, float offset, boolean capTop, boolean capBottom, float u0, float v0,
+		float tw) {
+		if (sectionFloats.length < s.length * 13) {
+			sectionFloats = new float[s.length * 13];
+		}
+		float[] f = sectionFloats;
+		for (int i = 0; i < s.length; i++) {
+			Section x = s[i];
+			int k = i * 13;
+			f[k] = (float) x.c.x; f[k + 1] = (float) x.c.y; f[k + 2] = (float) x.c.z;
+			f[k + 3] = (float) x.r.x; f[k + 4] = (float) x.r.y; f[k + 5] = (float) x.r.z;
+			f[k + 6] = (float) x.u.x; f[k + 7] = (float) x.u.y; f[k + 8] = (float) x.u.z;
+			f[k + 9] = (float) x.f.x; f[k + 10] = (float) x.f.y; f[k + 11] = (float) x.f.z;
+			f[k + 12] = x.row;
+		}
+		MAPPER.set(f, s.length);
+		mesh.emit(offset, capTop, capBottom, u0, v0, tw, (x, row, z, nx, ny, nz, u, v) -> {
+			MAPPER.map(x, row, z, nx, ny, nz, MAPPED);
+			o.vertex(MAPPED[0], MAPPED[1], MAPPED[2], u, v, MAPPED[3], MAPPED[4], MAPPED[5]);
 		});
 	}
 
@@ -460,8 +504,8 @@ public final class BodyRig {
 
 		/** A vertex already in the joints' space (the torso mesh's), texture in pixels. */
 		void vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz) {
-			Vector3f pos = pose.pose().transformPosition((float) (x - origin.x), (float) (y - origin.y), (float) (z - origin.z), new Vector3f());
-			Vector3f nor = pose.transformNormal(nx, ny, nz, new Vector3f());
+			Vector3f pos = pose.pose().transformPosition((float) (x - origin.x), (float) (y - origin.y), (float) (z - origin.z), SCRATCH_POS);
+			Vector3f nor = pose.transformNormal(nx, ny, nz, SCRATCH_NOR);
 			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
 		}
 
@@ -471,6 +515,9 @@ public final class BodyRig {
 			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
 		}
 	}
+
+	/** Scratch for Out.vertex (drawing is single-threaded). */
+	private static final Vector3f SCRATCH_POS = new Vector3f(), SCRATCH_NOR = new Vector3f();
 
 	/** A cross-section of a box: its centre, its frame, and how far down the box (pixels) it is. */
 	private record Section(Vec3 c, Vec3 r, Vec3 u, Vec3 f, float row) {
@@ -490,7 +537,7 @@ public final class BodyRig {
 		// the torso's bottom joins the legs when the limbs are joined: no cap there
 		if (!p.hideBody) {
 			if (meshShape != null) {
-				// the figure's torso: one mesh for the skin and every layer over it (TorsoMesh)
+				// the figure's torso: one mesh for the skin and every layer over it (PartMesh)
 				meshTorso(o, j, 0, !joinLimbs, 16);
 				if (s.jacket()) {
 					meshTorso(o, j, JACKET_OFFSET, !joinLimbs, 32);
@@ -504,14 +551,37 @@ public final class BodyRig {
 		}
 		if (!p.hideHead) {
 			Section[] head = {new Section(j.neck.add(j.hU.scale(0.5)), j.hR, j.hU, j.hF, 0), new Section(j.neck, j.hR, j.hU, j.hF, 8)};
-			box(o, head, 8, 8, 8, 0, 0, 0, true, true);
-			if (s.hat()) {
-				box(o, head, 8, 8, 8, 32, 0, 0.5F, true, true);
+			if (meshShape != null) {
+				meshPart(o, head, HEAD_MESH, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(humanBody), 0, true, true, 0, 0, 8);
+				if (s.hat()) {
+					meshPart(o, head, HEAD_MESH, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(humanBody), HAT_OFFSET, true, true, 32, 0, 8);
+				}
+			} else {
+				box(o, head, 8, 8, 8, 0, 0, 0, true, true);
+				if (s.hat()) {
+					box(o, head, 8, 8, 8, 32, 0, 0.5F, true, true);
+				}
 			}
 		}
 		// Arms bend toward the back at the elbow (their front faces away from the elbow); legs toward the front at the knee
 		Section[] armR = armSections(j, true);
 		Section[] armL = armSections(j, false);
+		if (meshShape != null && !s.mirrorLeft()) {
+			// the figure's player: the arms as smooth meshes on their posed sections, the sleeves the same mesh further out
+			PartMesh arm = aw < 4 ? ARM3_MESH : ARM4_MESH;
+			if (!p.hideArmR) {
+				meshPart(o, armR, arm, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(humanBody), 0, true, true, 40, 16, aw);
+				if (s.sleeveR()) {
+					meshPart(o, armR, arm, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(humanBody), JACKET_OFFSET, true, true, 40, 32, aw);
+				}
+			}
+			if (!p.hideArmL) {
+				meshPart(o, armL, arm, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(humanBody), 0, true, true, 32, 48, aw);
+				if (s.sleeveL()) {
+					meshPart(o, armL, arm, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(humanBody), JACKET_OFFSET, true, true, 48, 48, aw);
+				}
+			}
+		} else {
 		if (!p.hideArmR) {
 			box(o, armR, aw, aw, 4, 40, 16, 0, true, true);
 			if (s.sleeveR()) {
@@ -528,9 +598,26 @@ public final class BodyRig {
 				box(o, armL, aw, aw, 4, 48, 48, 0.25F, true, true);
 			}
 		}
+		}
 		Section[] legR = legSections(j, true);
 		Section[] legL = legSections(j, false);
 		boolean legTop = !joinLimbs;
+		if (meshShape != null && !s.mirrorLeft()) {
+			// the legs as smooth meshes; under cloth pants the skin sits a little smaller and the pants overlay is left out
+			if (!p.hideLegR) {
+				meshPart(o, legR, LEG_MESH, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(humanBody), -legInset, legTop, true, 0, 16, 4);
+				if (s.pantsR() && legInset == 0) {
+					meshPart(o, legR, LEG_MESH, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(humanBody), JACKET_OFFSET, legTop, true, 0, 32, 4);
+				}
+			}
+			if (!p.hideLegL) {
+				meshPart(o, legL, LEG_MESH, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(humanBody), -legInset, legTop, true, 16, 48, 4);
+				if (s.pantsL() && legInset == 0) {
+					meshPart(o, legL, LEG_MESH, com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(humanBody), JACKET_OFFSET, legTop, true, 0, 48, 4);
+				}
+			}
+			return;
+		}
 		if (!p.hideLegR) {
 			box(o, legR, 4, 4, 4, 0, 16, -legInset, legTop, true);
 			if (s.pantsR() && legInset == 0) {

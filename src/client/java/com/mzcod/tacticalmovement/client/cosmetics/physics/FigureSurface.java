@@ -8,7 +8,7 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
  * did, and layers drawn off a fold cross each other); gravity is in the shape itself: a long gentle slope above the
  * fullest point and a shorter, rounder one below it.
  *
- * Pure Java (TorsoMesh and the offline previews use it); never NaN; no allocation.
+ * Pure Java (the torso's PartMesh and the offline previews use it); never NaN; no allocation.
  */
 public final class FigureSurface {
 	private FigureSurface() {
@@ -22,7 +22,6 @@ public final class FigureSurface {
 	/** The dome: height * (1 - r^P)^Q over the ellipse (r = 1 at its edge): P > 2 keeps the top full and round, Q > 1 meets the
 	 * body with no edge or crease. */
 	static final float P = 2.4F, Q = 1.4F;
-	static final float VALLEY = 0;
 	static final float LIFT_MIN = 0.7F, LIFT_MAX = 1.3F, OFFSET_LIMIT = 6F;
 
 	/** The front's height at s (pixels round the torso from the front's centre, + toward the wearer's left) and row. */
@@ -56,7 +55,7 @@ public final class FigureSurface {
 		float lf = Float.isFinite(lift) ? Math.max(LIFT_MIN, Math.min(LIFT_MAX, lift)) : 1;
 		float h = sz * height * lf;
 		float a = lobe(s - ox - cx, row - oy - cy, ax, ayUp, ayDown, h), b = lobe(s - ox + cx, row - oy - cy, ax, ayUp, ayDown, h);
-		return smax(a, b, VALLEY * sz);
+		return smax(a, b);
 	}
 
 	/** One dome at offset (ds, dr) from its centre. */
@@ -73,7 +72,7 @@ public final class FigureSurface {
 
 	/** A smooth maximum: the 6-norm, exactly 0 where both are 0, exactly the other where one is 0, and a soft valley (no
 	 * crease) where the two lobes meet. */
-	private static float smax(float a, float b, float unused) {
+	private static float smax(float a, float b) {
 		if (a <= 0) {
 			return Math.max(0, b);
 		}

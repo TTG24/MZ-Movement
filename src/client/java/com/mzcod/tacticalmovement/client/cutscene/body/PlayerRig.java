@@ -136,7 +136,7 @@ public final class PlayerRig {
 	}
 
 	/** The debug figure's shape for this player's torso mesh, or null (no figure: the box torso). */
-	private static com.mzcod.tacticalmovement.client.cosmetics.physics.TorsoMesh.Shape figureShape(
+	private static com.mzcod.tacticalmovement.client.cosmetics.physics.PartMesh.Heights figureShape(
 		net.minecraft.client.renderer.entity.state.AvatarRenderState state) {
 		if (state == null || !com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.active(state.id)
 			|| !com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.hasFigure()) {

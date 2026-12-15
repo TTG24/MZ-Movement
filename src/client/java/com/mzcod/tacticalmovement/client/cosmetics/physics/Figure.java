@@ -18,6 +18,7 @@ public final class Figure {
 	}
 
 	public static void set(float bustSize, float hipsSize) {
+		version++;
 		bust = Math.max(0, Math.min(1, bustSize));
 		hips = Math.max(0, Math.min(1, hipsSize));
 		on = bust > 0 || hips > 0;
@@ -25,6 +26,7 @@ public final class Figure {
 	}
 
 	public static void off() {
+		version++;
 		on = false;
 		JIGGLE.reset();
 	}
@@ -52,6 +54,7 @@ public final class Figure {
 		}
 		float dt = lastUpdate == 0 ? 0 : Math.min(0.05F, (now - lastUpdate) / 1e9F);
 		lastUpdate = now;
+		version++;
 		JIGGLE.stride(walkPos, walkSpeed);
 		JIGGLE.update(dt, px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz);
 	}
@@ -65,7 +68,7 @@ public final class Figure {
 
 	/** The figure as heights on the torso's surface (FigureSurface), with this frame's bounce: what the torso mesh is
 	 * built from. */
-	public static final TorsoMesh.Shape SURFACE = new TorsoMesh.Shape() {
+	public static final PartMesh.Heights SURFACE = new PartMesh.Heights() {
 		@Override
 		public float front(float s, float row) {
 			return on ? FigureSurface.bust(s, row, bust, JIGGLE.dx(FigureJiggle.Part.BUST), JIGGLE.dy(FigureJiggle.Part.BUST),
@@ -77,7 +80,14 @@ public final class Figure {
 			return on ? FigureSurface.seat(s, row, hips, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
 				JIGGLE.lift(FigureJiggle.Part.SEAT)) : 0;
 		}
+
+		@Override
+		public int version() {
+			return version;
+		}
 	};
+	/** Bumped whenever the figure's shape may have changed (each bounce update, a new size): the torso mesh's cache key. */
+	private static int version;
 
 	/** Whether the figure is on (bust or hips above 0). */
 	public static boolean hasFigure() {

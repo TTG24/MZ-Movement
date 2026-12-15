@@ -37,7 +37,6 @@ public final class ClothCloaks {
 	/** How far the body shapes stand out (pixels), so the cloth rests on the clothes, not in them. */
 	private static final float BODY_PAD = 0.8F;
 	/** A wearer not drawn for this long starts over, hanging straight (they were out of sight, or teleported). */
-	private static final long STALE_NS = 1_000_000_000L;
 	/** Not drawn for longer than this: the cloak is laid out again rather than stepped from where it was left. */
 	private static final long GAP_NS = 250_000_000L;
 	/** And is forgotten after this long. */

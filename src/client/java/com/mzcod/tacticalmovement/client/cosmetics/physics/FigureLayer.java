@@ -52,7 +52,7 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 		Figure.update(System.nanoTime(), px, py, pz, r.x, r.y, r.z, u.x, u.y, u.z, f.x, f.y, f.z, state.walkAnimationPos,
 			state.walkAnimationSpeed);
 
-		// the figure's skin is drawn by the torso mesh (BodyRig, TorsoMesh) with the rest of the body; this layer only keeps
+		// the figure's skin is drawn by the torso mesh (BodyRig, PartMesh) with the rest of the body; this layer only keeps
 		// the soft parts' physics running
 		poseStack.popPose();
 	}

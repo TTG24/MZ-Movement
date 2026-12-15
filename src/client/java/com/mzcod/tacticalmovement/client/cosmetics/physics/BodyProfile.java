@@ -4,7 +4,7 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
  * The human body's proportions for /tacticaledbg human, after the owner's reference (a realistic female figure): the torso
  * an hourglass (shoulders, a narrower waist, hips a little wider than the box) with softly rounded corners, the legs as
  * wide as the hips at the top and shaped thigh, knee, calf and ankle, the arms tapering to the wrist. Pure Java: BodyRig
- * draws the limbs from it, TorsoMesh the torso, and the offline previews (tools/body-preview) both.
+ * draws the body from it (PartMesh profiles), and the offline previews (tools/body-preview) both.
  */
 public final class BodyProfile {
 	private BodyProfile() {
@@ -81,6 +81,81 @@ public final class BodyProfile {
 	/** An arm's width at row down it: tapering from the shoulder to the wrist. */
 	public static float armWidth(float row, boolean human) {
 		return human ? profile(row, new float[] {0, 1.0F, 6, 0.9F, 12, 0.85F}) : 1;
+	}
+
+	/** Corner rounding (pixels) of the head, the arms and the legs in human mode: soft, so the skin's pixels stay put. */
+	public static final float HEAD_CORNER = 1.2F, ARM_CORNER = 0.6F, LEG_CORNER = 0.8F;
+
+	/** The head's shape (a box with softly rounded edges in human mode; a plain box otherwise). */
+	public static PartMesh.Profile head(boolean human) {
+		return constant(human ? HEAD_CORNER : 0);
+	}
+
+	/** An arm's shape: tapering to the wrist, softly rounded (human mode). */
+	public static PartMesh.Profile arm(boolean human) {
+		return new PartMesh.Profile() {
+			public float width(float row) {
+				return armWidth(row, human);
+			}
+
+			public float depth(float row) {
+				return armWidth(row, human);
+			}
+
+			public float corner(float row) {
+				return human ? ARM_CORNER : 0;
+			}
+		};
+	}
+
+	/** A leg's shape: thigh, knee, calf, ankle, softly rounded (human mode). */
+	public static PartMesh.Profile leg(boolean human) {
+		return new PartMesh.Profile() {
+			public float width(float row) {
+				return legWidth(row, human);
+			}
+
+			public float depth(float row) {
+				return legDepth(row, human);
+			}
+
+			public float corner(float row) {
+				return human ? LEG_CORNER : 0;
+			}
+		};
+	}
+
+	/** The torso's shape (the hourglass), for PartMesh. */
+	public static PartMesh.Profile torso(boolean human) {
+		return new PartMesh.Profile() {
+			public float width(float row) {
+				return BodyProfile.width(row, human);
+			}
+
+			public float depth(float row) {
+				return BodyProfile.depth(row, human);
+			}
+
+			public float corner(float row) {
+				return human ? CORNER : 0;
+			}
+		};
+	}
+
+	private static PartMesh.Profile constant(float corner) {
+		return new PartMesh.Profile() {
+			public float width(float row) {
+				return 1;
+			}
+
+			public float depth(float row) {
+				return 1;
+			}
+
+			public float corner(float row) {
+				return corner;
+			}
+		};
 	}
 
 	/** Piecewise smooth (smoothstep between the given rows) through (row, value) pairs. */

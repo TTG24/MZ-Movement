@@ -7,26 +7,29 @@ The debug female figure (`/tacticaledbg figure <a> <b>`, local player only) and 
 | --- | --- |
 | `BodyProfile` | proportions: torso width/depth per row (hourglass, hips), corner rounding, leg and arm tapers |
 | `FigureSurface` | the female figure as heights on the torso's surface (two lobes front, two back; wrap onto the sides) |
-| `TorsoMesh` | one smooth mesh round the torso built from the two above; every layer is this mesh pushed out along its normals |
+| `PartMesh` | one smooth mesh round any box-shaped part (torso, head, arm, leg) from a profile (and, for the torso, the figure's heights); every layer is this mesh pushed out along its normals |
+| `SectionMapper` | places a part's mesh on its posed sections, smooth through a bent elbow, knee or lean |
 | `FigureJiggle` | the soft-part bounce (offsets and lift fed into `FigureSurface`) |
-| `BodyRig.meshTorso` (cutscene/body) | maps the mesh onto the posed torso and draws a layer (skin 0, skin outer layer 0.25, pants 0.5, shirt 0.75 px) |
+| `BodyRig.meshTorso` / `meshPart` (cutscene/body) | draw a layer of a part's mesh on the posed body: torso skin 0, outer layer 0.25, pants 0.5, shirt 0.75 px; head hat 0.5; arm sleeve and leg pants overlay 0.25 |
 
 Because the skin, its outer layer, pants and shirt are the same mesh at fixed offsets, they share every point and normal and
-cannot cross. Sleeves, pant legs and cloaks are still cloth (`SkinCloth`, `ClothSim`).
+cannot cross. Cosmetic sleeves, pant legs and cloaks stay cloth (`SkinCloth`, `ClothSim`); the rounded skin limbs sit inside them.
 
 ## Fast loop
 
 1. Change a number in `FigureSurface` / `BodyProfile` (or the mesh).
 2. `bash tools/run-checks.sh` — every self-check plus the preview, about a minute. The preview writes contact sheets to
    `build/checks/preview-out/` (`sheet_bare.png`, `sheet_dressed.png`) and fails if any skin or pants pixel shows through the
-   shirt from 36 angles (`clip_worst.png` shows the worst view).
+   shirt from 36 angles (`clip_worst.png` shows the worst view). It also poses the whole body (standing, walking, an arm raised
+   with the elbow bent, sneaking) from 16 angles each (`body_*.png`), and counts holes (cracks between parts, missing caps) and
+   pokes (a part's own skin through its sleeve, pants or hat). Known: about 4 poke pixels on the inside of a 90-degree elbow.
 3. When it looks right offline: `bash tools/figure-shots.sh --close` — builds the mod, runs the dev client as Alex, shoots
    bare/dressed from front and back (below, level, above), walking and sneaking; sheets in `build/figure-shots/`.
 
 `BodyPreview` alone (faster while tuning):
 
 ```
-javac -d OUT src/client/java/com/mzcod/tacticalmovement/client/cosmetics/physics/{TorsoMesh,BodyProfile,FigureSurface}.java \
+javac -d OUT src/client/java/com/mzcod/tacticalmovement/client/cosmetics/physics/{PartMesh,SectionMapper,BodyProfile,FigureSurface}.java \
       tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java
 java -cp OUT BodyPreview outDir [human 0|1] [size 0..1]
 ```
