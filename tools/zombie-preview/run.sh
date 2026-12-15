@@ -15,6 +15,6 @@ Z=src/client/java/com/mzcod/tacticalmovement/client/zombie
 CLS=build/zombie-preview-classes
 rm -rf "$CLS"; mkdir -p "$CLS" "$OUT"
 "$JAVAC" -nowarn -cp "$CP" -d "$CLS" $Z/BbModel.java $Z/ZombieBody.java $Z/ZombieShading.java $Z/ZombieLooks.java \
-	$P/PartMesh.java $P/SectionMapper.java $P/LimbBlend.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java \
+	$P/SkinLook.java $P/PartMesh.java $P/SectionMapper.java $P/LimbBlend.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java \
 	tools/zombie-preview/ZombiePreview.java || exit 1
 "$JAVA" $JOPTS -cp "$CLS;$CP" com.mzcod.tacticalmovement.client.zombie.ZombiePreview "$OUT" .

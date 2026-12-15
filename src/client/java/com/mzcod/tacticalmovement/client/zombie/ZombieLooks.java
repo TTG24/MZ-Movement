@@ -52,7 +52,10 @@ public final class ZombieLooks {
 
 	/** The weight for a texture the table does not know, from its pixels (ARGB, the 64x64 humanoid layout). */
 	public static float guessWeight(int[] argb, int width, int height) {
-		return femaleScore(argb, width, height) >= GUESS_THRESHOLD ? FEMALE_WEIGHT : 0;
+		// the higher of this guess and the player skins' SkinLook (tuned on the arena looks too)
+		float score = Math.max(femaleScore(argb, width, height),
+			com.mzcod.tacticalmovement.client.cosmetics.physics.SkinLook.femaleScore(argb, width, height));
+		return score >= GUESS_THRESHOLD ? FEMALE_WEIGHT : 0;
 	}
 
 	/**

@@ -29,7 +29,7 @@ import java.util.Map;
  * A rising zombie plays "rise". One ducking under something (the server shrinks it to {@link #DUCK_SCALE}) is drawn full
  * size, hunched over in a crouch (duck_idle / duck_walk).
  *
- * Each zombie wears one of twelve looks (zombie_1..12.png, tools/models/zombie_skins.py), picked from its id like its
+ * Each zombie wears one of sixteen looks (zombie_1..16.png, tools/models/zombie_skins.py), picked from its id like its
  * animation styles (so it is the same for every player, and mixed up: the counts share no factor, so a look comes with
  * any walk); the server gives players without the mod the matching mz_zombie_N model.
  *
