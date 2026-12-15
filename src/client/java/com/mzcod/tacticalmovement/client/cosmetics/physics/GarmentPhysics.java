@@ -143,20 +143,11 @@ public final class GarmentPhysics {
 			if (!show[part.show()]) {
 				continue;
 			}
-			if (fig && part.body() == BodyRig.GarmentPart.TORSO && BodyRig.meshShape != null) {
-				// on the figure the torso piece is a layer of the torso mesh (PartMesh): skin-tight, exactly over the skin
-				BodyRig.drawMeshLayer(pose, vc, j, piece.torso, !shirt, light, overlay, color);
-				continue;
-			}
 			if (fig && BodyRig.meshShape != null) {
 				// and the pants legs and the sleeves are layers of the legs' and arms' meshes: they follow the seat on down the
 				// thighs and the joined, rounded arm exactly (a cloth sleeve rests on the box arm's sections, which the figure's
 				// arm, blended into the shoulder by LimbBlend, does not follow there)
-				if (shirt) {
-					BodyRig.drawMeshSleeve(pose, vc, j, part.body() == BodyRig.GarmentPart.ARM_R, piece.limbs, light, overlay, color);
-				} else {
-					BodyRig.drawMeshLeg(pose, vc, j, part.body() == BodyRig.GarmentPart.LEG_R, piece.limbs, light, overlay, color);
-				}
+				drawFigurePart(pose, vc, j, state, piece, part, shirt, garment, air, cam, now, light, overlay, color);
 				continue;
 			}
 			float gw = part.arm() ? j.armWidth : part.w();
@@ -212,6 +203,103 @@ public final class GarmentPhysics {
 		}
 		sweep(now);
 		return true;
+	}
+
+	/** The figure's garment cloth, per player, piece and part (FigureCloth: the figure's own mesh layers as the rest surface). */
+	private static final Map<String, FigureCloth> FIGURE = new HashMap<>();
+	private static final Matrix3f M3 = new Matrix3f();
+	private static final float[] W2P = new float[9], P2W = new float[9], NRM = new float[9];
+
+	/**
+	 * One part of a garment on a female figure player: a layer of that part's mesh (the torso's, an arm's, a leg's) at the
+	 * piece's own distance out. Close up (BodyRig.detail HIGH) the shirt's torso and sleeves and the pants legs are cloth on that
+	 * layer (FigureCloth); further off, and the pants' torso piece (under the shirt, and the seam the legs hang from), the
+	 * layer is drawn rigid, as it fits exactly.
+	 */
+	private static void drawFigurePart(PoseStack.Pose pose, VertexConsumer vc, BodyRig.Joints j, AvatarRenderState state,
+		ClothingModel.Piece piece, Part part, boolean shirt, GarmentCloth.Garment garment, Air air, Vec3 cam, long now, int light,
+		int overlay, int color) {
+		boolean torso = part.body() == BodyRig.GarmentPart.TORSO;
+		boolean right = part.body() == BodyRig.GarmentPart.ARM_R || part.body() == BodyRig.GarmentPart.LEG_R;
+		FigureCloth fc = null;
+		if (BodyRig.detail == BodyRig.HIGH && (shirt || !torso)) {
+			float aw = j.armWidth;
+			String key = state.id + ":" + piece + ":" + part.body() + ":" + garment.fit() + ":" + (part.arm() ? aw : 0);
+			fc = FIGURE.get(key);
+			if (fc == null) {
+				int hem = 0;
+				float stiffness = 0.5F;
+				for (GarmentCloth.Part p : garment.parts()) {
+					boolean mine = p.type() == GarmentCloth.Type.HEM ? part.piece() == GarmentFit.Piece.SHIRT_TORSO
+						: part.piece() == GarmentFit.Piece.PANTS_LEG;
+					if (mine) {
+						hem = p.length();
+						stiffness = p.stiffness();
+					}
+				}
+				float perimeter = 2 * ((part.arm() ? aw : part.w()) + part.d());
+				fc = new FigureCloth(part.piece(), garment.fit(), stiffness, hem, perimeter, 12);
+				FIGURE.put(key, fc);
+			}
+			if (!fc.placed || Math.abs(fc.ox - state.x) > 32 || Math.abs(fc.oy - state.y) > 32 || Math.abs(fc.oz - state.z) > 32
+				|| now - fc.lastStep > GAP_NS) {
+				// first draw, far from the origin block, or not drawn for a moment (first person, a menu): snap onto the body
+				fc.ox = Math.floor(state.x);
+				fc.oy = Math.floor(state.y);
+				fc.oz = Math.floor(state.z);
+				fc.placed = false;
+				fc.forget();
+			}
+			Matrix4f m = pose.pose();
+			m.get3x3(M3);
+			P2W[0] = M3.m00(); P2W[1] = M3.m10(); P2W[2] = M3.m20();
+			P2W[3] = M3.m01(); P2W[4] = M3.m11(); P2W[5] = M3.m21();
+			P2W[6] = M3.m02(); P2W[7] = M3.m12(); P2W[8] = M3.m22();
+			M3.invert();
+			W2P[0] = M3.m00(); W2P[1] = M3.m10(); W2P[2] = M3.m20();
+			W2P[3] = M3.m01(); W2P[4] = M3.m11(); W2P[5] = M3.m21();
+			W2P[6] = M3.m02(); W2P[7] = M3.m12(); W2P[8] = M3.m22();
+			Matrix3f nm = pose.normal();
+			NRM[0] = nm.m00(); NRM[1] = nm.m10(); NRM[2] = nm.m20();
+			NRM[3] = nm.m01(); NRM[4] = nm.m11(); NRM[5] = nm.m21();
+			NRM[6] = nm.m02(); NRM[7] = nm.m12(); NRM[8] = nm.m22();
+			for (float f : W2P) {
+				if (!Float.isFinite(f)) {
+					fc = null; // a degenerate pose (scaled to nothing): the rigid layer
+					break;
+				}
+			}
+		}
+		if (fc != null) {
+			fc.prepare(W2P);
+			BodyRig.cloth = fc;
+		}
+		try {
+			if (torso) {
+				// a shirt open at the bottom (its hem hangs over the pants), pants closed under the torso
+				BodyRig.drawMeshLayer(pose, vc, j, piece.torso, !shirt, light, overlay, color);
+			} else if (shirt) {
+				BodyRig.drawMeshSleeve(pose, vc, j, right, piece.limbs, light, overlay, color);
+			} else {
+				BodyRig.drawMeshLeg(pose, vc, j, right, piece.limbs, light, overlay, color);
+			}
+		} finally {
+			BodyRig.cloth = null;
+		}
+		if (fc == null) {
+			return;
+		}
+		Matrix4f m = pose.pose();
+		float tx = (float) (m.m30() + (cam.x - fc.ox)), ty = (float) (m.m31() + (cam.y - fc.oy)), tz = (float) (m.m32() + (cam.z - fc.oz));
+		if (!fc.placed) {
+			fc.placed = true;
+			fc.lastStep = now;
+			fc.finish(P2W, tx, ty, tz, NRM, true, 0, air.wind);
+		} else if (now - fc.lastStep > 1_000_000L) {
+			float dt = Math.min(0.05F, (now - fc.lastStep) / 1e9F);
+			fc.lastStep = now;
+			fc.finish(P2W, tx, ty, tz, NRM, false, dt, air.wind);
+		}
 	}
 
 	/** How loose each point of this tube may be, from the garment's fit and its hem or cuffs. */
@@ -318,11 +406,17 @@ public final class GarmentPhysics {
 				it.remove();
 			}
 		}
+		for (Iterator<Map.Entry<String, FigureCloth>> it = FIGURE.entrySet().iterator(); it.hasNext();) {
+			if (now - it.next().getValue().lastStep > FORGET_NS) {
+				it.remove();
+			}
+		}
 	}
 
 	/** Drops every tube (cloth off, resource reload: the fits may have changed). */
 	public static void clear() {
 		TUBES.clear();
+		FIGURE.clear();
 		AIR.clear();
 	}
 }

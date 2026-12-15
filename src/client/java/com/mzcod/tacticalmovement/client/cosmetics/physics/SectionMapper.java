@@ -90,6 +90,11 @@ public final class SectionMapper {
 				cx[i] = cx[i - 1];
 				cy[i] = cy[i - 1];
 				cz[i] = cz[i - 1];
+			} else {
+				// (the arrays are reused: what an earlier set left here must not leak in)
+				cx[i] = 0;
+				cy[i] = 0;
+				cz[i] = 0;
 			}
 		}
 		if (firstValid < 0) {
@@ -103,7 +108,7 @@ public final class SectionMapper {
 
 		// frames: normalised and re-orthonormalised (up kept exact, front made perpendicular to it, right re-derived from
 		// the section's own handedness, so it stays the given right); a degenerate axis borrows a neighbour's or a default
-		double[] u = new double[3], f = new double[3], r = new double[3], raw = new double[3];
+		double[] u = setU, f = setF, r = setR, raw = setRaw;
 		for (int i = 0; i < m; i++) {
 			if (!readAxis(sections, i, 6, u)) {
 				if (!borrowUp(u, i, sections)) {
@@ -158,8 +163,19 @@ public final class SectionMapper {
 				tz[i] = 0;
 			}
 		}
+		// the segments whose two ends have the same frame (bit for bit), whose frame map() then works out once
+		for (int i = 0; i < m; i++) {
+			int j = i + 1;
+			same[i] = j < m && ux[i] == ux[j] && uy[i] == uy[j] && uz[i] == uz[j] && fx[i] == fx[j] && fy[i] == fy[j] && fz[i] == fz[j];
+			segDone[i] = false;
+		}
 		n = m;
 	}
+
+	/** Per segment (section i to i + 1): whether both ends have the same frame, whether its frame has been worked out since
+	 * set(), and that frame (right, up, front: 9 per segment). */
+	private boolean[] same, segDone;
+	private double[] segF;
 
 	/**
 	 * Part-local point (x across, + toward the wearer's right; row down; z deep, + toward the back; pixels) to world
@@ -224,6 +240,67 @@ public final class SectionMapper {
 			ex = h00 * cx[i] + h01 * cx[j] + d * (h10 * tx[i] + h11 * tx[j]);
 			ey = h00 * cy[i] + h01 * cy[j] + d * (h10 * ty[i] + h11 * ty[j]);
 			ez = h00 * cz[i] + h01 * cz[j] + d * (h10 * tz[i] + h11 * tz[j]);
+			// a segment between two sections with the very same frame (a limb's straight upper and lower bones) has that
+			// frame all along it whatever t is (each lerp adds 0): worked out once per set(), not once a point
+			boolean seg = same[i];
+			if (seg && segDone[i]) {
+				int q = i * 9;
+				ax = segF[q];
+				ay = segF[q + 1];
+				az = segF[q + 2];
+				bx = segF[q + 3];
+				by = segF[q + 4];
+				bz = segF[q + 5];
+				gx = segF[q + 6];
+				gy = segF[q + 7];
+				gz = segF[q + 8];
+			} else {
+			// the frame, first in locals (the usual case: every axis normalises; offset layers and shifted points miss the
+			// row cache, so this runs for nearly every point and is most of a figure's placement cost). The arithmetic is
+			// exactly the fallback's below, so the result is bit for bit the same; any degenerate axis takes the fallback.
+			double u0 = ux[i] + (ux[j] - ux[i]) * t, u1 = uy[i] + (uy[j] - uy[i]) * t, u2 = uz[i] + (uz[j] - uz[i]) * t;
+			double l = u0 * u0 + u1 * u1 + u2 * u2;
+			boolean fast = Double.isFinite(l) && l > EPS;
+			double f0 = 0, f1 = 0, f2 = 0, r0 = 0, r1 = 0, r2 = 0;
+			if (fast) {
+				l = Math.sqrt(l);
+				u0 /= l;
+				u1 /= l;
+				u2 /= l;
+				f0 = fx[i] + (fx[j] - fx[i]) * t;
+				f1 = fy[i] + (fy[j] - fy[i]) * t;
+				f2 = fz[i] + (fz[j] - fz[i]) * t;
+				double p = f0 * u0 + f1 * u1 + f2 * u2;
+				f0 -= u0 * p;
+				f1 -= u1 * p;
+				f2 -= u2 * p;
+				l = f0 * f0 + f1 * f1 + f2 * f2;
+				fast = Double.isFinite(l) && l > EPS;
+			}
+			if (fast) {
+				l = Math.sqrt(l);
+				f0 /= l;
+				f1 /= l;
+				f2 /= l;
+				double h = hand[i];
+				r0 = (f1 * u2 - f2 * u1) * h;
+				r1 = (f2 * u0 - f0 * u2) * h;
+				r2 = (f0 * u1 - f1 * u0) * h;
+				l = r0 * r0 + r1 * r1 + r2 * r2;
+				fast = Double.isFinite(l) && l > EPS;
+			}
+			if (fast) {
+				l = Math.sqrt(l);
+				ax = r0 / l;
+				ay = r1 / l;
+				az = r2 / l;
+				bx = u0;
+				by = u1;
+				bz = u2;
+				gx = f0;
+				gy = f1;
+				gz = f2;
+			} else {
 			// the frame: normalised lerp of up and front; up kept exact, front made perpendicular to it, right
 			// re-derived with this section's handedness, so at a section row it is exactly that section's frame
 			su[0] = ux[i] + (ux[j] - ux[i]) * t;
@@ -285,6 +362,21 @@ public final class SectionMapper {
 			gx = sf[0];
 			gy = sf[1];
 			gz = sf[2];
+			}
+			if (seg) {
+				int q = i * 9;
+				segF[q] = ax;
+				segF[q + 1] = ay;
+				segF[q + 2] = az;
+				segF[q + 3] = bx;
+				segF[q + 4] = by;
+				segF[q + 5] = bz;
+				segF[q + 6] = gx;
+				segF[q + 7] = gy;
+				segF[q + 8] = gz;
+				segDone[i] = true;
+			}
+			}
 		}
 		cacheRow = row;
 		cacheOk = true;
@@ -321,9 +413,20 @@ public final class SectionMapper {
 		}
 	}
 
+	/** set()'s scratch axes. */
+	private final double[] setU = new double[3], setF = new double[3], setR = new double[3], setRaw = new double[3];
+
+	/** Room for m sections: the arrays are kept while they are big enough (set runs for every layer of every part each frame,
+	 * with 2 to 16 sections), and only the first n of them are ever read. */
 	private void alloc(int m) {
 		n = m;
+		if (rows != null && rows.length >= m) {
+			return;
+		}
 		rows = new float[m];
+		same = new boolean[m];
+		segDone = new boolean[m];
+		segF = new double[m * 9];
 		cx = new float[m];
 		cy = new float[m];
 		cz = new float[m];

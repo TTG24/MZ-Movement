@@ -19,6 +19,7 @@ import java.util.Deque;
 //    mouse wheel does in a game (GameHud.nextWeaponSlot) and logs the slot
 //  * "#key shift|back|jump|left|right|sprint on|off" holds that key
 //  * "#camera first|back|front" sets the view (back: behind the player, to look at a cloak)
+//  * "#focus on|off" hides the HUD and turns the screen effects off for body / physics tests (on), or back (off)
 //  * "#orbit <yaw offset> <pitch> <distance> <height>" parks the third-person camera at that angle round the player (90:
 //    their left side), looking at the point <height> blocks above their feet; "#orbit off" lets it follow again
 //  * "#chat" / "#close" opens / closes the chat, "#mouse <x> <y>" (gui px, or "off") a pretend mouse for the chat cards
@@ -106,6 +107,14 @@ public final class DevCommands {
 			String[] a = line.substring(6).trim().split("\\s+");
 			spinPerTick = Float.parseFloat(a[0]);
 			spinTicks = Integer.parseInt(a[1]);
+		} else if (line.startsWith("#focus ")) {
+			// "#focus on|off": only what a body / physics test looks at: the HUD hidden (as F1) and the mod's screen effects
+			// (fire / snow / blood vignettes) off, so shots are clean and timings are not paid for overlays
+			boolean on = line.substring(7).trim().equals("on");
+			if (mc.gui.hud.isHidden() != on) {
+				mc.gui.hud.toggle();
+			}
+			com.mzcod.tacticalmovement.client.ScreenFx.setEnabled(!on);
 		} else if (line.startsWith("#camera ")) {
 			String v = line.substring(8).trim();
 			mc.options.setCameraType(v.equals("back") ? net.minecraft.client.CameraType.THIRD_PERSON_BACK
@@ -123,7 +132,8 @@ public final class DevCommands {
 				case "left" -> o.keyLeft;
 				case "right" -> o.keyRight;
 				case "sprint" -> o.keySprint;
-				default -> null;
+				// or any key by its name (key.tacticalmovement.stance: hold it to go prone)
+				default -> java.util.Arrays.stream(o.keyMappings).filter(m -> m.getName().equals(k[0])).findFirst().orElse(null);
 			};
 			if (key != null && k.length > 1) {
 				key.setDown(k[1].equals("on"));

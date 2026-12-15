@@ -405,32 +405,58 @@ public final class BodyRig {
 	/** How far out (pixels) each layer of the torso mesh is drawn: the skin's outer layer, pants, a shirt. */
 	public static final float JACKET_OFFSET = 0.25F, PANTS_OFFSET = 0.5F, SHIRT_OFFSET = 0.75F;
 	/**
-	 * A part's mesh and what it was last built from: rebuilt only when the human flag, the heights or their version change
-	 * (the figure's bounce bumps the version once a frame), so a frame's several layers share one build.
+	 * A part's meshes and what each was last built from: rebuilt only when the human flag or the heights' version change (the
+	 * figure's bounce bumps the version while it moves), so a frame's several layers share one build. A part with heights
+	 * (each figure player's own torso and legs) keeps a mesh per heights, so several figure players on screen do not rebuild
+	 * each other's meshes every frame, and one whose bounce is at rest is not rebuilt at all; forgotten with the player's
+	 * Figure.Shape (weak keys). Parts without heights share one mesh.
 	 */
 	private static final class Slot {
-		final PartMesh mesh;
+		private final java.util.function.Supplier<PartMesh> make;
 		/** The part's profile, plain [0] and human [1]. */
 		final PartMesh.Profile[] profiles;
-		boolean built, human;
-		PartMesh.Heights heights;
-		int version;
+		private final Built shared;
+		private final java.util.Map<PartMesh.Heights, Built> perHeights = new java.util.WeakHashMap<>();
+		/** At most this many meshes kept per part and level (each figure player drawn at that level has one). */
+		private static final int MAX_KEPT = 48;
 
-		Slot(PartMesh mesh, PartMesh.Profile plain, PartMesh.Profile human) {
-			this.mesh = mesh;
+		Slot(java.util.function.Supplier<PartMesh> make, PartMesh.Profile plain, PartMesh.Profile human) {
+			this.make = make;
 			this.profiles = new PartMesh.Profile[] {plain, human};
+			this.shared = new Built(make.get());
 		}
 
 		PartMesh get(PartMesh.Heights h) {
-			int v = h == null ? 0 : h.version();
-			if (!built || human != humanBody || heights != h || version != v) {
-				mesh.build(profiles[humanBody ? 1 : 0], h);
-				built = true;
-				human = humanBody;
-				heights = h;
-				version = v;
+			Built b = shared;
+			if (h != null) {
+				b = perHeights.get(h);
+				if (b == null) {
+					if (perHeights.size() >= MAX_KEPT) {
+						perHeights.clear(); // a safety net: only ever a few figure players are drawn at one level
+					}
+					b = new Built(make.get());
+					perHeights.put(h, b);
+				}
 			}
-			return mesh;
+			int v = h == null ? 0 : h.version();
+			if (!b.built || b.human != humanBody || b.version != v) {
+				b.mesh.build(profiles[humanBody ? 1 : 0], h);
+				b.built = true;
+				b.human = humanBody;
+				b.version = v;
+			}
+			return b.mesh;
+		}
+	}
+
+	/** One built mesh of a Slot (it must not hold its heights: they are the weak key). */
+	private static final class Built {
+		final PartMesh mesh;
+		boolean built, human;
+		int version;
+
+		Built(PartMesh mesh) {
+			this.mesh = mesh;
 		}
 	}
 
@@ -457,9 +483,9 @@ public final class BodyRig {
 		return new Slot[] {make.apply(HIGH), make.apply(MEDIUM), make.apply(LOW)};
 	}
 
-	private static final Slot[] TORSO = levels(l -> new Slot(sealed(new PartMesh(8, 4, 12, BODY_STEP[l], BODY_ROWS[l]), false, true), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(false),
+	private static final Slot[] TORSO = levels(l -> new Slot(() -> sealed(new PartMesh(8, 4, 12, BODY_STEP[l], BODY_ROWS[l]), false, true), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(false),
 		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(true)));
-	private static final Slot[] HEAD = levels(l -> new Slot(new PartMesh(8, 8, 8, LIMB_STEP[l]), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(false),
+	private static final Slot[] HEAD = levels(l -> new Slot(() -> new PartMesh(8, 8, 8, LIMB_STEP[l]), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(false),
 		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(true)));
 	private static final Slot[] ARM4_R = levels(l -> arm(4, true, l)), ARM4_L = levels(l -> arm(4, false, l)), ARM3_R = levels(l -> arm(3, true, l)),
 		ARM3_L = levels(l -> arm(3, false, l));
@@ -469,11 +495,11 @@ public final class BodyRig {
 	private static final Slot[] LEG_LM = levels(l -> leg(true, l));
 
 	private static Slot arm(float w, boolean right, int level) {
-		return new Slot(new PartMesh(w, 4, 12, LIMB_STEP[level]), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(false, right), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(true, right));
+		return new Slot(() -> new PartMesh(w, 4, 12, LIMB_STEP[level]), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(false, right), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(true, right));
 	}
 
 	private static Slot leg(boolean right, int level) {
-		return new Slot(sealed(new PartMesh(4, 4, 12, BODY_STEP[level], BODY_ROWS[level]), true, false), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(false, right),
+		return new Slot(() -> sealed(new PartMesh(4, 4, 12, BODY_STEP[level], BODY_ROWS[level]), true, false), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(false, right),
 			com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(true, right));
 	}
 
@@ -623,6 +649,7 @@ public final class BodyRig {
 	private static float[] sectionFloats = new float[13 * 16];
 	/** A quad's four vertices, held to emit a mirrored quad in reverse order (mirroring flips its winding). */
 	private static final float[] QUAD = new float[4 * 8];
+	private static final int[] QUAD_COLOR = new int[4];
 	private static int quadVerts;
 
 	/**
@@ -666,25 +693,62 @@ public final class BodyRig {
 		boolean mirror) {
 		// every grid point placed once (PartMesh.emitPlaced), not once per quad corner: the placement (frames, the hip's blend)
 		// is most of a figure's cost
-		if (!mirror) {
-			mesh.emitPlaced(offset, capTop, capBottom, u0, v0, tw, PLACER, (x, y, z, nx, ny, nz, u, v) -> o.vertex(x, y, z, u, v, nx, ny, nz));
-			return;
+		if (cloth != null) {
+			cloth.begin(mesh.ringSize(), mesh.rows());
 		}
-		quadVerts = 0;
-		mesh.emitPlaced(offset, capTop, capBottom, u0, v0, tw, MIRRORED_PLACER, (x, y, z, nx, ny, nz, u, v) -> {
-			int q = quadVerts * 8;
-			QUAD[q] = x; QUAD[q + 1] = y; QUAD[q + 2] = z; QUAD[q + 3] = nx; QUAD[q + 4] = ny; QUAD[q + 5] = nz;
-			QUAD[q + 6] = u; QUAD[q + 7] = v;
-			if (++quadVerts == 4) {
-				quadVerts = 0;
-				// mirroring flips a quad's winding: its corners in reverse order
-				for (int i = 3; i >= 0; i--) {
-					int p = i * 8;
-					o.vertex(QUAD[p], QUAD[p + 1], QUAD[p + 2], QUAD[p + 6], QUAD[p + 7], QUAD[p + 3], QUAD[p + 4], QUAD[p + 5]);
-				}
+		// each grid point is also taken into the pose's space (and given its soft-skin colour) once, as it is placed, not once
+		// for each of the four quads it is a corner of (VIEW): the same numbers Out.vertex works out, a quarter as often
+		VIEW.o = o;
+		VIEW.mirror = mirror;
+		try {
+			if (!mirror) {
+				mesh.emitPlaced(offset, capTop, capBottom, u0, v0, tw, VIEW, VIEW_SINK);
+				return;
 			}
-		});
+			quadVerts = 0;
+			mesh.emitPlaced(offset, capTop, capBottom, u0, v0, tw, VIEW, MIRRORED_SINK);
+		} finally {
+			VIEW.o = null;
+		}
 	}
+
+	/** Places a point (PLACER, or MIRRORED_PLACER for a mirrored layer) and takes it into the pose's space with its colour
+	 * (Out.view). Drawing is single-threaded, so one instance is set up around each layer. */
+	private static final class ViewPlacer implements PartMesh.ColorPlacer {
+		Out o;
+		boolean mirror;
+		private int color;
+		private final float[] at = new float[6];
+
+		@Override
+		public void place(float x, float row, float z, float nx, float ny, float nz, float[] out) {
+			(mirror ? MIRRORED_PLACER : PLACER).place(x, row, z, nx, ny, nz, at);
+			color = o.view(at, out);
+		}
+
+		@Override
+		public int color() {
+			return color;
+		}
+	}
+
+	private static final ViewPlacer VIEW = new ViewPlacer();
+	/** The placed (view-space) vertices into the buffer. */
+	private static final PartMesh.ColorSink VIEW_SINK = (x, y, z, nx, ny, nz, u, v, c) -> VIEW.o.emit(x, y, z, u, v, nx, ny, nz, c);
+	/** The same, each quad's corners in reverse order: mirroring flips a quad's winding. */
+	private static final PartMesh.ColorSink MIRRORED_SINK = (x, y, z, nx, ny, nz, u, v, c) -> {
+		int q = quadVerts * 8;
+		QUAD[q] = x; QUAD[q + 1] = y; QUAD[q + 2] = z; QUAD[q + 3] = nx; QUAD[q + 4] = ny; QUAD[q + 5] = nz;
+		QUAD[q + 6] = u; QUAD[q + 7] = v;
+		QUAD_COLOR[quadVerts] = c;
+		if (++quadVerts == 4) {
+			quadVerts = 0;
+			for (int i = 3; i >= 0; i--) {
+				int p = i * 8;
+				VIEW.o.emit(QUAD[p], QUAD[p + 1], QUAD[p + 2], QUAD[p + 6], QUAD[p + 7], QUAD[p + 3], QUAD[p + 4], QUAD[p + 5], QUAD_COLOR[i]);
+			}
+		}
+	};
 
 	private static final PartMesh.Placer PLACER = (x, row, z, nx, ny, nz, out) -> {
 		if (blend != null) {
@@ -692,7 +756,15 @@ public final class BodyRig {
 		} else {
 			MAPPER.map(x, row, z, nx, ny, nz, out);
 		}
+		if (BodyRig.cloth != null) {
+			BodyRig.cloth.placed(x, row, z, nx, ny, nz, out);
+		}
 	};
+	/**
+	 * Set by GarmentPhysics around one garment layer's draw on a figure close up (drawMeshLayer / drawMeshLeg /
+	 * drawMeshSleeve): sees every placed point of the layer, which is the cloth's rest surface, and moves it by the cloth.
+	 */
+	public static com.mzcod.tacticalmovement.client.cosmetics.physics.FigureCloth cloth;
 	/** The mesh reflected across its x = 0 plane, then placed. */
 	private static final PartMesh.Placer MIRRORED_PLACER = (x, row, z, nx, ny, nz, out) -> PLACER.place(-x, row, z, -nx, ny, nz, out);
 
@@ -793,7 +865,24 @@ public final class BodyRig {
 
 		/** A vertex already in the joints' space (the torso mesh's), texture in pixels. */
 		void vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz) {
+			VIEW_IN[0] = x;
+			VIEW_IN[1] = y;
+			VIEW_IN[2] = z;
+			VIEW_IN[3] = nx;
+			VIEW_IN[4] = ny;
+			VIEW_IN[5] = nz;
+			int c = view(VIEW_IN, VIEW_OUT);
+			emit(VIEW_OUT[0], VIEW_OUT[1], VIEW_OUT[2], u, v, VIEW_OUT[3], VIEW_OUT[4], VIEW_OUT[5], c);
+		}
+
+		/** A point and normal in the joints' space (p: x, y, z, nx, ny, nz) into the pose's space (out, the same layout), and
+		 * the vertex colour there (the soft skin's shading leans the normal and warms the colour); for emit. */
+		int view(float[] p, float[] out) {
+			float x = p[0], y = p[1], z = p[2], nx = p[3], ny = p[4], nz = p[5];
 			Vector3f pos = pose.pose().transformPosition((float) (x - origin.x), (float) (y - origin.y), (float) (z - origin.z), SCRATCH_POS);
+			out[0] = pos.x;
+			out[1] = pos.y;
+			out[2] = pos.z;
 			int c = color;
 			if (softSkin && textureHeight == 64) {
 				// soft skin: light wraps further round the body (the normal leans a little toward the light), and the side
@@ -811,12 +900,21 @@ public final class BodyRig {
 				}
 			}
 			Vector3f nor = pose.transformNormal(nx, ny, nz, SCRATCH_NOR);
-			vc.addVertex(pos.x, pos.y, pos.z, c, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
+			out[3] = nor.x;
+			out[4] = nor.y;
+			out[5] = nor.z;
+			return c;
+		}
+
+		/** A vertex already in the pose's space (view), texture in pixels. */
+		void emit(float x, float y, float z, float u, float v, float nx, float ny, float nz, int c) {
+			vc.addVertex(x, y, z, c, u / 64.0F, v / textureHeight, overlay, light, nx, ny, nz);
 		}
 
 		void vertex(Vec3 w, float u, float v, Vec3 n) {
-			Vector3f pos = pose.pose().transformPosition((float) (w.x - origin.x), (float) (w.y - origin.y), (float) (w.z - origin.z), new Vector3f());
-			Vector3f nor = pose.transformNormal((float) n.x, (float) n.y, (float) n.z, new Vector3f());
+			// (scratch vectors: a box player is drawn every frame, and two new vectors a vertex added up)
+			Vector3f pos = pose.pose().transformPosition((float) (w.x - origin.x), (float) (w.y - origin.y), (float) (w.z - origin.z), SCRATCH_POS);
+			Vector3f nor = pose.transformNormal((float) n.x, (float) n.y, (float) n.z, SCRATCH_NOR);
 			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
 		}
 	}
@@ -848,6 +946,7 @@ public final class BodyRig {
 
 	/** Scratch for Out.vertex (drawing is single-threaded). */
 	private static final Vector3f SCRATCH_POS = new Vector3f(), SCRATCH_NOR = new Vector3f();
+	private static final float[] VIEW_IN = new float[6], VIEW_OUT = new float[6];
 
 	/** A cross-section of a box: its centre, its frame, and how far down the box (pixels) it is. */
 	private record Section(Vec3 c, Vec3 r, Vec3 u, Vec3 f, float row) {

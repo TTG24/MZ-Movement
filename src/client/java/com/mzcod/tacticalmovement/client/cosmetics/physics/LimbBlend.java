@@ -106,8 +106,8 @@ public final class LimbBlend {
 		cx = body[0];
 		cy = body[1];
 		cz = body[2];
-		float[] r = unit(body[3], body[4], body[5], 1, 0, 0), u = unit(body[6], body[7], body[8], 0, 1, 0);
-		float[] f = unit(body[9], body[10], body[11], 0, 0, -1);
+		float[] r = unit(body[3], body[4], body[5], 1, 0, 0, sR), u = unit(body[6], body[7], body[8], 0, 1, 0, sU);
+		float[] f = unit(body[9], body[10], body[11], 0, 0, -1, sF);
 		rx = r[0]; ry = r[1]; rz = r[2];
 		ux = u[0]; uy = u[1]; uz = u[2];
 		fx = f[0]; fy = f[1]; fz = f[2];
@@ -125,6 +125,7 @@ public final class LimbBlend {
 
 	/** The rotation taking the pelvis's axes onto the leg's top section's axes, as an axis and an angle. */
 	private void turn(float[] sec, int n) {
+		lastW = Float.NaN;
 		angle = 0;
 		cosFull = 1;
 		sinFull = 0;
@@ -134,11 +135,11 @@ public final class LimbBlend {
 		if (sec == null || n < 1 || sec.length < 12) {
 			return;
 		}
-		float[] lu = unit(sec[6], sec[7], sec[8], ux, uy, uz), lf0 = unit(sec[9], sec[10], sec[11], fx, fy, fz);
+		float[] lu = unit(sec[6], sec[7], sec[8], ux, uy, uz, sLu), lf0 = unit(sec[9], sec[10], sec[11], fx, fy, fz, sLf0);
 
 		// the leg's frame made orthonormal (up exact), right = front x up as the pelvis's own (whose handedness we copy)
 		float d = lf0[0] * lu[0] + lf0[1] * lu[1] + lf0[2] * lu[2];
-		float[] lf = unit(lf0[0] - lu[0] * d, lf0[1] - lu[1] * d, lf0[2] - lu[2] * d, fx, fy, fz);
+		float[] lf = unit(lf0[0] - lu[0] * d, lf0[1] - lu[1] * d, lf0[2] - lu[2] * d, fx, fy, fz, sLf);
 		float hand = Math.signum(rx * (fy * uz - fz * uy) + ry * (fz * ux - fx * uz) + rz * (fx * uy - fy * ux));
 		if (hand == 0) {
 			hand = 1;
@@ -237,10 +238,29 @@ public final class LimbBlend {
 		float px = cx - ux * pivotRow / 16F, py = cy - uy * pivotRow / 16F, pz = cz - uz * pivotRow / 16F;
 		float ox = bx - px, oy = by - py, oz = bz - pz;
 		// the full turn's cosine and sine are the limb's (set once in turn()); the share w's, once for point and normal
-		float cw = (float) Math.cos(angle * w), sw = (float) Math.sin(angle * w);
+		// (most of a leg is past the hip's zone, w = 1: the full turn's own, as angle * 1 is angle exactly; a ring of points
+		// shares its w, so the last one's is kept: both skip the trig with the same result to the bit)
+		float cw, sw;
+		if (w == 1F) {
+			cw = cosFull;
+			sw = sinFull;
+		} else if (w == lastW) {
+			cw = lastCos;
+			sw = lastSin;
+		} else {
+			cw = (float) Math.cos(angle * w);
+			sw = (float) Math.sin(angle * w);
+			lastW = w;
+			lastCos = cw;
+			lastSin = sw;
+		}
+		// the share's turn is the full one (w = 1): the second rotation would repeat the first exactly
+		boolean same = cw == cosFull && sw == sinFull;
 		rotate(ox, oy, oz, cosFull, sinFull);
 		float fullX = px + rot[0], fullY = py + rot[1], fullZ = pz + rot[2];
-		rotate(ox, oy, oz, cw, sw);
+		if (!same) {
+			rotate(ox, oy, oz, cw, sw);
+		}
 		float v = 1 - w, side = bendSide(ox, oy, oz), turn = 1 - side;
 		// turned (outside) and straight (inside), mixed by the side of the bend the point is on
 		out[0] = (px + rot[0] + (limbOut[0] - fullX) * w) * turn + (bx * v + limbOut[0] * w) * side;
@@ -248,7 +268,9 @@ public final class LimbBlend {
 		out[2] = (pz + rot[2] + (limbOut[2] - fullZ) * w) * turn + (bz * v + limbOut[2] * w) * side;
 		rotate(bnx, bny, bnz, cosFull, sinFull);
 		float fnx = rot[0], fny = rot[1], fnz = rot[2];
-		rotate(bnx, bny, bnz, cw, sw);
+		if (!same) {
+			rotate(bnx, bny, bnz, cw, sw);
+		}
 		float mx = (rot[0] + (limbOut[3] - fnx) * w) * turn + (bnx * v + limbOut[3] * w) * side;
 		float my = (rot[1] + (limbOut[4] - fny) * w) * turn + (bny * v + limbOut[4] * w) * side;
 		float mz = (rot[2] + (limbOut[5] - fnz) * w) * turn + (bnz * v + limbOut[5] * w) * side;
@@ -264,11 +286,23 @@ public final class LimbBlend {
 		}
 	}
 
-	private static float[] unit(float x, float y, float z, float dx, float dy, float dz) {
+	/** (x, y, z) normalised into out, or (dx, dy, dz) if it has no usable length; returns out. */
+	private static float[] unit(float x, float y, float z, float dx, float dy, float dz, float[] out) {
 		float l = (float) Math.sqrt(x * x + y * y + z * z);
 		if (!(l > 1e-6F) || !Float.isFinite(l)) {
-			return new float[] {dx, dy, dz};
+			out[0] = dx;
+			out[1] = dy;
+			out[2] = dz;
+			return out;
 		}
-		return new float[] {x / l, y / l, z / l};
+		out[0] = x / l;
+		out[1] = y / l;
+		out[2] = z / l;
+		return out;
 	}
+
+	/** set()'s scratch axes (set runs once per layer per limb each frame: no allocation). */
+	private final float[] sR = new float[3], sU = new float[3], sF = new float[3], sLu = new float[3], sLf0 = new float[3], sLf = new float[3];
+	/** The share of the turn last asked for, and its cosine and sine (map's cache; NaN = none, cleared by set). */
+	private float lastW = Float.NaN, lastCos = 1, lastSin;
 }

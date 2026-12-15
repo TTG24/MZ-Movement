@@ -53,13 +53,15 @@ public final class FigureCostBench {
 			verts++;
 		};
 		boolean placed = args.length == 0 || !args[0].equals("old");
-		int frames = 400;
+		int frames = Integer.getInteger("frames", 400);
+		// one profile object per part, as BodyRig's slots hold them (a rebuild for the same profile reuses its cross-section)
+		PartMesh.Profile torsoP = BodyProfile.torso(true), legRP = BodyProfile.leg(true, true), legLP = BodyProfile.leg(true, false);
 		long[] t = new long[4];
 		for (int f = -100; f < frames; f++) {
 			float bounce = f * 0.01F;
 			long a = System.nanoTime();
 			// builds (every frame: the bounce bumps the heights' version)
-			torso.build(BodyProfile.torso(true), new PartMesh.Heights() {
+			torso.build(torsoP, new PartMesh.Heights() {
 				public float front(float s, float row) {
 					return FigureSurface.bust(s, row, 0.5F, 0, bounce % 0.1F, 1);
 				}
@@ -68,8 +70,8 @@ public final class FigureCostBench {
 					return FigureSurface.seat(s, row, 0.5F, 0, 0, 1);
 				}
 			});
-			legR.build(BodyProfile.leg(true, true), heights(true));
-			legL.build(BodyProfile.leg(true, false), heights(false));
+			legR.build(legRP, heights(true));
+			legL.build(legLP, heights(false));
 			if (f == -100) {
 				arm.build(BodyProfile.arm(true, true), null);
 				head.build(BodyProfile.head(true), null);

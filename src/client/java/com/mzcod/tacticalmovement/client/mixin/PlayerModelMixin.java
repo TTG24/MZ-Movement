@@ -174,6 +174,8 @@ public abstract class PlayerModelMixin {
 	// Custom poses (/tdb) go last, over every other animation (declared after applyAnimation, so it runs after it)
 	@Inject(method = "setupAnim", at = @At("TAIL"))
 	private void tacticalMovement$customPose(AvatarRenderState state, CallbackInfo ci) {
+		// Female figure players: a ready stance at idle (weight 0 in any other stance, motion or custom pose)
+		com.mzcod.tacticalmovement.client.animation.FigureIdleStance.apply(state, (PlayerModel) (Object) this);
 		com.mzcod.tacticalmovement.client.animation.CustomPoses.applyModel(state.id, (PlayerModel) (Object) this);
 		// Holding a MinecraftZombies gun: both arms on it, animated (GunAnim)
 		if (com.mzcod.tacticalmovement.client.animation.GunAnim.posed(state)) {

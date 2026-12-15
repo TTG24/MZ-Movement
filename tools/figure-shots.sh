@@ -25,6 +25,7 @@ sleep 2
 
 rm -f run/screenshots/fs_*.png
 {
+	echo '#focus on'
 	echo '/time set noon'
 	echo '/weather clear'
 	echo '/item replace entity @s weapon.mainhand with minecraft:air'

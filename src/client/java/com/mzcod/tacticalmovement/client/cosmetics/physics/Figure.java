@@ -199,7 +199,39 @@ public final class Figure {
 				hips = h;
 				version++;
 				jiggle.reset();
+				builtValid = false;
 			}
+		}
+
+		/**
+		 * The bounce as the meshes were last built from it (lift, then dx, dy, of the bust and of the seat). The version is only
+		 * bumped (and the meshes rebuilt) once the bounce has moved further than SETTLED from it: a bounce dying away (and the
+		 * springs never stop exactly) or a player standing still then costs no rebuild a frame, for a change of a ten
+		 * thousandth of a pixel.
+		 */
+		private final float[] built = new float[6];
+		private boolean builtValid;
+		/** How far (pixels) the bounce may move the surface before the meshes are rebuilt. */
+		private static final float SETTLED = 1e-4F;
+
+		private boolean bounceMoved() {
+			FigureJiggle j = jiggle;
+			float bl = j.lift(FigureJiggle.Part.BUST), sl = j.lift(FigureJiggle.Part.SEAT);
+			float bx = j.dx(FigureJiggle.Part.BUST), by = j.dy(FigureJiggle.Part.BUST), sx = j.dx(FigureJiggle.Part.SEAT), sy = j.dy(FigureJiggle.Part.SEAT);
+			// a lift scales a height of at most FigureSurface.maxHeight() pixels; an offset moves the skin by itself at most
+			float lt = SETTLED / FigureSurface.maxHeight();
+			if (builtValid && Math.abs(bl - built[0]) <= lt && Math.abs(sl - built[3]) <= lt && Math.abs(bx - built[1]) <= SETTLED
+				&& Math.abs(by - built[2]) <= SETTLED && Math.abs(sx - built[4]) <= SETTLED && Math.abs(sy - built[5]) <= SETTLED) {
+				return false;
+			}
+			built[0] = bl;
+			built[1] = bx;
+			built[2] = by;
+			built[3] = sl;
+			built[4] = sx;
+			built[5] = sy;
+			builtValid = true;
+			return true;
 		}
 
 		public float bust() {
@@ -227,9 +259,11 @@ public final class Figure {
 			}
 			float dt = lastUpdate == 0 ? 0 : Math.min(0.05F, (now - lastUpdate) / 1e9F);
 			lastUpdate = now;
-			version++;
 			jiggle.stride(walkPos, walkSpeed);
 			jiggle.update(dt, px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz);
+			if (bounceMoved()) {
+				version++;
+			}
 		}
 
 		// The shape stays at rest (only its lift: how full it is) and the bounce moves the skin itself (shift): the soft

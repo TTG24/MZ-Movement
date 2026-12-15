@@ -68,6 +68,22 @@ public final class PartMesh {
 		void vertex(float x, float row, float z, float nx, float ny, float nz, float u, float v);
 	}
 
+	/** A Placer that also gives each point a colour (ARGB): color() is the colour of the point it placed last. With a
+	 * ColorSink, emitPlaced works each point's colour out once with its place, and hands it to every corner. */
+	public interface ColorPlacer extends Placer {
+		int color();
+	}
+
+	/** A Sink that takes each vertex's colour (from a ColorPlacer) as well. */
+	public interface ColorSink extends Sink {
+		void vertex(float x, float row, float z, float nx, float ny, float nz, float u, float v, int color);
+
+		@Override
+		default void vertex(float x, float row, float z, float nx, float ny, float nz, float u, float v) {
+			vertex(x, row, z, nx, ny, nz, u, v, 0xFFFFFFFF);
+		}
+	}
+
 	/** Passes of normal smoothing (as TorsoMesh): in a tight inward crease raw normals converge so sharply that an outer
 	 * layer pinched in to meet an inner one; averaging the normals with their neighbours a few times keeps the layers apart. */
 	public static final int NORMAL_SMOOTHING = 3;
@@ -126,6 +142,11 @@ public final class PartMesh {
 		this.arcLen = new float[ring + 1];
 		this.placed = new float[n * 6];
 		this.shiftRow = new float[ring];
+		this.uA = new float[ring];
+		this.uB = new float[ring];
+		this.baseX = new float[n];
+		this.baseZ = new float[n];
+		arcLengths();
 	}
 
 	private static float fixSize(float v) {
@@ -197,6 +218,17 @@ public final class PartMesh {
 	private float u0, v0, tw;
 	/** emitPlaced's mapped copy of one layer: x, y, z, nx, ny, nz per grid point. */
 	private final float[] placed;
+	/** emitPlaced's colour per grid point (a ColorPlacer's), made on first use. */
+	private int[] placedColor;
+	/** emit's texture u per ring point k at the start (uA) and the end (uB, counted on k's own face) of quad k: the same for
+	 * every row, so worked out once a layer rather than once a quad. */
+	private final float[] uA, uB;
+	/** The cross-section before any heights (positions x / z per grid point) of the profile last built from: the profile's
+	 * answers never change, so a rebuild for new heights (the figure's bounce, every frame) starts from this copy instead of
+	 * rounding every corner again. hdx / hdz (pushDirs) depend on it alone too and are kept as they are. */
+	private final float[] baseX, baseZ;
+	private Profile baseProfile;
+	private boolean baseOk;
 	/** pushHeights' scratch: one ring's shift down the rows, and the two shift() answers. */
 	private final float[] shiftRow;
 	private final float[] shiftF = new float[2], shiftB = new float[2];
@@ -242,7 +274,23 @@ public final class PartMesh {
 
 	public void build(Profile profile, Heights heights) {
 		this.shaped = profile != null;
-		arcLengths();
+		// the same profile as last time (a profile answers the same for the same row): its cross-section and directions as
+		// they were, exactly; heights only from here on
+		if (baseOk && profile == baseProfile) {
+			System.arraycopy(baseX, 0, px, 0, px.length);
+			System.arraycopy(baseZ, 0, pz, 0, pz.length);
+			for (int r = 0; r < rowCount; r++) {
+				float row = r * rowStep;
+				java.util.Arrays.fill(py, r * ring, (r + 1) * ring, row);
+				if (heights != null) {
+					pushHeights(r, row, heights);
+				}
+			}
+			normals();
+			smoothNormals(NORMAL_SMOOTHING);
+			return;
+		}
+		baseOk = false;
 		float hw0 = w * 0.5F, hd0 = d * 0.5F;
 		for (int r = 0; r < rowCount; r++) {
 			float row = r * rowStep;
@@ -273,10 +321,14 @@ public final class PartMesh {
 			}
 			// the directions for every row, sealed edge rows included (emit needs them again, heights or not)
 			pushDirs(r);
+			System.arraycopy(px, r * ring, baseX, r * ring, ring);
+			System.arraycopy(pz, r * ring, baseZ, r * ring, ring);
 			if (heights != null) {
 				pushHeights(r, row, heights);
 			}
 		}
+		baseProfile = profile;
+		baseOk = true;
 		normals();
 		smoothNormals(NORMAL_SMOOTHING);
 	}
@@ -337,7 +389,7 @@ public final class PartMesh {
 	private void pushDirs(int r) {
 		int base = r * ring;
 		for (int k = 0; k < ring; k++) {
-			int k0 = (k - 1 + ring) % ring, k1 = (k + 1) % ring, i = base + k;
+			int k0 = k == 0 ? ring - 1 : k - 1, k1 = k + 1 == ring ? 0 : k + 1, i = base + k;
 			float tx = px[base + k1] - px[base + k0], tz = pz[base + k1] - pz[base + k0];
 			float hx = -tz, hz = tx;
 			if (hx * px[i] + hz * pz[i] < 0) {
@@ -411,7 +463,7 @@ public final class PartMesh {
 				shiftRow[k] = 0;
 				continue;
 			}
-			int k0 = (k - 1 + ring) % ring, k1 = (k + 1) % ring;
+			int k0 = k == 0 ? ring - 1 : k - 1, k1 = k + 1 == ring ? 0 : k + 1;
 			float tx = px[base + k1] - px[base + k0], tz = pz[base + k1] - pz[base + k0];
 			float tl = (float) Math.sqrt(tx * tx + tz * tz);
 			pushX[i] = tl > 1e-9F ? tx / tl * ds : 0;
@@ -440,7 +492,7 @@ public final class PartMesh {
 		for (int r = 0; r < rowCount; r++) {
 			int r0 = Math.max(0, r - 1), r1 = Math.min(rowCount - 1, r + 1);
 			for (int k = 0; k < ring; k++) {
-				int k0 = (k - 1 + ring) % ring, k1 = (k + 1) % ring;
+				int k0 = k == 0 ? ring - 1 : k - 1, k1 = k + 1 == ring ? 0 : k + 1;
 				int i = r * ring + k;
 				float ax = px[r * ring + k1] - px[r * ring + k0], ay = py[r * ring + k1] - py[r * ring + k0], az = pz[r * ring + k1] - pz[r * ring + k0];
 				float bx = px[r1 * ring + k] - px[r0 * ring + k], by = py[r1 * ring + k] - py[r0 * ring + k], bz = pz[r1 * ring + k] - pz[r0 * ring + k];
@@ -474,7 +526,7 @@ public final class PartMesh {
 			for (int r = 0; r < rowCount; r++) {
 				int r0 = Math.max(0, r - 1), r1 = Math.min(rowCount - 1, r + 1);
 				for (int k = 0; k < ring; k++) {
-					int k0 = (k - 1 + ring) % ring, k1 = (k + 1) % ring, i = r * ring + k;
+					int k0 = k == 0 ? ring - 1 : k - 1, k1 = k + 1 == ring ? 0 : k + 1, i = r * ring + k;
 					int a = r * ring + k0, b = r * ring + k1, c = r0 * ring + k, d = r1 * ring + k;
 					float x = 2 * nx[i] + nx[a] + nx[b] + nx[c] + nx[d], y = 2 * ny[i] + ny[a] + ny[b] + ny[c] + ny[d];
 					float z = 2 * nz[i] + nz[a] + nz[b] + nz[c] + nz[d];
@@ -552,7 +604,7 @@ public final class PartMesh {
 		this.tw = tw;
 		for (int r = 0; r + 1 < rowCount; r++) {
 			for (int k = 0; k < ring; k++) {
-				int k1 = (k + 1) % ring, f = face(k);
+				int k1 = k + 1 == ring ? 0 : k + 1, f = face(k);
 				int i00 = r * ring + k, i01 = r * ring + k1, i10 = (r + 1) * ring + k, i11 = (r + 1) * ring + k1;
 				layer(i00, r, offset, la);
 				layer(i01, r, offset, lb);
@@ -583,19 +635,46 @@ public final class PartMesh {
 		this.v0 = v0;
 		this.tw = tw;
 		float[] m = placed;
+		// a colouring placer into a colour-taking sink: each point's colour worked out with its place, once
+		ColorPlacer cp = placer instanceof ColorPlacer c && out instanceof ColorSink ? c : null;
+		ColorSink cs = cp != null ? (ColorSink) out : null;
+		int[] col = null;
+		if (cp != null) {
+			if (placedColor == null) {
+				placedColor = new int[px.length];
+			}
+			col = placedColor;
+		}
 		for (int r = 0; r < rowCount; r++) {
 			for (int k = 0; k < ring; k++) {
 				int i = r * ring + k;
 				layer(i, r, offset, la);
 				placer.place(la[0], la[1], la[2], nx[i], ny[i], nz[i], place6);
 				System.arraycopy(place6, 0, m, i * 6, 6);
+				if (col != null) {
+					col[i] = cp.color();
+				}
 			}
 		}
+		for (int k = 0; k < ring; k++) {
+			int k1 = k + 1 == ring ? 0 : k + 1, f = face(k);
+			uA[k] = u(k, f);
+			uB[k] = u(k1, f);
+		}
 		for (int r = 0; r + 1 < rowCount; r++) {
+			float va = v0 + d + r * rowStep, vb = v0 + d + (r + 1) * rowStep;
 			for (int k = 0; k < ring; k++) {
-				int k1 = (k + 1) % ring, f = face(k);
-				int i00 = (r * ring + k) * 6, i01 = (r * ring + k1) * 6, i10 = ((r + 1) * ring + k) * 6, i11 = ((r + 1) * ring + k1) * 6;
-				float ua = u(k, f), ub = u(k1, f), va = v0 + d + r * rowStep, vb = v0 + d + (r + 1) * rowStep;
+				int k1 = k + 1 == ring ? 0 : k + 1;
+				int p00 = r * ring + k, p01 = r * ring + k1, p10 = (r + 1) * ring + k, p11 = (r + 1) * ring + k1;
+				int i00 = p00 * 6, i01 = p01 * 6, i10 = p10 * 6, i11 = p11 * 6;
+				float ua = uA[k], ub = uB[k];
+				if (cs != null) {
+					cs.vertex(m[i00], m[i00 + 1], m[i00 + 2], m[i00 + 3], m[i00 + 4], m[i00 + 5], ua, va, col[p00]);
+					cs.vertex(m[i01], m[i01 + 1], m[i01 + 2], m[i01 + 3], m[i01 + 4], m[i01 + 5], ub, va, col[p01]);
+					cs.vertex(m[i11], m[i11 + 1], m[i11 + 2], m[i11 + 3], m[i11 + 4], m[i11 + 5], ub, vb, col[p11]);
+					cs.vertex(m[i10], m[i10 + 1], m[i10 + 2], m[i10 + 3], m[i10 + 4], m[i10 + 5], ua, vb, col[p10]);
+					continue;
+				}
 				out.vertex(m[i00], m[i00 + 1], m[i00 + 2], m[i00 + 3], m[i00 + 4], m[i00 + 5], ua, va);
 				out.vertex(m[i01], m[i01 + 1], m[i01 + 2], m[i01 + 3], m[i01 + 4], m[i01 + 5], ub, va);
 				out.vertex(m[i11], m[i11 + 1], m[i11 + 2], m[i11 + 3], m[i11 + 4], m[i11 + 5], ub, vb);
@@ -603,15 +682,16 @@ public final class PartMesh {
 			}
 		}
 		if (capTop) {
-			capPlaced(0, offset, placer, out);
+			capPlaced(0, offset, placer, cp, cs, out);
 		}
 		if (capBottom) {
-			capPlaced(rowCount - 1, offset, placer, out);
+			capPlaced(rowCount - 1, offset, placer, cp, cs, out);
 		}
 	}
 
-	/** cap, placed: the rim points re-placed with the cap's own normal (once each), the centre once. */
-	private void capPlaced(int r, float offset, Placer placer, Sink out) {
+	/** cap, placed: the rim points re-placed with the cap's own normal (once each), the centre once (cp / cs: the colouring
+	 * placer and its sink, or null). */
+	private void capPlaced(int r, float offset, Placer placer, ColorPlacer cp, ColorSink cs, Sink out) {
 		boolean top = r == 0;
 		float upY = top ? -1 : 1;
 		float cx = 0, cz = 0;
@@ -625,21 +705,32 @@ public final class PartMesh {
 		capUv(top, cx, cz, uv2);
 		float uc = uv2[0], vc = uv2[1];
 		placer.place(cx, ccy, cz, 0, upY, 0, capC);
+		int colC = cp != null ? cp.color() : 0;
 		layer(r * ring, r, offset, la);
 		placer.place(la[0], la[1], la[2], 0, upY, 0, capA);
+		int colA = cp != null ? cp.color() : 0;
 		capUv(top, la[0], la[2], uv2);
 		float ua = uv2[0], va = uv2[1];
 		for (int k = 0; k < ring; k++) {
-			int k1 = (k + 1) % ring;
+			int k1 = k + 1 == ring ? 0 : k + 1;
 			layer(r * ring + k1, r, offset, lb);
 			placer.place(lb[0], lb[1], lb[2], 0, upY, 0, capB);
+			int colB = cp != null ? cp.color() : 0;
 			capUv(top, lb[0], lb[2], uv2);
 			float ub = uv2[0], vb = uv2[1];
-			out.vertex(capA[0], capA[1], capA[2], capA[3], capA[4], capA[5], ua, va);
-			out.vertex(capB[0], capB[1], capB[2], capB[3], capB[4], capB[5], ub, vb);
-			out.vertex(capC[0], capC[1], capC[2], capC[3], capC[4], capC[5], uc, vc);
-			out.vertex(capC[0], capC[1], capC[2], capC[3], capC[4], capC[5], uc, vc);
+			if (cs != null) {
+				cs.vertex(capA[0], capA[1], capA[2], capA[3], capA[4], capA[5], ua, va, colA);
+				cs.vertex(capB[0], capB[1], capB[2], capB[3], capB[4], capB[5], ub, vb, colB);
+				cs.vertex(capC[0], capC[1], capC[2], capC[3], capC[4], capC[5], uc, vc, colC);
+				cs.vertex(capC[0], capC[1], capC[2], capC[3], capC[4], capC[5], uc, vc, colC);
+			} else {
+				out.vertex(capA[0], capA[1], capA[2], capA[3], capA[4], capA[5], ua, va);
+				out.vertex(capB[0], capB[1], capB[2], capB[3], capB[4], capB[5], ub, vb);
+				out.vertex(capC[0], capC[1], capC[2], capC[3], capC[4], capC[5], uc, vc);
+				out.vertex(capC[0], capC[1], capC[2], capC[3], capC[4], capC[5], uc, vc);
+			}
 			System.arraycopy(capB, 0, capA, 0, 6);
+			colA = colB;
 			ua = ub;
 			va = vb;
 		}
