@@ -2,17 +2,28 @@ package com.mzcod.tacticalmovement.client.animation;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mzcod.tacticalmovement.movement.MovementStance;
+import com.mzcod.tacticalmovement.movement.MovementStateAccess;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -28,7 +39,9 @@ import org.joml.Vector3f;
  *
  * Data-driven per entity id (start / stop), so a server could drive it for other players later; the command poses the
  * local player only. It blends in and out from whatever the player was doing, and ends by itself when that player moves,
- * jumps or changes stance (the render state shows it), so it never sticks.
+ * jumps or changes stance, so it never sticks; moving out hands over quickly to the walk / jump (frame() steps it once a
+ * frame, drawn or not). A mirror's image of the player (a mannequin with their profile) shows the same pose, mirrored.
+ * In first person the camera moves into the posed head and the own body is drawn (head hidden), so you can look down at it.
  *
  * Model space: y down, -z forward. Part angles below are the model's own (xRot negative = forward / raise; a right arm or
  * leg goes out on +zRot; a shin's +xRot bends the knee; a forearm's -xRot bends the elbow). Poses are written for the
@@ -40,10 +53,16 @@ import org.joml.Vector3f;
  */
 public final class FigurePoses {
 	// ---- tuning ----
-	/** Blend rates per second, in (to the pose) and out (back to the normal animation). */
-	public static float rateIn = 3.5F;
-	public static float rateOut = 5.0F;
-	/** Moving this far (blocks) from where the pose started, or this far up or down, ends it. */
+	/**
+	 * Blend times (seconds): into a pose, out of it when it is switched off, and out of it when the player walks, runs or
+	 * jumps out of it (quicker and fastest at the start, so the walk / jump takes over at once and settles in softly).
+	 */
+	public static float inTime = 0.6F;
+	public static float outTime = 0.6F;
+	public static float outMoveTime = 0.35F;
+	/** Extra time (seconds) for that quick blend out of a lying pose (scaled by the pose's tilt: getting up off the floor). */
+	public static float outMoveLying = 0.2F;
+	/** Moving this far (blocks) from where the pose started, or this far up or down, ends it (also leaving the ground). */
 	public static float moveEnd = 0.2F;
 	public static float jumpEnd = 0.25F;
 	/** How far the head follows the look (radians either side). */
@@ -52,6 +71,10 @@ public final class FigurePoses {
 	/** The ground in model pixels (feet of a standing model) and how far contacts may sink into it (soft, no gap). */
 	public static float ground = 24.0F;
 	public static float sink = 0.25F;
+	/** The first-person eye: this far (model px) above the head's pivot (the normal eye height) and forward of its centre
+	 * (toward the face: looking down along the body, the chest is not right against the view). */
+	public static float eye = 3.7F;
+	public static float eyeForward = 3.0F;
 
 	/** Part order in a pose's angle table. */
 	private static final int HEAD = 0, RARM = 1, RFORE = 2, LARM = 3, LFORE = 4, RLEG = 5, RSHIN = 6, LLEG = 7, LSHIN = 8;
@@ -130,14 +153,21 @@ public final class FigurePoses {
 			{ 0.1F, 0, 0.06F }, { 1.35F, 0, 0 }, { -1.85F, -0.15F, -0.06F }, { 1.72F, 0, 0 } }));
 	}
 
-	/** A player's pose: which (by name: the body picks the table), mirrored, its blend weight, where it started, whether it is ending. */
+	/** A player's pose: which (by name: the body picks the table), mirrored, its blend, where it started, whether it is ending. */
 	private static final class Entry {
 		final String name;
 		final boolean mirror;
-		float w;
+		/** Progress (0..1) of the blend in, then of the blend out once ending; w is the eased weight drawn with. */
+		float p, w;
+		/** The weight when the blend out started, and whether it was caused by moving (the quick ease). */
+		float outFrom = 1.0F;
+		boolean quick;
 		long last;
 		boolean anchored, ending;
 		double x, y, z;
+		/** The model and pose this player was last drawn with (the first-person camera works its eye out from them). */
+		PlayerModel model;
+		Shape shape;
 
 		Entry(String name, boolean mirror) {
 			this.name = name;
@@ -146,6 +176,12 @@ public final class FigurePoses {
 	}
 
 	private static final Map<Integer, Entry> ACTIVE = new HashMap<>();
+	private static Object lastLevel;
+
+	/** Set by the level's entity extraction while it runs (LevelExtractorPoseMixin): the world's draw, not a menu's. */
+	public static boolean extractingWorld;
+	/** On the local player's render state while they are drawn in first person in a pose: no head (the camera is in it). */
+	public static final RenderStateDataKey<Boolean> HIDE_HEAD = RenderStateDataKey.create(() -> "tacticalmovement:pose_hide_head");
 
 	private FigurePoses() {
 	}
@@ -155,12 +191,7 @@ public final class FigurePoses {
 		if (!POSES.containsKey(name)) {
 			return false;
 		}
-		Entry old = ACTIVE.get(id);
-		Entry e = new Entry(name, mirror);
-		if (old != null) {
-			e.w = 0.0F; // a new pose blends in from the current one's look (the model is posed from scratch each frame)
-		}
-		ACTIVE.put(id, e);
+		ACTIVE.put(id, new Entry(name, mirror));
 		return true;
 	}
 
@@ -170,7 +201,9 @@ public final class FigurePoses {
 		if (e == null) {
 			return false;
 		}
-		e.ending = true;
+		if (!e.ending) {
+			end(e, false);
+		}
 		return true;
 	}
 
@@ -178,9 +211,97 @@ public final class FigurePoses {
 		return ACTIVE.containsKey(id);
 	}
 
+	private static void end(Entry e, boolean quick) {
+		e.ending = true;
+		e.quick = quick;
+		e.outFrom = e.w;
+		e.p = 0.0F;
+	}
+
+	/**
+	 * Steps every pose's blend, once a frame (from the camera, before anything is drawn): so a pose blends and ends on time
+	 * whether or not its player is drawn (first person, off screen), and every draw of a player in a frame (world, mirror,
+	 * inventory) shows the same weight. Ends a pose as soon as its player moves, jumps or changes stance.
+	 */
+	public static void frame() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level != lastLevel) {
+			ACTIVE.clear(); // a new world (or none): no pose carries over
+			lastLevel = mc.level;
+		}
+		if (ACTIVE.isEmpty() || mc.level == null) {
+			return;
+		}
+		long now = System.nanoTime();
+		for (Iterator<Map.Entry<Integer, Entry>> it = ACTIVE.entrySet().iterator(); it.hasNext();) {
+			Map.Entry<Integer, Entry> en = it.next();
+			Entry e = en.getValue();
+			Entity ent = mc.level.getEntity(en.getKey());
+			if (ent == null) {
+				it.remove();
+				continue;
+			}
+			float dt = e.last == 0L ? 0.0F : (float) Math.min(0.1, Math.max(0.0, (now - e.last) / 1.0E9));
+			if (e.last != 0L && dt < 0.002F) {
+				continue; // already stepped this frame
+			}
+			e.last = now;
+			if (!e.anchored) {
+				e.anchored = true;
+				e.x = ent.getX();
+				e.y = ent.getY();
+				e.z = ent.getZ();
+			}
+			if (!e.ending && ends(mc, ent, e)) {
+				end(e, true);
+			}
+			if (e.ending) {
+				Shape s = e.shape != null ? e.shape : POSES.get(e.name);
+				float lying = s == null ? 0.0F : Math.min(1.0F, Math.abs(s.tilt) / Mth.HALF_PI);
+				e.p = Math.min(1.0F, e.p + dt / Math.max(0.05F, e.quick ? outMoveTime + outMoveLying * lying : outTime));
+				float q = e.p;
+				// moving: away at once (the walk needs the legs), settling softly into it; switched off: eased both ends
+				e.w = e.outFrom * (e.quick ? (1.0F - q) * (1.0F - q) * (1.0F + q) : 1.0F - smooth(q));
+				if (e.p >= 1.0F) {
+					it.remove();
+				}
+			} else {
+				e.p = Math.min(1.0F, e.p + dt / Math.max(0.05F, inTime));
+				e.w = smooth(e.p);
+			}
+		}
+	}
+
+	/** True when the player has moved, jumped or taken another stance since the pose started (the local player: as soon
+	 * as a movement or jump key is down). */
+	private static boolean ends(Minecraft mc, Entity ent, Entry e) {
+		if (ent == mc.player && mc.player.input != null) {
+			Input in = mc.player.input.keyPresses;
+			if (in.forward() || in.backward() || in.left() || in.right() || in.jump()) {
+				return true;
+			}
+		}
+		double dx = ent.getX() - e.x, dz = ent.getZ() - e.z;
+		if (dx * dx + dz * dz > moveEnd * moveEnd || Math.abs(ent.getY() - e.y) > jumpEnd || !ent.onGround()) {
+			return true;
+		}
+		if (ent.isPassenger() || ent.isVisuallySwimming()
+			|| (ent.getPose() != Pose.STANDING && ent.getPose() != Pose.CROUCHING)) {
+			return true;
+		}
+		if (ent instanceof LivingEntity le && (le.isFallFlying() || le.isAutoSpinAttack() || le.deathTime > 0 || le.isDeadOrDying())) {
+			return true;
+		}
+		return ent instanceof MovementStateAccess m && m.tacticalMovement$getStance() != MovementStance.STANDING;
+	}
+
 	// scratch (render thread only)
 	private static final Matrix4f ROOT = new Matrix4f(), PART = new Matrix4f(), CHILD = new Matrix4f();
-	private static final Vector3f V = new Vector3f();
+	private static final Vector3f V = new Vector3f(), EYE = new Vector3f();
+	private static final ModelPart[] PARTS = new ModelPart[11];
+	private static final float[] SAVED = new float[11 * 6];
+	/** Whether the entry found by reflectionOf is the mirrored player's pose seen in a mirror (left and right swapped). */
+	private static boolean reflFlip;
 
 	/** Applies the player's pose, last of all the model's animations (PlayerModel.setupAnim TAIL). */
 	public static void apply(AvatarRenderState state, PlayerModel m) {
@@ -188,78 +309,142 @@ public final class FigurePoses {
 			return;
 		}
 		Entry e = ACTIVE.get(state.id);
-		if (e == null || !m.rightLeg.hasChild("right_shin") || !m.leftLeg.hasChild("left_shin")
-			|| !m.rightArm.hasChild("right_forearm") || !m.leftArm.hasChild("left_forearm")) {
+		boolean flip = false;
+		if (e == null) {
+			// a mirror's image of a posed player (a mannequin wearing their profile): the same pose, at the player's weight
+			e = reflectionOf(state.id);
+			flip = reflFlip;
+		}
+		if (e == null || e.w <= 0.0005F || !parts(m)) {
 			return;
 		}
-		long now = System.nanoTime();
-		float dt = e.last == 0L ? 0.0F : (float) Math.min(0.1, Math.max(0.0, (now - e.last) / 1.0E9));
-		// several draws of one player in a frame (world, layers, inventory) share a step: only step on a real frame gap
-		if (e.last == 0L || dt > 0.002F) {
-			e.last = now;
-			if (!e.anchored) {
-				e.anchored = true;
-				e.x = state.x;
-				e.y = state.y;
-				e.z = state.z;
-			}
-			if (!e.ending && ends(state, e)) {
-				e.ending = true;
-			}
-			float target = e.ending ? 0.0F : 1.0F;
-			e.w += (target - e.w) * Math.min(1.0F, dt * (e.ending ? rateOut : rateIn));
-			if (e.ending && e.w < 0.01F) {
-				ACTIVE.remove(state.id);
-				return;
-			}
-		}
-		float w = e.w * e.w * (3.0F - 2.0F * e.w);
-		pose(state, m, e, w);
-	}
-
-	/** True when the player has moved, jumped or taken another stance since the pose started. */
-	private static boolean ends(AvatarRenderState state, Entry e) {
-		double dx = state.x - e.x, dz = state.z - e.z;
-		if (dx * dx + dz * dz > moveEnd * moveEnd || Math.abs(state.y - e.y) > jumpEnd) {
-			return true;
-		}
-		if (state.isPassenger || state.isFallFlying || state.isVisuallySwimming || state.isAutoSpinAttack || state.deathTime > 0.0F
-			|| (state.pose != null && state.pose != Pose.STANDING && state.pose != Pose.CROUCHING)) {
-			return true;
-		}
-		return state instanceof TacticalRenderStateAccess t && t.tacticalMovement$getStance() != MovementStance.STANDING;
-	}
-
-	private static void pose(AvatarRenderState state, PlayerModel m, Entry e, float w) {
 		Shape s = shapeFor(state, e.name);
+		if (!flip && ACTIVE.get(state.id) == e) {
+			e.shape = s; // the player's own body's pose (not a mirror image's)
+			if (state instanceof TacticalRenderStateAccess t && t.tacticalMovement$isLocalPlayer()) {
+				e.model = m;
+			}
+		}
+		pose(state, m, s, e.mirror != flip, e.w);
+	}
+
+	/**
+	 * The pose of the player a mannequin shows (Mirrora's mirror images copy the player's profile onto a mannequin), or
+	 * null. reflFlip says whether the image swaps left and right (the mirror swaps the image's main hand then).
+	 */
+	private static Entry reflectionOf(int id) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null || !(mc.level.getEntity(id) instanceof Mannequin man)) {
+			return null;
+		}
+		UUID uuid = man.getProfile().partialProfile().id();
+		Player p = uuid == null ? null : mc.level.getPlayerByUUID(uuid);
+		if (p == null) {
+			return null;
+		}
+		reflFlip = man.getMainArm() != p.getMainArm();
+		return ACTIVE.get(p.getId());
+	}
+
+	/** Fills PARTS (root, head, body, then each limb and its lower part); false if this model has no elbows / knees. */
+	private static boolean parts(PlayerModel m) {
+		if (!m.rightLeg.hasChild("right_shin") || !m.leftLeg.hasChild("left_shin")
+			|| !m.rightArm.hasChild("right_forearm") || !m.leftArm.hasChild("left_forearm")) {
+			return false;
+		}
+		PARTS[0] = m.root();
+		PARTS[1] = m.head;
+		PARTS[2] = m.body;
+		PARTS[3] = m.rightArm;
+		PARTS[4] = m.rightArm.getChild("right_forearm");
+		PARTS[5] = m.leftArm;
+		PARTS[6] = m.leftArm.getChild("left_forearm");
+		PARTS[7] = m.rightLeg;
+		PARTS[8] = m.rightLeg.getChild("right_shin");
+		PARTS[9] = m.leftLeg;
+		PARTS[10] = m.leftLeg.getChild("left_shin");
+		return true;
+	}
+
+	/**
+	 * Poses the model (PARTS filled) at weight w over its current animation: the parts blend toward the pose, the whole body
+	 * tilts about the hips on the root and is lowered onto the floor.
+	 *
+	 * The floor lift is worked out on the model's rest pose under the pose, not on the live animation: blending out into a
+	 * walk or a jump, the swinging or tucked legs then do not pull the body down and up every frame (it bounced), and it
+	 * fades with w so w = 0 is exactly the normal animation (nothing jumps when the pose is let go).
+	 */
+	private static void pose(AvatarRenderState state, PlayerModel m, Shape s, boolean mir, float w) {
+		float lift = reference(m, s, mir, w, null);
+		float yaw = Mth.clamp(state.yRot * Mth.DEG_TO_RAD, -headYaw, headYaw) * s.look;
+		float pitch = Mth.clamp(state.xRot * Mth.DEG_TO_RAD, -headPitch, headPitch) * s.look;
+		place(s, mir, w, yaw, pitch);
+		PARTS[0].y += lift;
+	}
+
+	/**
+	 * Sets the parts to the pose at weight w, blended from their current angles (head: the pose's angle plus the look, within
+	 * limits; the mirrored pose: each side takes the other's angles, turned the other way), and the root's tilt about the
+	 * hips (model (0, 12, 0)).
+	 */
+	private static void place(Shape s, boolean mir, float w, float yaw, float pitch) {
 		float[][] p = s.parts;
-		boolean mir = e.mirror;
-		ModelPart foreR = m.rightArm.getChild("right_forearm"), foreL = m.leftArm.getChild("left_forearm");
-		ModelPart shinR = m.rightLeg.getChild("right_shin"), shinL = m.leftLeg.getChild("left_shin");
-
-		// head: the pose's angle plus the look, within limits
-		float look = s.look;
-		float yaw = Mth.clamp(state.yRot * Mth.DEG_TO_RAD, -headYaw, headYaw) * look;
-		float pitch = Mth.clamp(state.xRot * Mth.DEG_TO_RAD, -headPitch, headPitch) * look;
 		float[] h = p[HEAD];
-		set(m.head, w, h[0] + pitch, (mir ? -h[1] : h[1]) + yaw, mir ? -h[2] : h[2]);
-		m.head.z += s.headZ * w;
-		set(m.body, w, 0.0F, 0.0F, 0.0F);
-		// limbs (the mirrored pose: each side takes the other's angles, turned the other way)
-		limb(m.rightArm, foreR, p[mir ? LARM : RARM], p[mir ? LFORE : RFORE], mir, w);
-		limb(m.leftArm, foreL, p[mir ? RARM : LARM], p[mir ? RFORE : LFORE], mir, w);
-		limb(m.rightLeg, shinR, p[mir ? LLEG : RLEG], p[mir ? LSHIN : RSHIN], mir, w);
-		limb(m.leftLeg, shinL, p[mir ? RLEG : LLEG], p[mir ? RSHIN : LSHIN], mir, w);
-
-		// whole body: tilt about the hips (model (0, 12, 0)) on the root, then down onto the floor
-		ModelPart root = m.root();
+		set(PARTS[1], w, h[0] + pitch, (mir ? -h[1] : h[1]) + yaw, mir ? -h[2] : h[2]);
+		PARTS[1].z += s.headZ * w;
+		set(PARTS[2], w, 0.0F, 0.0F, 0.0F);
+		limb(PARTS[3], PARTS[4], p[mir ? LARM : RARM], p[mir ? LFORE : RFORE], mir, w);
+		limb(PARTS[5], PARTS[6], p[mir ? RARM : LARM], p[mir ? RFORE : LFORE], mir, w);
+		limb(PARTS[7], PARTS[8], p[mir ? LLEG : RLEG], p[mir ? LSHIN : RSHIN], mir, w);
+		limb(PARTS[9], PARTS[10], p[mir ? RLEG : LLEG], p[mir ? RSHIN : LSHIN], mir, w);
+		ModelPart root = PARTS[0];
 		root.resetPose();
 		float t = s.tilt * w;
 		root.xRot = -t;
 		root.y = 12.0F - 12.0F * Mth.cos(t);
 		root.z = 12.0F * Mth.sin(t);
-		float low = lowest(m, root, foreR, foreL, shinR, shinL);
-		root.y += ground + sink - low;
+	}
+
+	/**
+	 * The pose's floor lift at weight w (model px, added to the root's y), from the model's rest pose under the pose:
+	 * (lift of the posed body) - (1 - w) * (lift of the rest pose), so it is the full lift at w = 1 and 0 at w = 0. With
+	 * eye set, also the posed eye's offset from the normal one (model px, the look left out). The parts are left as they
+	 * were (PARTS filled for this model).
+	 */
+	private static float reference(PlayerModel m, Shape s, boolean mir, float w, Vector3f eyeOut) {
+		for (int i = 0; i < PARTS.length; i++) {
+			ModelPart part = PARTS[i];
+			int k = i * 6;
+			SAVED[k] = part.x;
+			SAVED[k + 1] = part.y;
+			SAVED[k + 2] = part.z;
+			SAVED[k + 3] = part.xRot;
+			SAVED[k + 4] = part.yRot;
+			SAVED[k + 5] = part.zRot;
+			part.resetPose();
+		}
+		float restLow = lowest(m);
+		float restEyeX = PARTS[1].x, restEyeY = PARTS[1].y - eye, restEyeZ = PARTS[1].z - eyeForward;
+		place(s, mir, w, 0.0F, 0.0F);
+		float lift = (ground + sink - lowest(m)) - (1.0F - w) * (ground + sink - restLow);
+		if (eyeOut != null) {
+			ModelPart root = PARTS[0];
+			ROOT.identity().translate(root.x, root.y + lift, root.z).rotateZYX(root.zRot, root.yRot, root.xRot);
+			local(PARTS[1], ROOT, PART);
+			PART.transformPosition(0.0F, -eye, -eyeForward, eyeOut);
+			eyeOut.sub(restEyeX, restEyeY, restEyeZ);
+		}
+		for (int i = 0; i < PARTS.length; i++) {
+			ModelPart part = PARTS[i];
+			int k = i * 6;
+			part.x = SAVED[k];
+			part.y = SAVED[k + 1];
+			part.z = SAVED[k + 2];
+			part.xRot = SAVED[k + 3];
+			part.yRot = SAVED[k + 4];
+			part.zRot = SAVED[k + 5];
+		}
+		return lift;
 	}
 
 	/** The pose for this player's body: the male variant for male figure players (when there is one), else the base pose. */
@@ -293,10 +478,11 @@ public final class FigurePoses {
 	}
 
 	/**
-	 * The lowest point (largest model y) of the posed body: limbs as capsules (centre line + radius), the torso as a box
-	 * with rounded edges. The head is left out (it rests where the pose puts it).
+	 * The lowest point (largest model y) of the posed body (PARTS): limbs as capsules (centre line + radius), the torso as a
+	 * box with rounded edges. The head is left out (it rests where the pose puts it).
 	 */
-	private static float lowest(PlayerModel m, ModelPart root, ModelPart foreR, ModelPart foreL, ModelPart shinR, ModelPart shinL) {
+	private static float lowest(PlayerModel m) {
+		ModelPart root = PARTS[0];
 		ROOT.identity().translate(root.x, root.y, root.z).rotateZYX(root.zRot, root.yRot, root.xRot);
 		// torso box x -4..4, y 0..12, z -2..2, edges rounded
 		local(m.body, ROOT, PART);
@@ -304,10 +490,10 @@ public final class FigurePoses {
 		for (int i = 0; i < 8; i++) {
 			low = Math.max(low, y(PART, (i & 1) == 0 ? -3.0F : 3.0F, (i & 2) == 0 ? 0.0F : 12.0F, (i & 4) == 0 ? -1.4F : 1.4F));
 		}
-		low = Math.max(low, chain(m.rightArm, foreR, -0.75F, -1.0F, 4.0F, 1.75F));
-		low = Math.max(low, chain(m.leftArm, foreL, 0.75F, -1.0F, 4.0F, 1.75F));
-		low = Math.max(low, chain(m.rightLeg, shinR, 0.0F, 1.0F, 6.0F, 2.0F));
-		low = Math.max(low, chain(m.leftLeg, shinL, 0.0F, 1.0F, 6.0F, 2.0F));
+		low = Math.max(low, chain(PARTS[3], PARTS[4], -0.75F, -1.0F, 4.0F, 1.75F));
+		low = Math.max(low, chain(PARTS[5], PARTS[6], 0.75F, -1.0F, 4.0F, 1.75F));
+		low = Math.max(low, chain(PARTS[7], PARTS[8], 0.0F, 1.0F, 6.0F, 2.0F));
+		low = Math.max(low, chain(PARTS[9], PARTS[10], 0.0F, 1.0F, 6.0F, 2.0F));
 		return low;
 	}
 
@@ -326,6 +512,46 @@ public final class FigurePoses {
 
 	private static float y(Matrix4f mat, float x, float y, float z) {
 		return mat.transformPosition(x, y, z, V).y;
+	}
+
+	private static float smooth(float x) {
+		float e = Mth.clamp(x, 0.0F, 1.0F);
+		return e * e * (3.0F - 2.0F * e);
+	}
+
+	// ---- first person: the camera in the posed head, the own body drawn ----
+
+	/** The local player's pose weight while they look through their own eyes (0: no pose, or another view). */
+	public static float firstPersonWeight() {
+		Minecraft mc = Minecraft.getInstance();
+		if (ACTIVE.isEmpty() || mc.player == null || mc.getCameraEntity() != mc.player || !mc.options.getCameraType().isFirstPerson()) {
+			return 0.0F;
+		}
+		Entry e = ACTIVE.get(mc.player.getId());
+		return e == null ? 0.0F : e.w;
+	}
+
+	/** Whether the local player's own body is drawn in first person (posed: they can look down at it). */
+	public static boolean showsOwnBody() {
+		return firstPersonWeight() > 0.01F;
+	}
+
+	/**
+	 * How far the first-person camera moves from the normal eye to the posed head's eye (world blocks), or null. Worked out
+	 * from the pose on the model's rest pose (as the floor lift is), so it is ready before the frame is drawn and does not
+	 * bob with the animation under the pose; the body's yaw turns it into the world.
+	 */
+	public static Vec3 eyeOffset(Player player, float partialTicks) {
+		Entry e = ACTIVE.get(player.getId());
+		if (e == null || e.w <= 0.0005F || e.model == null || e.shape == null || !parts(e.model)) {
+			return null;
+		}
+		reference(e.model, e.shape, e.mirror, e.w, EYE);
+		float k = 0.9375F * player.getScale() / 16.0F;
+		float bodyRot = Mth.rotLerp(partialTicks, player.yBodyRotO, player.yBodyRot);
+		// model space (y down, -z forward) to the entity's frame as the renderer draws it: flipped x / y, turned by 180 - bodyRot
+		Vector3f v = new Vector3f(-EYE.x * k, -EYE.y * k, EYE.z * k).rotateY((180.0F - bodyRot) * Mth.DEG_TO_RAD);
+		return new Vec3(v.x, v.y, v.z);
 	}
 
 	/** /tacticaledbg pose &lt;name&gt; [left|right] | off: the local player (others see nothing: local debug). */

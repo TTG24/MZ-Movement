@@ -47,4 +47,20 @@ public abstract class CameraCutsceneMixin {
 			this.setPosition(target.subtract(look.scale(orbit[2])));
 		}
 	}
+
+	// Held poses (FigurePoses): step them once a frame, and in first person put the eye where the posed head is (lying: down
+	// by the floor, sitting / kneeling: lower), following the pose's blend there and back
+	@Inject(method = "alignWithEntity", at = @At("TAIL"))
+	private void tacticalMovement$poseEye(float partialTicks, CallbackInfo ci) {
+		com.mzcod.tacticalmovement.client.animation.FigurePoses.frame();
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		Camera self = (Camera) (Object) this;
+		if (GameOverCutscene.isActive() || mc.player == null || self.entity() != mc.player || self.isDetached()) {
+			return;
+		}
+		Vec3 off = com.mzcod.tacticalmovement.client.animation.FigurePoses.eyeOffset(mc.player, partialTicks);
+		if (off != null) {
+			this.setPosition(self.position().add(off));
+		}
+	}
 }

@@ -76,6 +76,16 @@ public abstract class AvatarRenderStateMixin {
 		sm[1] += ((state.isCrouching ? 1.0 : 0.0) - sm[1]) * ease;
 		access.tacticalMovement$setSprintBlend((float) sm[0]);
 		access.tacticalMovement$setSneakBlend((float) sm[1]);
+		// Posed in first person, the own body is drawn in the world with the camera in its head: no head, nothing on it
+		// (only the world's draw: the inventory's picture of the player keeps its head)
+		boolean hideHead = com.mzcod.tacticalmovement.client.animation.FigurePoses.extractingWorld && entity == mc.player
+			&& com.mzcod.tacticalmovement.client.animation.FigurePoses.showsOwnBody();
+		state.setData(com.mzcod.tacticalmovement.client.animation.FigurePoses.HIDE_HEAD, hideHead);
+		if (hideHead) {
+			state.headEquipment = net.minecraft.world.item.ItemStack.EMPTY;
+			state.headItem.clear();
+			state.wornHeadType = null;
+		}
 	}
 
 	@Mixin(AvatarRenderState.class)

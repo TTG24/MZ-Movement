@@ -24,6 +24,11 @@ public abstract class PlayerModelCorpseMixin {
 		self.leftArm.visible = true;
 		self.rightLeg.visible = true;
 		self.leftLeg.visible = true;
+		// The local player posed in first person: the camera is in the posed head, so it is not drawn (FigurePoses)
+		if (Boolean.TRUE.equals(state.getData(com.mzcod.tacticalmovement.client.animation.FigurePoses.HIDE_HEAD))) {
+			self.head.visible = false;
+			self.hat.visible = false;
+		}
 		if (state.getData(Corpses.POSE) != null) {
 			Corpses.applyLimbs(self, state);
 		}

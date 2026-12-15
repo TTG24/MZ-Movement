@@ -24,6 +24,8 @@ import java.util.Deque;
 //    their left side), looking at the point <height> blocks above their feet; "#orbit off" lets it follow again
 //  * "#chat" / "#close" opens / closes the chat, "#mouse <x> <y>" (gui px, or "off") a pretend mouse for the chat cards
 //  * "#score <name>=<value>" sets a line of the sidebar on this side only (for names /scoreboard will not take)
+//  * "#shots <name> <count> <ticks>" saves <count> screenshots <name>_00.png ... one every <ticks> ticks, while the next
+//    lines go on (a burst through a short animation)
 public final class DevCommands {
 	private static final Deque<String> QUEUE = new ArrayDeque<>();
 	private static int wait, poll;
@@ -32,6 +34,9 @@ public final class DevCommands {
 	private static int spinTicks;
 	/** #orbit: yaw offset from the player's body, pitch, distance, height looked at; null = the normal camera. */
 	public static volatile float[] orbit;
+	/** #shots: the burst's name, shots still to take, ticks between them, ticks to the next, shots taken. */
+	private static String burstName;
+	private static int burstLeft, burstEvery, burstTimer, burstIndex;
 
 	private DevCommands() {
 	}
@@ -60,6 +65,13 @@ public final class DevCommands {
 				} catch (IOException ignored) {
 				}
 			}
+		}
+		if (burstLeft > 0 && --burstTimer <= 0) {
+			burstTimer = burstEvery;
+			burstLeft--;
+			String name = burstName + "_" + String.format("%02d", burstIndex++);
+			Screenshot.grab(mc.gameDirectory, name + ".png", mc.gameRenderer.mainRenderTarget(), 1,
+				message -> com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] shot {} saved", name));
 		}
 		if (spinTicks > 0) {
 			spinTicks--;
@@ -156,6 +168,14 @@ public final class DevCommands {
 			String[] xy = line.substring(7).trim().split("\\s+");
 			com.mzcod.tacticalmovement.client.ChatFeed.devMouseX = xy[0].equals("off") ? -1 : Integer.parseInt(xy[0]);
 			com.mzcod.tacticalmovement.client.ChatFeed.devMouseY = xy[0].equals("off") ? -1 : Integer.parseInt(xy[1]);
+		} else if (line.startsWith("#shots ")) {
+			String[] a = line.substring(7).trim().split("\\s+");
+			burstName = a[0];
+			burstLeft = Integer.parseInt(a[1]);
+			burstEvery = Math.max(1, Integer.parseInt(a[2]));
+			burstTimer = 0;
+			burstIndex = 0;
+			wait = 0;
 		} else if (line.startsWith("#shot ")) {
 			String name = line.substring(6).trim();
 			Screenshot.grab(mc.gameDirectory, name + ".png", mc.gameRenderer.mainRenderTarget(), 1,

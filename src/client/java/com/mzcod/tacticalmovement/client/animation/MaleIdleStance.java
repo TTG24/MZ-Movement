@@ -54,8 +54,8 @@ public final class MaleIdleStance {
 	/** Empty arms hang this far out from the body (zRot), the elbows just soft. */
 	public static float armsOut = 0.08F;
 	public static float armsElbow = 0.1F;
-	/** Blend rates (per second): easing in after the player stops, out when they move. */
-	public static float rateIn = 10.0F;
+	/** Blend rates (per second): easing in after the player stops (slow: it settles in), out when they move. */
+	public static float rateIn = 3.0F;
 	public static float rateOut = 25.0F;
 	/** Walk speed (state.walkAnimationSpeed) above which the stance is gone at once / below which it may build. */
 	public static float walkGate = 0.12F;
@@ -86,6 +86,8 @@ public final class MaleIdleStance {
 	public static float crossMin = 5.0F, crossMax = 7.0F;
 	/** How fast (per second) an arm leaves an idle when its hand takes an item (and returns when empty again). */
 	public static float armRate = 12.0F;
+	/** Seconds an idle cut short (the player moves off, another stance) takes to fade out, from where it was. */
+	public static float idleOut = 0.35F;
 
 	/**
 	 * Fitted arm angles (right arm; the left mirrors: y and z negated), {upper x, y, z, forearm x, y, z}.
@@ -99,15 +101,19 @@ public final class MaleIdleStance {
 	private static final float LEG = 6.0F; // thigh and shin length (px)
 	private static final int NONE = 0, SHIFT = 1, ROLL = 2, LOOK = 3, CROSS = 4;
 
-	/** Per entity id: {weight, last nanos, last y, last motion nanos, world seconds when last not idle, right arm ok, left arm ok}. */
+	/**
+	 * Per entity id: {weight, last nanos, last y, last motion nanos, world seconds when last not idle, right arm ok, left arm ok,
+	 * idle fade, last idle's kind, progress, flip, envelope, slot its choices were made in, both hands free then}.
+	 */
 	private static final Map<Integer, double[]> STATE = new HashMap<>();
 
 	/** The idle picked for the player being posed (render thread only): kind, 0..1 envelope, 0..1 progress, its side. */
 	private static int kind;
 	private static float env, prog;
 	private static boolean flip, firstPerson;
-	/** This frame's step (s) for the player being posed. */
+	/** This frame's step (s) for the player being posed; whether they are in a state no stance or idle shows in at all. */
 	private static float frameDt;
+	private static boolean hardOff;
 
 	private MaleIdleStance() {
 	}
@@ -128,7 +134,7 @@ public final class MaleIdleStance {
 		}
 		double[] s = entry(state);
 		float w = weight(state, t, s);
-		if (w <= 0.001F) {
+		if (w <= 0.001F && s[7] <= 0.0) {
 			return;
 		}
 		boolean rightMain = state.mainArm != HumanoidArm.LEFT;
@@ -139,6 +145,7 @@ public final class MaleIdleStance {
 		s[6] = ease(s[6], freeL ? 1.0 : 0.0, armRate * frameDt);
 		float okR = (float) s[5], okL = (float) s[6];
 		schedule(state, t, s, freeR, freeL);
+		fade(s);
 
 		float side = rightMain ? 1.0F : -1.0F;
 		float relax = 0.0F, shift = hipShift;
@@ -148,12 +155,15 @@ public final class MaleIdleStance {
 			relax = relaxKnee * env;
 			shift = Mth.lerp(env, hipShift, shiftHip);
 		}
-		pose(state, model, w, side, relax, shift);
-		if (!firstPerson) {
-			readyArms(model, w, okR, okL);
+		if (w > 0.001F) {
+			pose(state, model, w, side, relax, shift);
+			if (!firstPerson) {
+				readyArms(model, w, okR, okL);
+			}
 		}
 
-		float iw = env * w;
+		// (env already carries the idle's fade: an idle cut short eases out from where it was, not with the legs' stance)
+		float iw = env;
 		if (iw <= 0.001F || firstPerson) {
 			return; // the local player's own first-person view: legs only
 		}
@@ -183,7 +193,7 @@ public final class MaleIdleStance {
 		}
 		double[] s = STATE.get(state.id);
 		if (s == null) {
-			s = new double[] { 0.0, now, state.y, now, worldSeconds(state), 1.0, 1.0 };
+			s = new double[] { 0.0, now, state.y, now, worldSeconds(state), 1.0, 1.0, 0.0, NONE, 0.0, 0.0, 0.0, Double.NaN, 0.0 };
 			STATE.put(state.id, s);
 		}
 		return s;
@@ -204,12 +214,15 @@ public final class MaleIdleStance {
 			frameDt = dt;
 		}
 		float speed = state.walkAnimationSpeed;
-		boolean plain = t.tacticalMovement$getStance() == MovementStance.STANDING
+		// off at once only where the whole body is in another state; anything else eases it out (a crouch, prone or sneak
+		// fades it as its own blend comes in, a held pose as it blends in)
+		hardOff = TacticalPoseDebug.enabled || CustomPoses.isActive(state.id) || state.isPassenger || state.isFallFlying
+			|| state.isVisuallySwimming || state.isAutoSpinAttack || state.swimAmount > 0.01F || state.deathTime > 0.0F
+			|| (state.pose != null && state.pose != Pose.STANDING && state.pose != Pose.CROUCHING);
+		boolean plain = !hardOff && t.tacticalMovement$getStance() == MovementStance.STANDING
 			&& t.tacticalMovement$getProneBlend() < 0.001F && t.tacticalMovement$getCrouchBlend() < 0.001F
-			&& !TacticalPoseDebug.enabled && !CustomPoses.isActive(state.id)
-			&& !state.isCrouching && !state.isPassenger && !state.isFallFlying && !state.isVisuallySwimming
-			&& !state.isAutoSpinAttack && !state.isInWater && state.swimAmount <= 0.01F && state.deathTime <= 0.0F
-			&& (state.pose == null || state.pose == Pose.STANDING);
+			&& !state.isCrouching && !state.isInWater && (state.pose == null || state.pose == Pose.STANDING)
+			&& !FigurePoses.isActive(state.id);
 		if (speed > walkGate) {
 			s[3] = now;
 		}
@@ -223,13 +236,49 @@ public final class MaleIdleStance {
 			float rate = target > wt ? rateIn : rateOut;
 			wt += (target - wt) * Math.min(1.0F, dt * rate);
 		}
-		if (!plain) {
-			wt = 0.0F; // never fight another stance
+		if (hardOff) {
+			wt = 0.0F;
 		}
 		s[0] = wt;
-		// gone at once as the legs start to walk (the walk speed ramps within a tick or two)
+		// gone as the legs start to walk (the walk speed ramps within a tick or two: the stride takes the legs over)
 		float gate = 1.0F - Mth.clamp((speed - walkStill) / (walkGate - walkStill), 0.0F, 1.0F);
-		return smooth(wt * gate);
+		// the other stances' own smoothed blends take it out continuously as they come in
+		float other = Mth.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()), 0.0F, 1.0F);
+		float sn = Mth.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
+		return smooth(wt * gate * (1.0F - other) * (1.0F - sn));
+	}
+
+	/**
+	 * The idle's own fade (s[7]): while one plays it is on and the idle is remembered; when it is cut short (the player
+	 * moves off, another stance, a pose) the remembered idle stays where it was and fades out over idleOut, instead of
+	 * vanishing in a frame. Sets kind / env / prog / flip to what is drawn (env times the fade).
+	 */
+	private static void fade(double[] s) {
+		if (hardOff) {
+			s[7] = 0.0;
+			s[8] = NONE;
+			kind = NONE;
+			env = 0.0F;
+			return;
+		}
+		if (kind != NONE) {
+			s[7] = Math.min(1.0, s[7] + frameDt / 0.15);
+			s[8] = kind;
+			s[9] = prog;
+			s[10] = flip ? 1.0 : 0.0;
+			s[11] = env;
+		} else {
+			s[7] = Math.max(0.0, s[7] - frameDt / Math.max(0.05F, idleOut));
+			if (s[7] > 0.0 && s[8] != NONE) {
+				kind = (int) s[8];
+				prog = (float) s[9];
+				flip = s[10] > 0.5;
+				env = (float) s[11];
+			} else {
+				s[8] = NONE;
+			}
+		}
+		env *= smooth((float) s[7]);
 	}
 
 	/**
@@ -271,6 +320,10 @@ public final class MaleIdleStance {
 				return;
 			}
 			k = 1 + Math.min(3, (int) (unit(h * 31 + 7) * 4.0));
+			// arms crossed need both hands empty at its start (decided once: it never turns into a look mid-way)
+			if (k == CROSS && s[12] == n && s[13] < 0.5) {
+				k = LOOK;
+			}
 			dur = duration(k, (float) unit(h * 13 + 5));
 			double start = unit(h * 29 + 11) * Math.max(0.0, slotLen - dur);
 			if (n * slotLen - ph + start < s[4] + stillLead) {
@@ -280,14 +333,26 @@ public final class MaleIdleStance {
 			if (f < 0.0F || f > 1.0F) {
 				return;
 			}
+			if (s[12] != n) {
+				// the idle's first frame: its hand choice is made now and kept to its end (a hand that takes an item later
+				// only eases its arm out)
+				s[12] = n;
+				s[13] = freeR && freeL ? 1.0 : 0.0;
+				if (k == CROSS && s[13] < 0.5) {
+					k = LOOK;
+					dur = duration(k, (float) unit(h * 13 + 5));
+					start = unit(h * 29 + 11) * Math.max(0.0, slotLen - dur);
+					f = (float) ((u - start) / dur);
+					if (f < 0.0F || f > 1.0F) {
+						return;
+					}
+				}
+			}
 			flip = (h & 1L) != 0;
 		}
 		// first person: only the weight shift's legs (apply() skips every arm and head part there)
 		if (k != SHIFT && firstPerson) {
 			return;
-		}
-		if (k == CROSS && !(freeR && freeL)) {
-			k = LOOK;
 		}
 		kind = k;
 		prog = f;

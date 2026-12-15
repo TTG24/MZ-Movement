@@ -29,6 +29,7 @@
 		"LocalPlayerNoclipMixin",
 		"PlayerNoclipPoseMixin",
 		"CameraCutsceneMixin",
+		"LevelExtractorPoseMixin",
 		"HudCutsceneMixin",
 		"PlayerModelCorpseMixin",
 		"GameRendererCutsceneHandMixin",

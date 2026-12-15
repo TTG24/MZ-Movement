@@ -47,8 +47,8 @@ public final class FigureIdleStance {
 	/** Slow breathing of the weight shift (fraction of hipShift) and its rate (radians per second). */
 	public static float shiftSway = 0.18F;
 	public static float shiftRate = 0.45F;
-	/** Blend rates (per second): easing in after the player stops, out when they move. */
-	public static float rateIn = 10.0F;
+	/** Blend rates (per second): easing in after the player stops (slow: it settles in), out when they move. */
+	public static float rateIn = 3.0F;
 	public static float rateOut = 25.0F;
 	/** Walk speed (state.walkAnimationSpeed) above which the stance is gone at once / below which it may build. */
 	public static float walkGate = 0.12F;
@@ -84,6 +84,8 @@ public final class FigureIdleStance {
 	public static float stretchChance = 0.4F;
 	/** How fast (per second) an arm leaves an idle when its hand takes an item (and returns when empty again). */
 	public static float armRate = 12.0F;
+	/** Seconds an idle cut short (the player moves off, another stance) takes to fade out, from where it was. */
+	public static float idleOut = 0.35F;
 
 	/** Debug (/tacticaledbg figidle): 0 = normal; 1-4 plays that idle on a loop for every figure player. */
 	public static int forceIdle = 0;
@@ -93,15 +95,20 @@ public final class FigureIdleStance {
 	private static final float LEG = 6.0F; // thigh and shin length (px)
 	private static final int NONE = 0, SHIFT = 1, HIP = 2, LOOK = 3, STRETCH = 4;
 
-	/** Per entity id: {weight, last nanos, last y, last motion nanos, world seconds when last not idle, right arm ok, left arm ok}. */
+	/**
+	 * Per entity id: {weight, last nanos, last y, last motion nanos, world seconds when last not idle, right arm ok, left arm ok,
+	 * idle fade, last idle's kind, progress, flip, envelope, slot its choices were made in, both hands free then, hand on
+	 * the right hip}.
+	 */
 	private static final Map<Integer, double[]> STATE = new HashMap<>();
 
 	/** The idle picked for the player being posed (render thread only): kind, 0..1 envelope, 0..1 progress, its side. */
 	private static int kind;
 	private static float env, prog;
 	private static boolean flip;
-	/** This frame's step (s) for the player being posed. */
+	/** This frame's step (s) for the player being posed; whether they are in a state no stance or idle shows in at all. */
 	private static float frameDt;
+	private static boolean hardOff;
 
 	private FigureIdleStance() {
 	}
@@ -124,7 +131,7 @@ public final class FigureIdleStance {
 		}
 		double[] s = entry(state);
 		float w = weight(state, t, s);
-		if (w <= 0.001F) {
+		if (w <= 0.001F && s[7] <= 0.0) {
 			return;
 		}
 		boolean rightMain = state.mainArm != HumanoidArm.LEFT;
@@ -134,6 +141,7 @@ public final class FigureIdleStance {
 		s[5] = ease(s[5], freeR ? 1.0 : 0.0, armRate * frameDt);
 		s[6] = ease(s[6], freeL ? 1.0 : 0.0, armRate * frameDt);
 		schedule(state, t, s, freeR, freeL);
+		fade(s);
 
 		float side = rightMain ? 1.0F : -1.0F;
 		float relax = 0.0F;
@@ -141,15 +149,18 @@ public final class FigureIdleStance {
 			side *= 1.0F - 2.0F * env;
 			relax = relaxKnee * env;
 		}
-		pose(state, model, w, side, relax);
+		if (w > 0.001F) {
+			pose(state, model, w, side, relax);
+		}
 
-		float iw = env * w;
+		// (env already carries the idle's fade: an idle cut short eases out from where it was, not with the legs' stance)
+		float iw = env;
 		if (iw <= 0.001F) {
 			return;
 		}
 		if (kind == HIP) {
-			// the weighted (main-hand) hip if that hand is empty, else the other
-			boolean right = rightMain ? freeR || !freeL : !(freeL || !freeR);
+			// the weighted (main-hand) hip if that hand is empty, else the other (picked as the idle started)
+			boolean right = s[14] > 0.5;
 			handOnHip(model, right, iw * (float) (right ? s[5] : s[6]));
 		} else if (kind == LOOK) {
 			look(model, iw, (float) Math.min(s[5], s[6]));
@@ -165,7 +176,7 @@ public final class FigureIdleStance {
 		}
 		double[] s = STATE.get(state.id);
 		if (s == null) {
-			s = new double[] { 0.0, now, state.y, now, worldSeconds(state), 1.0, 1.0 };
+			s = new double[] { 0.0, now, state.y, now, worldSeconds(state), 1.0, 1.0, 0.0, NONE, 0.0, 0.0, 0.0, Double.NaN, 0.0, 0.0 };
 			STATE.put(state.id, s);
 		}
 		return s;
@@ -186,12 +197,15 @@ public final class FigureIdleStance {
 			frameDt = dt;
 		}
 		float speed = state.walkAnimationSpeed;
-		boolean plain = t.tacticalMovement$getStance() == MovementStance.STANDING
+		// off at once only where the whole body is in another state; anything else eases it out (a crouch, prone or sneak
+		// fades it as its own blend comes in, a held pose as it blends in)
+		hardOff = TacticalPoseDebug.enabled || CustomPoses.isActive(state.id) || state.isPassenger || state.isFallFlying
+			|| state.isVisuallySwimming || state.isAutoSpinAttack || state.swimAmount > 0.01F || state.deathTime > 0.0F
+			|| (state.pose != null && state.pose != Pose.STANDING && state.pose != Pose.CROUCHING);
+		boolean plain = !hardOff && t.tacticalMovement$getStance() == MovementStance.STANDING
 			&& t.tacticalMovement$getProneBlend() < 0.001F && t.tacticalMovement$getCrouchBlend() < 0.001F
-			&& !TacticalPoseDebug.enabled && !CustomPoses.isActive(state.id)
-			&& !state.isCrouching && !state.isPassenger && !state.isFallFlying && !state.isVisuallySwimming
-			&& !state.isAutoSpinAttack && !state.isInWater && state.swimAmount <= 0.01F && state.deathTime <= 0.0F
-			&& (state.pose == null || state.pose == Pose.STANDING);
+			&& !state.isCrouching && !state.isInWater && (state.pose == null || state.pose == Pose.STANDING)
+			&& !FigurePoses.isActive(state.id);
 		// the stance may start building while the last of the walk fades (the gate below keeps it off the stride)
 		if (speed > walkGate) {
 			s[3] = now;
@@ -206,14 +220,50 @@ public final class FigureIdleStance {
 			float rate = target > wt ? rateIn : rateOut;
 			wt += (target - wt) * Math.min(1.0F, dt * rate);
 		}
-		if (!plain) {
-			wt = 0.0F; // never fight another stance
+		if (hardOff) {
+			wt = 0.0F;
 		}
 		s[0] = wt;
-		// gone at once as the legs start to walk (the walk speed ramps within a tick or two)
+		// gone as the legs start to walk (the walk speed ramps within a tick or two: the stride takes the legs over)
 		float gate = 1.0F - Mth.clamp((speed - walkStill) / (walkGate - walkStill), 0.0F, 1.0F);
+		// the other stances' own smoothed blends take it out continuously as they come in
+		float other = Mth.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()), 0.0F, 1.0F);
+		float sn = Mth.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
 		// smoothstep so it settles in and out softly
-		return smooth(wt * gate);
+		return smooth(wt * gate * (1.0F - other) * (1.0F - sn));
+	}
+
+	/**
+	 * The idle's own fade (s[7]): while one plays it is on and the idle is remembered; when it is cut short (the player
+	 * moves off, another stance, a pose) the remembered idle stays where it was and fades out over idleOut, instead of
+	 * vanishing in a frame. Sets kind / env / prog / flip to what is drawn (env times the fade).
+	 */
+	private static void fade(double[] s) {
+		if (hardOff) {
+			s[7] = 0.0;
+			s[8] = NONE;
+			kind = NONE;
+			env = 0.0F;
+			return;
+		}
+		if (kind != NONE) {
+			s[7] = Math.min(1.0, s[7] + frameDt / 0.15);
+			s[8] = kind;
+			s[9] = prog;
+			s[10] = flip ? 1.0 : 0.0;
+			s[11] = env;
+		} else {
+			s[7] = Math.max(0.0, s[7] - frameDt / Math.max(0.05F, idleOut));
+			if (s[7] > 0.0 && s[8] != NONE) {
+				kind = (int) s[8];
+				prog = (float) s[9];
+				flip = s[10] > 0.5;
+				env = (float) s[11];
+			} else {
+				s[8] = NONE;
+			}
+		}
+		env *= smooth((float) s[7]);
 	}
 
 	/**
@@ -244,6 +294,7 @@ public final class FigureIdleStance {
 				f = (float) (u / dur);
 			}
 			flip = false;
+			choose(state, s, Double.NaN, freeR, freeL);
 		} else {
 			double ph = unit(mix(state.id, Long.MIN_VALUE)) * slotLen;
 			double tt = gs + ph;
@@ -254,7 +305,8 @@ public final class FigureIdleStance {
 				return;
 			}
 			k = 1 + Math.min(2, (int) (unit(h * 31 + 7) * 3.0));
-			if (k == LOOK && freeR && freeL && unit(h * 17 + 3) < stretchChance) {
+			// a stretch needs both hands empty at its start (decided once: it never turns into a look mid-way)
+			if (k == LOOK && unit(h * 17 + 3) < stretchChance && s[12] == n && s[13] > 0.5) {
 				k = STRETCH;
 			}
 			dur = duration(k, (float) unit(h * 13 + 5));
@@ -266,18 +318,26 @@ public final class FigureIdleStance {
 			if (f < 0.0F || f > 1.0F) {
 				return;
 			}
+			if (s[12] != n) {
+				// the idle's first frame: its hand choices are made now and kept to its end (a hand that takes an item
+				// later only eases its arm out)
+				choose(state, s, n, freeR, freeL);
+				if (k == LOOK && s[13] > 0.5 && unit(h * 17 + 3) < stretchChance) {
+					k = STRETCH;
+					dur = duration(k, (float) unit(h * 13 + 5));
+					start = unit(h * 29 + 11) * Math.max(0.0, slotLen - dur);
+					f = (float) ((u - start) / dur);
+					if (f < 0.0F || f > 1.0F) {
+						return;
+					}
+				}
+			}
 			flip = (h & 1L) != 0;
 		}
-		// arm and head idles need a free hand (a hip) / are leg-free; never in the local player's own first-person view
+		// arm and head idles are leg-free; never in the local player's own first-person view
 		boolean fp = t.tacticalMovement$isLocalPlayer() && Minecraft.getInstance().options.getCameraType().isFirstPerson();
 		if (k != SHIFT && fp) {
 			return;
-		}
-		if (k == HIP && !freeR && !freeL) {
-			return;
-		}
-		if (k == STRETCH && !(freeR && freeL)) {
-			k = LOOK;
 		}
 		kind = k;
 		prog = f;
@@ -287,6 +347,14 @@ public final class FigureIdleStance {
 			case STRETCH -> envelope(f, 0.35F, 0.4F);
 			default -> 1.0F; // the look-around's own keys start and end at rest
 		};
+	}
+
+	/** Records the hand choices of the idle starting in slot n: both hands free (a stretch may play), which hip. */
+	private static void choose(AvatarRenderState state, double[] s, double n, boolean freeR, boolean freeL) {
+		boolean rightMain = state.mainArm != HumanoidArm.LEFT;
+		s[12] = n;
+		s[13] = freeR && freeL ? 1.0 : 0.0;
+		s[14] = (rightMain ? freeR || !freeL : !(freeL || !freeR)) ? 1.0 : 0.0;
 	}
 
 	private static float duration(int k, float r) {

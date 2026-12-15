@@ -114,14 +114,16 @@ public final class Figure {
 		Minecraft mc = Minecraft.getInstance();
 		// the dressing room's character (FigurePose.ID) is the local player too: it shows their Body pick live
 		boolean preview = state.id == com.mzcod.tacticalmovement.client.cosmetics.FigurePose.ID && mc.player != null;
-		boolean local = mc.player != null && (mc.player.getId() == state.id || preview);
+		// a mannequin wearing a player's profile (a mirror's image of them): that player's own figure, not one by skin alone
+		UUID mirrored = preview ? null : mirrored(mc, state.id);
+		boolean local = mc.player != null && (mc.player.getId() == state.id || preview || mc.player.getUUID().equals(mirrored));
 		if (!local && !FigureSizes.showOthers()) {
 			return null;
 		}
 		long now = System.nanoTime();
 		sweep(now);
 		Shape s = SHAPES.get(state.id);
-		UUID uuid = preview ? mc.player.getUUID() : s != null && s.uuid != null ? s.uuid : uuid(mc, state.id);
+		UUID uuid = preview ? mc.player.getUUID() : mirrored != null ? mirrored : s != null && s.uuid != null ? s.uuid : uuid(mc, state.id);
 		boolean slim = state.skin != null && state.skin.model() == PlayerModelType.SLIM;
 		FigureSizes.Size size = sizeFor(uuid, slim, local);
 		float muscle = size == null ? maleFor(uuid, slim, local) : Float.NaN;
@@ -170,6 +172,15 @@ public final class Figure {
 		}
 		Entity e = mc.level == null ? null : mc.level.getEntity(id);
 		return e == null ? null : e.getUUID();
+	}
+
+	/** The player a mannequin shows (its profile's id: Mirrora's mirror images wear the player's profile), else null. */
+	private static UUID mirrored(Minecraft mc, int id) {
+		if (mc.level == null || !(mc.level.getEntity(id) instanceof net.minecraft.world.entity.decoration.Mannequin man)) {
+			return null;
+		}
+		UUID u = man.getProfile().partialProfile().id();
+		return u == null || (u.getMostSignificantBits() == 0L && u.getLeastSignificantBits() == 0L) ? null : u;
 	}
 
 	private static void sweep(long now) {
