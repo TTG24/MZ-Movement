@@ -39,6 +39,19 @@ public final class PartMesh {
 
 		float back(float s, float row);
 
+		/** Whether shift() moves anything (so plain parts skip it). */
+		default boolean shifts() {
+			return false;
+		}
+
+		/** How far the skin at s (round the front: front = true, else round the back) and row is carried, after the heights:
+		 * out[0] along the surface (pixels, + as s grows), out[1] down the rows. The points move, and their texture with
+		 * them (the figure's bounce: the soft part and the skin over it move, not just the shape under a still skin). */
+		default void shift(float s, float row, boolean front, float[] out) {
+			out[0] = 0;
+			out[1] = 0;
+		}
+
 		/** Changes whenever the heights do (the figure's bounce, once a frame), so a built mesh can be reused until then. */
 		default int version() {
 			return 0;
@@ -112,6 +125,7 @@ public final class PartMesh {
 		this.hdz = new float[n];
 		this.arcLen = new float[ring + 1];
 		this.placed = new float[n * 6];
+		this.shiftRow = new float[ring];
 	}
 
 	private static float fixSize(float v) {
@@ -183,6 +197,9 @@ public final class PartMesh {
 	private float u0, v0, tw;
 	/** emitPlaced's mapped copy of one layer: x, y, z, nx, ny, nz per grid point. */
 	private final float[] placed;
+	/** pushHeights' scratch: one ring's shift down the rows, and the two shift() answers. */
+	private final float[] shiftRow;
+	private final float[] shiftF = new float[2], shiftB = new float[2];
 	private final float[] place6 = new float[6], capA = new float[6], capB = new float[6], capC = new float[6];
 
 	/** Signed pixels round the ring from point `centre` to point k (the shorter way round the perimeter, + in the ring's
@@ -377,6 +394,35 @@ public final class PartMesh {
 			int i = base + k;
 			px[i] += pushX[i];
 			pz[i] += pushZ[i];
+		}
+		if (!heights.shifts()) {
+			return;
+		}
+		// the skin carried along the surface (round the ring: the direction of growing s, which is growing k on the front
+		// and the back faces) and down the rows; directions taken from the pushed ring before anything moves
+		for (int k = 0; k < ring; k++) {
+			int i = base + k;
+			heights.shift(arc(k, frontCentre), row, true, shiftF);
+			heights.shift(arc(k, backCentre), row, false, shiftB);
+			float ds = shiftF[0] + shiftB[0], dr = shiftF[1] + shiftB[1];
+			if (!(ds != 0 || dr != 0) || !Float.isFinite(ds) || !Float.isFinite(dr)) {
+				pushX[i] = 0;
+				pushZ[i] = 0;
+				shiftRow[k] = 0;
+				continue;
+			}
+			int k0 = (k - 1 + ring) % ring, k1 = (k + 1) % ring;
+			float tx = px[base + k1] - px[base + k0], tz = pz[base + k1] - pz[base + k0];
+			float tl = (float) Math.sqrt(tx * tx + tz * tz);
+			pushX[i] = tl > 1e-9F ? tx / tl * ds : 0;
+			pushZ[i] = tl > 1e-9F ? tz / tl * ds : 0;
+			shiftRow[k] = dr;
+		}
+		for (int k = 0; k < ring; k++) {
+			int i = base + k;
+			px[i] += pushX[i];
+			pz[i] += pushZ[i];
+			py[i] += shiftRow[k];
 		}
 	}
 

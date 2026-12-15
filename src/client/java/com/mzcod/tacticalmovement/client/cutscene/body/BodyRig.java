@@ -223,8 +223,14 @@ public final class BodyRig {
 		p.hideArmL = !show[3];
 		p.hideLegR = !show[4];
 		p.hideLegL = !show[5];
-		draw(new Out(pose, vc, Vec3.ZERO, light, overlay, color), j, p,
-			new Look(show[6], show[7], show[8], show[9], show[10], show[11], false));
+		// a figure player's own skin gets the soft skin shading (Out.vertex)
+		softSkin = meshShape != null;
+		try {
+			draw(new Out(pose, vc, Vec3.ZERO, light, overlay, color), j, p,
+				new Look(show[6], show[7], show[8], show[9], show[10], show[11], false));
+		} finally {
+			softSkin = false;
+		}
 	}
 
 	/**
@@ -593,12 +599,14 @@ public final class BodyRig {
 		int wasDetail = detail;
 		humanBody = human;
 		detail = HIGH; // the first-person arm fills the screen
+		softSkin = human && textureHeight == 64;
 		try {
 			meshArm(new Out(pose, vc, Vec3.ZERO, light, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF, textureHeight), FP_JOINTS,
 				shapeLimb(limb(shoulder, elbow, hand, front), false), right, aw, offset, u0, v0, tw, mirror);
 		} finally {
 			humanBody = was;
 			detail = wasDetail;
+			softSkin = false;
 		}
 	}
 
@@ -786,8 +794,24 @@ public final class BodyRig {
 		/** A vertex already in the joints' space (the torso mesh's), texture in pixels. */
 		void vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz) {
 			Vector3f pos = pose.pose().transformPosition((float) (x - origin.x), (float) (y - origin.y), (float) (z - origin.z), SCRATCH_POS);
+			int c = color;
+			if (softSkin && textureHeight == 64) {
+				// soft skin: light wraps further round the body (the normal leans a little toward the light), and the side
+				// turned from it is warmer rather than just darker, as light through skin is
+				float lit = 0.6F * (Math.max(0, nx * LIGHT0[0] + ny * LIGHT0[1] + nz * LIGHT0[2])
+					+ Math.max(0, nx * LIGHT1[0] + ny * LIGHT1[1] + nz * LIGHT1[2])) + 0.4F;
+				float shade = 1 - Math.min(1, lit);
+				c = warm(color, shade);
+				float wx = nx + SKIN_WRAP * LIGHT_UP[0], wy = ny + SKIN_WRAP * LIGHT_UP[1], wz = nz + SKIN_WRAP * LIGHT_UP[2];
+				float wl = (float) Math.sqrt(wx * wx + wy * wy + wz * wz);
+				if (wl > 1e-6F) {
+					nx = wx / wl;
+					ny = wy / wl;
+					nz = wz / wl;
+				}
+			}
 			Vector3f nor = pose.transformNormal(nx, ny, nz, SCRATCH_NOR);
-			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
+			vc.addVertex(pos.x, pos.y, pos.z, c, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
 		}
 
 		void vertex(Vec3 w, float u, float v, Vec3 n) {
@@ -795,6 +819,31 @@ public final class BodyRig {
 			Vector3f nor = pose.transformNormal((float) n.x, (float) n.y, (float) n.z, new Vector3f());
 			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
 		}
+	}
+
+	/**
+	 * Soft skin shading, on while a figure player's own skin is drawn (drawPlayer with the mesh body, and the first-person
+	 * arm): Minecraft lights an entity from two fixed directions with a hard falloff, which on the smooth figure reads as
+	 * plastic. Leaning each normal SKIN_WRAP toward the lights' mean lets the light wrap round the curves, and the shadowed
+	 * side gets a warm tint (SKIN_WARM_G / _B: green and blue dimmed a little more than red) instead of only going grey: the
+	 * cheap stand-in for light passing through skin. Clothing (32-high textures) and other players are untouched.
+	 */
+	static boolean softSkin;
+	public static final float SKIN_WRAP = 0.35F, SKIN_WARM_G = 0.16F, SKIN_WARM_B = 0.28F;
+	/** Minecraft's two entity light directions (Lighting: (0.2, 1, -0.7) and (-0.2, 1, 0.7), normalised) and their mean. */
+	private static final float[] LIGHT0 = unit3(0.2F, 1F, -0.7F), LIGHT1 = unit3(-0.2F, 1F, 0.7F), LIGHT_UP = unit3(0F, 2F, 0F);
+
+	private static float[] unit3(float x, float y, float z) {
+		float l = (float) Math.sqrt(x * x + y * y + z * z);
+		return new float[] {x / l, y / l, z / l};
+	}
+
+	/** The colour (ARGB) warmed by `shade` 0..1: green and blue dimmed a little more than red where the skin is in shadow. */
+	private static int warm(int argb, float shade) {
+		int a = argb >>> 24, r = argb >> 16 & 0xFF, g = argb >> 8 & 0xFF, b = argb & 0xFF;
+		g = Math.round(g * (1 - SKIN_WARM_G * shade));
+		b = Math.round(b * (1 - SKIN_WARM_B * shade));
+		return a << 24 | r << 16 | g << 8 | b;
 	}
 
 	/** Scratch for Out.vertex (drawing is single-threaded). */

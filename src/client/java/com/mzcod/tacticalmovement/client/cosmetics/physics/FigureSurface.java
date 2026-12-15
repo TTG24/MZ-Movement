@@ -55,6 +55,66 @@ public final class FigureSurface {
 		return seat(right ? s + LEG_OFFSET : s - LEG_OFFSET, TORSO_ROWS + legRow, size, dx, dy, lift);
 	}
 
+	/** How far round each lobe the bounce carries the skin, as a multiple of the lobe's own size: the soft part moves most,
+	 * the skin round it a little less, easing to still. */
+	static final float SHIFT_SPREAD = 1.6F;
+	/** Over this many rows either side of the torso's bottom the seat's bounce eases to nothing: the torso's bottom ring and
+	 * the legs' top rings are one seam and must not move apart. */
+	static final float JOIN_FADE = 2.5F;
+
+	/**
+	 * How the bounce carries the skin over the front pair at s, row: out[0] along the surface (pixels, + as s grows), out[1]
+	 * down the rows. The skin itself moves (the mesh's points, their texture with them) by (dx, dy) at the middle of each
+	 * lobe, less further out, so the soft part bounces rather than its shape sliding under a still skin.
+	 */
+	public static void bustShift(float s, float row, float size, float dx, float dy, float[] out) {
+		pairShift(s, row, size, dx, dy, BUST_CX, BUST_CY, BUST_AX, BUST_AY_UP, BUST_AY_DOWN, false, out);
+	}
+
+	/** The same for the back pair (the seat), eased to nothing at the torso's bottom. */
+	public static void seatShift(float s, float row, float size, float dx, float dy, float[] out) {
+		pairShift(s, row, size, dx, dy, SEAT_CX, SEAT_CY, SEAT_AX, SEAT_AY_UP, SEAT_AY_DOWN, true, out);
+	}
+
+	/** The seat's shift carried on down a leg (as seatOnLeg), nothing on the leg's inner side. */
+	public static void seatShiftOnLeg(float s, float legRow, boolean right, float size, float dx, float dy, float[] out) {
+		out[0] = 0;
+		out[1] = 0;
+		if (!Float.isFinite(s) || !Float.isFinite(legRow) || (right ? s < -LEG_OFFSET - 1e-3F : s > LEG_OFFSET + 1e-3F)) {
+			return;
+		}
+		seatShift(right ? s + LEG_OFFSET : s - LEG_OFFSET, TORSO_ROWS + legRow, size, dx, dy, out);
+	}
+
+	private static void pairShift(float s, float row, float size, float dx, float dy, float cx, float cy, float ax, float ayUp,
+		float ayDown, boolean fadeAtJoin, float[] out) {
+		out[0] = 0;
+		out[1] = 0;
+		float sz = Float.isFinite(size) ? Math.max(0, Math.min(1, size)) : 0;
+		if (sz == 0 || !Float.isFinite(s) || !Float.isFinite(row)) {
+			return;
+		}
+		float ox = Float.isFinite(dx) ? Math.max(-OFFSET_LIMIT, Math.min(OFFSET_LIMIT, dx)) : 0;
+		float oy = Float.isFinite(dy) ? Math.max(-OFFSET_LIMIT, Math.min(OFFSET_LIMIT, dy)) : 0;
+		float f = Math.max(spread(s - cx, row - cy, ax, ayUp, ayDown), spread(s + cx, row - cy, ax, ayUp, ayDown));
+		if (fadeAtJoin) {
+			f *= smooth(Math.abs(row - TORSO_ROWS) / JOIN_FADE);
+		}
+		out[0] = ox * f;
+		out[1] = oy * f;
+	}
+
+	/** 1 at a lobe's middle, easing to 0 at SHIFT_SPREAD times its edge (smooth, so the skin never creases). */
+	private static float spread(float ds, float dr, float ax, float ayUp, float ayDown) {
+		float u = ds / (ax * SHIFT_SPREAD), v = dr / ((dr < 0 ? ayUp : ayDown) * SHIFT_SPREAD);
+		float r2 = u * u + v * v;
+		if (!(r2 < 1)) {
+			return 0;
+		}
+		float k = 1 - r2;
+		return k * k;
+	}
+
 	/** The tallest either pair stands at size 1 (with the bounce's largest lift). */
 	public static float maxHeight() {
 		return Math.max(BUST_HEIGHT, SEAT_HEIGHT) * LIFT_MAX;

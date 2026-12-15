@@ -174,6 +174,17 @@ public final class Figure {
 			}
 
 			@Override
+			public boolean shifts() {
+				return true;
+			}
+
+			@Override
+			public void shift(float s, float row, boolean front, float[] out) {
+				legL.shift(-s, row, front, out);
+				out[0] = -out[0];
+			}
+
+			@Override
 			public int version() {
 				return version;
 			}
@@ -221,16 +232,30 @@ public final class Figure {
 			jiggle.update(dt, px, py, pz, rx, ry, rz, ux, uy, uz, fx, fy, fz);
 		}
 
+		// The shape stays at rest (only its lift: how full it is) and the bounce moves the skin itself (shift): the soft
+		// part and the skin over and round it bounce together, texture and all.
 		@Override
 		public float front(float s, float row) {
-			return FigureSurface.bust(s, row, bust, jiggle.dx(FigureJiggle.Part.BUST), jiggle.dy(FigureJiggle.Part.BUST),
-				jiggle.lift(FigureJiggle.Part.BUST));
+			return FigureSurface.bust(s, row, bust, 0, 0, jiggle.lift(FigureJiggle.Part.BUST));
 		}
 
 		@Override
 		public float back(float s, float row) {
-			return FigureSurface.seat(s, row, hips, jiggle.dx(FigureJiggle.Part.SEAT), jiggle.dy(FigureJiggle.Part.SEAT),
-				jiggle.lift(FigureJiggle.Part.SEAT));
+			return FigureSurface.seat(s, row, hips, 0, 0, jiggle.lift(FigureJiggle.Part.SEAT));
+		}
+
+		@Override
+		public boolean shifts() {
+			return true;
+		}
+
+		@Override
+		public void shift(float s, float row, boolean front, float[] out) {
+			if (front) {
+				FigureSurface.bustShift(s, row, bust, jiggle.dx(FigureJiggle.Part.BUST), jiggle.dy(FigureJiggle.Part.BUST), out);
+			} else {
+				FigureSurface.seatShift(s, row, hips, jiggle.dx(FigureJiggle.Part.SEAT), jiggle.dy(FigureJiggle.Part.SEAT), out);
+			}
 		}
 
 		@Override
@@ -247,8 +272,23 @@ public final class Figure {
 
 				@Override
 				public float back(float s, float row) {
-					return FigureSurface.seatOnLeg(s, row, right, hips, jiggle.dx(FigureJiggle.Part.SEAT), jiggle.dy(FigureJiggle.Part.SEAT),
-						jiggle.lift(FigureJiggle.Part.SEAT));
+					return FigureSurface.seatOnLeg(s, row, right, hips, 0, 0, jiggle.lift(FigureJiggle.Part.SEAT));
+				}
+
+				@Override
+				public boolean shifts() {
+					return true;
+				}
+
+				@Override
+				public void shift(float s, float row, boolean front, float[] out) {
+					if (front) {
+						out[0] = 0;
+						out[1] = 0;
+					} else {
+						FigureSurface.seatShiftOnLeg(s, row, right, hips, jiggle.dx(FigureJiggle.Part.SEAT), jiggle.dy(FigureJiggle.Part.SEAT),
+							out);
+					}
 				}
 
 				@Override
