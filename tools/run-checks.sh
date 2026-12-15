@@ -36,3 +36,6 @@ for M in 0 0.5 1; do
 	echo "===== BodyPreview male, muscle $M"
 	"$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-male-$M" 1 1 male=$M | grep -E "^(clipping|posed|SEAM|THIN|pose (standing|walking|crouch |sprint))"
 done
+# the mesh zombie body (ZombieBody): every kind x animation x detail finite and within its boxes; sheets in build/zombie-preview
+echo "===== ZombiePreview (mesh zombie body)"
+bash tools/zombie-preview/run.sh build/zombie-preview 2>&1 | grep -E "^(check|CHECK|bench)"

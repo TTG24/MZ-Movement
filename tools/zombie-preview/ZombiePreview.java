@@ -90,8 +90,12 @@ public final class ZombiePreview {
 		looksSheet(root, out, gore, eyes, report);
 		bench(root, out, report);
 		benchParallel(BbModel.read(new FileReader(root + "/" + MODELS + "mz_zombie.bbmodel", StandardCharsets.UTF_8)), report);
+		boolean ok = check(root, report);
 		java.nio.file.Files.writeString(new File(out, "report.txt").toPath(), report.toString());
 		System.out.print(report);
+		if (!ok) {
+			System.exit(1);
+		}
 	}
 
 	/** The bones for one frame: {label, animation, seconds [, overlay animation, its share 0..1 (the claw)]}. */
@@ -232,6 +236,89 @@ public final class ZombiePreview {
 				java.util.Arrays.fill(t, 0);
 			}
 		}
+	}
+
+	/**
+	 * Every kind, every animation, a few times through each, every detail level: the mesh body must come out finite, with
+	 * both layers drawn, and every vertex within 6 pixels of the boxes it replaces (the boxes' own bounds as posed). Prints
+	 * the worst and fails (exit 1) on any NaN or anything further out.
+	 */
+	static boolean check(String root, StringBuilder report) throws Exception {
+		boolean ok = true;
+		int builds = 0;
+		float worst = 0;
+		String worstAt = "";
+		for (String model : new String[] {"zombie", "denizen", "giant", "screamer", "soldier"}) {
+			BbModel m = BbModel.read(new FileReader(root + "/" + MODELS + "mz_" + model + ".bbmodel", StandardCharsets.UTF_8));
+			ZombieBody body = new ZombieBody();
+			ZombieBody.Frame f = new ZombieBody.Frame();
+			f.wounds = true;
+			for (String anim : new java.util.TreeSet<>(m.animations.keySet())) {
+				BbModel.Animation a = m.animations.get(anim);
+				for (int k = 0; k < 4; k++) {
+					Matrix4f[] bones = pose(m, new String[] {"", anim, String.valueOf(a.length * k / 3.0F)});
+					float[] box = bounds(m, bones);
+					for (int level = 0; level < 3; level++) {
+						ZombieBody.Look look = new ZombieBody.Look();
+						look.detail = level;
+						look.jaw = k * 10;
+						look.female = k == 2 ? 0.2F : 0;
+						if (!body.build(m, bones, look, f)) {
+							report.append("CHECK FAIL ").append(model).append(": not built\n");
+							return false;
+						}
+						builds++;
+						for (int layer = 0; layer < 2; layer++) {
+							float[] d = f.data[layer];
+							for (int i = 0; i < f.count[layer]; i++) {
+								int o = i * ZombieBody.STRIDE;
+								for (int c = 0; c < 6; c++) {
+									if (!Float.isFinite(d[o + c])) {
+										report.append("CHECK FAIL ").append(model).append(' ').append(anim).append(": NaN\n");
+										return false;
+									}
+								}
+								float out = 0;
+								for (int c = 0; c < 3; c++) {
+									out = Math.max(out, Math.max(box[c] - d[o + c], d[o + c] - box[c + 3]));
+								}
+								if (out > worst) {
+									worst = out;
+									worstAt = model + " " + anim + " t" + k + " detail " + level;
+								}
+							}
+						}
+						if (f.count[0] == 0) {
+							ok = false;
+							report.append("CHECK FAIL ").append(model).append(' ').append(anim).append(": no skin\n");
+						}
+					}
+				}
+			}
+		}
+		ok &= worst <= 6;
+		report.append(String.format("check %s: %d builds, every vertex finite, furthest outside the boxes %.2f px (%s)%n", ok ? "OK" : "FAIL",
+			builds, worst, worstAt));
+		return ok;
+	}
+
+	/** The posed boxes' bounds (pixels): min x, y, z, max x, y, z. */
+	static float[] bounds(BbModel m, Matrix4f[] bones) {
+		float[] b = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+		Vector3f v = new Vector3f();
+		for (int i = 0; i < bones.length; i++) {
+			if (ZombieBody.hidden(bones[i])) {
+				continue;
+			}
+			for (BbModel.Cube c : m.bones.get(i).cubes) {
+				for (int k = 0; k < 8; k++) {
+					bones[i].transformPosition((k & 1) == 0 ? c.x0 : c.x1, (k & 2) == 0 ? c.y0 : c.y1, (k & 4) == 0 ? c.z0 : c.z1, v);
+					b[0] = Math.min(b[0], v.x); b[1] = Math.min(b[1], v.y); b[2] = Math.min(b[2], v.z);
+					b[3] = Math.max(b[3], v.x); b[4] = Math.max(b[4], v.y); b[5] = Math.max(b[5], v.z);
+				}
+			}
+		}
+		return b;
 	}
 
 	/** The same 30 zombies built the way the game does it (ZombieFigure.flush): all at once, over the common pool's threads. */
