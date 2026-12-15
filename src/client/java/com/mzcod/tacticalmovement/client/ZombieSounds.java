@@ -58,6 +58,8 @@ public final class ZombieSounds {
 			return true; // a dead zombie makes no sound
 		}
 		mc.getSoundManager().play(new Attached(sound.value(), source, volume, pitch, best, seed));
+		// the mesh zombie's jaw moves with its groan or scream
+		com.mzcod.tacticalmovement.client.zombie.ZombieMouth.voice(best.getId(), sound.value().location().toString());
 		return true;
 	}
 

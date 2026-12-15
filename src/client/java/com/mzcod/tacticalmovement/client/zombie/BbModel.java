@@ -26,6 +26,10 @@ public final class BbModel {
 	/** Face order: north, east, south, west, up, down. */
 	static final String[] FACES = {"north", "east", "south", "west", "up", "down"};
 
+	/** The boxes the mesh body draws in place of (see Cube.replaced): the body's own parts and the mouth's insides. */
+	static final java.util.Set<String> REPLACED = java.util.Set.of("abdomen", "chest", "skull", "hat", "palate", "skull_under", "jaw",
+		"jaw_hat", "mouth_floor", "arm", "forearm", "hand", "thigh", "shin", "foot");
+
 	public final List<Bone> bones = new ArrayList<>();
 	public final Map<String, Integer> boneIndex = new HashMap<>();
 	public final Map<String, Animation> animations = new HashMap<>();
@@ -50,6 +54,11 @@ public final class BbModel {
 	static final class Cube {
 		final float x0, y0, z0, x1, y1, z1;
 		final boolean glowing;
+		/** Its name in the model (abdomen, skull, jaw, arm, thigh, tooth_u0 ...). */
+		String name = "";
+		/** One of the body's own boxes (or the mouth's parts), which the mesh body (ZombieBody) draws in its place: left out
+		 * of the box drawing while the mesh body is on. Accessories (helmets, claws, the sac) and the eyes are not. */
+		boolean replaced;
 		/** Per face (FACES order): u0, v0, u1, v1; null when the face isn't drawn. */
 		final float[][] uv = new float[6][];
 		/** Per skin face, its own place on the wound atlas (u0, v0, u1, v1), shared with no other face; else null. */
@@ -274,6 +283,8 @@ public final class BbModel {
 		Cube c = new Cube(from.get(0).getAsFloat() - inf, from.get(1).getAsFloat() - inf, from.get(2).getAsFloat() - inf,
 			to.get(0).getAsFloat() + inf, to.get(1).getAsFloat() + inf, to.get(2).getAsFloat() + inf,
 			e.has("light_emission") && e.get("light_emission").getAsInt() > 0);
+		c.name = e.has("name") ? e.get("name").getAsString() : "";
+		c.replaced = REPLACED.contains(c.name) || c.name.startsWith("tooth_");
 		JsonObject faces = e.getAsJsonObject("faces");
 		for (int i = 0; i < 6; i++) {
 			JsonObject f = faces.has(FACES[i]) ? faces.getAsJsonObject(FACES[i]) : null;

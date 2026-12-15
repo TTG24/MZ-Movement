@@ -140,8 +140,14 @@ public final class ZombieKinds {
 		return BUS.get(entityId);
 	}
 
+	/** Debug (/tacticaledbg zombiefig kind): every zombie drawn as this kind ("none": an ordinary one); null = as it is. */
+	public static String debugKind;
+
 	/** The kind of the zombie with this entity id, or null for an ordinary one. */
 	public static String of(int entityId) {
+		if (debugKind != null) {
+			return debugKind.equals("none") ? null : debugKind;
+		}
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level != null) {
 			Entity e = mc.level.getEntity(entityId);

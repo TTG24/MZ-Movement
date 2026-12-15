@@ -91,6 +91,7 @@ public final class ZombieModel {
 				ANIMS.clear();
 				ZombieKinds.clear();
 				ZombieBurn.clear();
+				ZombieFigure.clear();
 				return;
 			}
 			if (mc.level.getGameTime() % 100 != 0) {
@@ -155,12 +156,15 @@ public final class ZombieModel {
 
 	/** The look (skin) of the zombie with this (server) entity id. */
 	public static Identifier skin(int entityId) {
-		int v = variant(entityId, LOOKS, 7) - 1;
+		int v = (debugLook > 0 && debugLook <= LOOKS ? debugLook : variant(entityId, LOOKS, 7)) - 1;
 		if (SKINS[v] == null) {
 			SKINS[v] = TacticalMovement.id("textures/entity/zombie_" + (v + 1) + ".png");
 		}
 		return SKINS[v];
 	}
+
+	/** Debug (/tacticaledbg zombiefig look): every ordinary zombie wears this look (1..LOOKS); 0 = its own. */
+	public static int debugLook;
 
 	/** Which of an animation's styles a zombie uses (1..count). Must match ZombieModelHook.variant on the server. */
 	static int variant(int entityId, int count, int salt) {
@@ -414,7 +418,7 @@ public final class ZombieModel {
 			&& z.distanceToSqr(state.x, state.y, state.z) < 4) {
 			DrawnZombies.record(id, m, skinFor(id, kind), bones, state.x, state.y, state.z, state.bodyRot, size);
 		}
-		emit(m, bones, state, id, skinFor(id, kind), wounds, poseStack, collector);
+		emit(m, bones, state, id, skinFor(id, kind), wounds, true, poseStack, collector);
 		poseStack.popPose();
 		return true;
 	}
@@ -433,7 +437,7 @@ public final class ZombieModel {
 		}
 		Matrix4f[] bones = corpseMatrices(m, corpse);
 		poseStack.pushPose();
-		emit(m, bones, state, corpse.source(), skinFor(corpse.source(), kind), wounds, poseStack, collector);
+		emit(m, bones, state, corpse.source(), skinFor(corpse.source(), kind), wounds, false, poseStack, collector);
 		poseStack.popPose();
 		return true;
 	}
@@ -468,14 +472,18 @@ public final class ZombieModel {
 		Matrix4f[] bones = matrices(m, pose);
 		poseStack.pushPose();
 		poseStack.mulPose(new Matrix4f().rotationY((float) Math.toRadians(180.0F - state.bodyRot)));
-		emit(m, bones, state, id, skinFor(id, kind), wounds, poseStack, collector);
+		emit(m, bones, state, id, skinFor(id, kind), wounds, false, poseStack, collector);
 		poseStack.popPose();
 		return true;
 	}
 
 	/** Emits the model's faces with the given bone matrices (pixels), from the pose stack's origin. */
 	private static void emit(BbModel m, Matrix4f[] bones, LivingEntityRenderState state, int id, Identifier skin, Identifier wounds,
-		PoseStack poseStack, SubmitNodeCollector collector) {
+		boolean live, PoseStack poseStack, SubmitNodeCollector collector) {
+		// the mesh body (ZombieFigure / ZombieBody) on the same bones; these boxes when it is off or can't
+		if (ZombieFigure.submit(m, bones, state, id, skin, wounds, live, poseStack, collector)) {
+			return;
+		}
 		int overlay = OverlayTexture.pack(OverlayTexture.u(0.0F), OverlayTexture.v(state.hasRedOverlay));
 		int light = state.lightCoords;
 		poseStack.scale(1 / 16.0F, 1 / 16.0F, 1 / 16.0F);
@@ -603,20 +611,7 @@ public final class ZombieModel {
 
 	/** Each bone's matrix (pixels, model space): parent * T(pivot + offset) * Rz * Ry * Rx * S * T(-pivot). */
 	private static Matrix4f[] matrices(BbModel m, float[] pose) {
-		Matrix4f[] out = new Matrix4f[m.bones.size()];
-		for (int i = 0; i < out.length; i++) {
-			BbModel.Bone b = m.bones.get(i);
-			int o = i * B;
-			Matrix4f local = new Matrix4f()
-				.translate(b.px + pose[o + 3], b.py + pose[o + 4], b.pz + pose[o + 5])
-				.rotateZ((float) Math.toRadians(pose[o + 2]))
-				.rotateY((float) Math.toRadians(pose[o + 1]))
-				.rotateX((float) Math.toRadians(pose[o]))
-				.scale(pose[o + 6], pose[o + 7], pose[o + 8])
-				.translate(-b.px, -b.py, -b.pz);
-			out[i] = b.parent >= 0 ? new Matrix4f(out[b.parent]).mul(local) : local;
-		}
-		return out;
+		return ZombieBody.matrices(m, pose);
 	}
 
 	// Corners of each face (FACES order) as seen from outside: top-left, top-right, bottom-right, bottom-left, picked from
@@ -641,6 +636,17 @@ public final class ZombieModel {
 
 	private static void draw(BbModel m, Matrix4f[] bones, PoseStack.Pose pose, VertexConsumer vc, int texture, boolean glowing,
 		int light, int overlay, int color) {
+		draw(m, bones, pose, vc, texture, glowing, light, overlay, color, false);
+	}
+
+	/** The wound atlas over the boxes (skipReplaced: only those the mesh body does not draw). */
+	static void drawWounds(BbModel m, Matrix4f[] bones, PoseStack.Pose pose, VertexConsumer vc, int light, int overlay, boolean skipReplaced) {
+		draw(m, bones, pose, vc, WOUNDS, false, light, overlay, 0xFFFFFFFF, skipReplaced);
+	}
+
+	/** The same; skipReplaced: leave out the boxes the mesh body draws in their place (BbModel.Cube.replaced). */
+	static void draw(BbModel m, Matrix4f[] bones, PoseStack.Pose pose, VertexConsumer vc, int texture, boolean glowing,
+		int light, int overlay, int color, boolean skipReplaced) {
 		float size = texture == WOUNDS ? BbModel.WOUND_ATLAS : texture < m.uvSize.length ? m.uvSize[texture] : 64;
 		Vector3f v = new Vector3f(), nrm = new Vector3f();
 		for (int i = 0; i < bones.length; i++) {
@@ -649,7 +655,7 @@ public final class ZombieModel {
 				continue; // scaled to nothing (a blown-off leg)
 			}
 			for (BbModel.Cube c : m.bones.get(i).cubes) {
-				if (c.glowing != glowing) {
+				if (c.glowing != glowing || skipReplaced && c.replaced) {
 					continue;
 				}
 				float[] xs = {c.x0, c.x1}, ys = {c.y0, c.y1}, zs = {c.z0, c.z1};
