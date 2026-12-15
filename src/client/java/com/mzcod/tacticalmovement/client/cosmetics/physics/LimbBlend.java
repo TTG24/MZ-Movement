@@ -71,11 +71,24 @@ public final class LimbBlend {
 		this.backStart = backStart;
 		this.backEnd = backEnd;
 		this.pivotRow = pivotRow;
+		// an arm's pivot can sit far from the shoulder socket (the tactical crouch's arms): eased down the arm that bends it;
+		// the shoulder's own blend takes it up there instead
+		this.settleRows = 0;
 		return this;
 	}
 
 	private final SectionMapper limb = new SectionMapper();
 	private final float[] limbOut = new float[6];
+	/**
+	 * Down to this row the limb's own top is eased onto the socket: the model can put a limb's pivot well away from where
+	 * the body's frame ends (sneaking moves the legs 4 pixels back under a lowered body), and taken up inside the short hip
+	 * zone that offset juts the top of the leg out under the stomach. Spread down the leg (all of it at the top, none from
+	 * this row on: the knee, the foot) it is a slight lean of the thigh, and the feet stay where the game puts them.
+	 */
+	public static final float SETTLE_ROWS = 8;
+	// how far the limb's own top is from the socket (blocks); eased away down to settleRows (0: not at all, the arms)
+	private float offX, offY, offZ, settleRows = SETTLE_ROWS;
+
 	// the pelvis frame at the leg's top: centre, right, up, front (unit)
 	private float cx, cy, cz, rx, ry, rz, ux, uy, uz, fx, fy, fz;
 	private float halfDepth = 2;
@@ -100,6 +113,13 @@ public final class LimbBlend {
 		fx = f[0]; fy = f[1]; fz = f[2];
 		this.halfDepth = Float.isFinite(halfDepth) && halfDepth > 0.1F ? halfDepth : 2;
 		limb.set(limbSections, n);
+		offX = offY = offZ = 0;
+		if (limbSections != null && n >= 1 && limbSections.length >= 3 && Float.isFinite(limbSections[0]) && Float.isFinite(limbSections[1])
+			&& Float.isFinite(limbSections[2])) {
+			offX = limbSections[0] - cx;
+			offY = limbSections[1] - cy;
+			offZ = limbSections[2] - cz;
+		}
 		turn(limbSections, n);
 	}
 
@@ -113,6 +133,7 @@ public final class LimbBlend {
 			return;
 		}
 		float[] lu = unit(sec[6], sec[7], sec[8], ux, uy, uz), lf0 = unit(sec[9], sec[10], sec[11], fx, fy, fz);
+
 		// the leg's frame made orthonormal (up exact), right = front x up as the pelvis's own (whose handedness we copy)
 		float d = lf0[0] * lu[0] + lf0[1] * lu[1] + lf0[2] * lu[2];
 		float[] lf = unit(lf0[0] - lu[0] * d, lf0[1] - lu[1] * d, lf0[2] - lu[2] * d, fx, fy, fz);
@@ -199,6 +220,13 @@ public final class LimbBlend {
 	/** Part-local point (x right, row down, z back; pixels) and normal to world position out[0..2] and unit normal out[3..5]. */
 	public void map(float x, float row, float z, float nx, float ny, float nz, float[] out) {
 		limb.map(x, row, z, nx, ny, nz, limbOut);
+		// the limb's top onto the socket, easing back to the limb's own place by SETTLE_ROWS
+		float settle = settleRows > 0 && Float.isFinite(row) ? row / settleRows : 1;
+		settle = settle < 0 ? 0 : (settle > 1 ? 1 : settle);
+		float keep = 1 - settle * settle * (3 - 2 * settle);
+		limbOut[0] -= offX * keep;
+		limbOut[1] -= offY * keep;
+		limbOut[2] -= offZ * keep;
 		float w = Float.isFinite(row) && Float.isFinite(z) ? weight(row, z) : 1;
 		// on the pelvis: the torso carried on straight down (rows below its bottom), x across, z back
 		float bx = cx + (rx * x - ux * row - fx * z) / 16F, by = cy + (ry * x - uy * row - fy * z) / 16F, bz = cz + (rz * x - uz * row - fz * z) / 16F;
