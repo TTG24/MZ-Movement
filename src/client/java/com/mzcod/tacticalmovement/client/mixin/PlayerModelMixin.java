@@ -176,6 +176,10 @@ public abstract class PlayerModelMixin {
 	private void tacticalMovement$customPose(AvatarRenderState state, CallbackInfo ci) {
 		// Female figure players: a ready stance at idle (weight 0 in any other stance, motion or custom pose)
 		com.mzcod.tacticalmovement.client.animation.FigureIdleStance.apply(state, (PlayerModel) (Object) this);
+		// Female figure players: a feminine walk / sprint (weight 0 in any other stance)
+		com.mzcod.tacticalmovement.client.animation.FigureLocomotion.apply(state, (PlayerModel) (Object) this);
+		// Female figure players: feminine sneak, tactical crouch and prone (weights from those stances' own blends)
+		com.mzcod.tacticalmovement.client.animation.FigureCrouchProne.apply(state, (PlayerModel) (Object) this);
 		com.mzcod.tacticalmovement.client.animation.CustomPoses.applyModel(state.id, (PlayerModel) (Object) this);
 		// Holding a MinecraftZombies gun: both arms on it, animated (GunAnim)
 		if (com.mzcod.tacticalmovement.client.animation.GunAnim.posed(state)) {
@@ -186,6 +190,8 @@ public abstract class PlayerModelMixin {
 		com.mzcod.tacticalmovement.client.animation.GunAnim.applyDrink(state, (PlayerModel) (Object) this);
 		// Cracking the knuckles (the gun is in the Pack-a-Punch): both arms up in front, hands laced and pushed out
 		com.mzcod.tacticalmovement.client.animation.GunAnim.applyCrack(state, (PlayerModel) (Object) this);
+		// Debug poses (/tacticaledbg pose): last, over everything while active (the arms take the pose, items stay in hand)
+		com.mzcod.tacticalmovement.client.animation.FigurePoses.apply(state, (PlayerModel) (Object) this);
 	}
 
 	// Last stand, layered on the prone pose: the gun arm is raised off the ground and aimed ahead, the support arm stays

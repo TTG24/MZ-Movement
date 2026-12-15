@@ -96,7 +96,67 @@ public final class BodyProfile {
 
 	/** One side's arm (right: the wearer's right arm): rounded, but the corners against the torso sharp at the shoulder. */
 	public static PartMesh.Profile arm(boolean human, boolean right) {
-		return joined(arm(human), right, human ? ARM_CORNER : 0);
+		PartMesh.Profile base = joined(arm(human), right, human ? ARM_CORNER : 0);
+		if (!human) {
+			return base;
+		}
+		return new PartMesh.Profile() {
+			public float width(float row) {
+				return base.width(row);
+			}
+
+			public float depth(float row) {
+				return base.depth(row);
+			}
+
+			public float corner(float row) {
+				return base.corner(row);
+			}
+
+			@Override
+			public float corner(float row, boolean cornerRight, boolean back) {
+				return base.corner(row, cornerRight, back);
+			}
+
+			@Override
+			public float domeRows() {
+				return ARM_DOME_ROWS;
+			}
+
+			@Override
+			public void dome(float c, float hw, float hd, float[] xz) {
+				armDome(c, hw, hd, xz, right);
+			}
+		};
+	}
+
+	/**
+	 * The figure's rounded shoulder (the arm's domed top, PartMesh.Profile.dome): the top edge curves over into the top cap
+	 * within ARM_DOME_ROWS rows. Without it the flat top cap met the sides at a hard box edge, which stood up as a sharp ridge
+	 * on the shoulder once the arm turned out of the leaned body (sneaking, the tactical crouch, an item held out): the
+	 * back-top edge, on the outside of that forward turn, most. So the outer side rounds by ARM_DOME_OUT of the arm's width,
+	 * the back top edge by up to ARM_DOME_BACK of its depth and the front one by ARM_DOME_FRONT (little: the front is the
+	 * inside of a forward reach, where a sloped top folds over itself as the rows below turn up into it), each easing toward
+	 * the body to ARM_DOME_INNER of that; the side against the body does not round, so the arm still lies flat on the chest.
+	 */
+	public static final float ARM_DOME_ROWS = 2.5F, ARM_DOME_OUT = 0.4F, ARM_DOME_BACK = 0.39F, ARM_DOME_FRONT = 0.08F, ARM_DOME_INNER = 0.27F;
+
+	/** The arm's dome (see ARM_DOME_ROWS) at share c on the cross-section point xz (in place) of the right (right = true) or
+	 * left arm, hw / hd the row's half-sizes: the width scaled toward the side against the body, the front and back halves'
+	 * depth scaled about the middle by amounts growing toward the outside. All scales, so the outline cannot fold. */
+	static void armDome(float c, float hw, float hd, float[] xz, boolean right) {
+		if (!(c > 0) || !(hw > 0) || !(hd > 0)) {
+			return;
+		}
+		c = Math.min(c, 1);
+		float s = right ? 1 : -1, x = xz[0] * s;
+		// 0 at the side against the body, 1 at the outer side
+		float t = (x + hw) / (2 * hw);
+		t = t < 0 ? 0 : (t > 1 ? 1 : t);
+		float fb = (ARM_DOME_INNER + (1 - ARM_DOME_INNER) * smooth(t)) * (xz[1] > 0 ? ARM_DOME_BACK : ARM_DOME_FRONT);
+		float keepW = 1 - ARM_DOME_OUT * c, keepD = 1 - 2 * fb * c;
+		xz[0] = (-hw + (x + hw) * keepW) * s;
+		xz[1] = xz[1] * keepD;
 	}
 
 	/** How round a leg is below its top (pixels of corner rounding: about three quarters of a round thigh / calf). */

@@ -618,6 +618,25 @@ public final class TacticalMovementClient implements ClientModInitializer {
 							send(ctx, "your figure: bust " + b + ", hips " + h + " (override, any skin; /tacticaledbg figure default to undo)");
 							return 1;
 						}))))
+				// /tacticaledbg pose <sit|sitopen|sitlean|back|stomach|kneel|kneel1 [left|right]> | off: a held pose on the ground
+				// (local player; moving, jumping or another stance ends it)
+				.then(com.mzcod.tacticalmovement.client.animation.FigurePoses.command())
+				// /tacticaledbg figidle <0-4> [phase 0-1]: debug, every figure player plays that idle on a loop (1 weight shift,
+				// 2 hand on hip, 3 look around, 4 stretch), or frozen at that point of it; 0 = the normal random idles
+				.then(ClientCommands.literal("figidle")
+					.then(ClientCommands.argument("kind", IntegerArgumentType.integer(0, 4)).executes(ctx -> {
+						com.mzcod.tacticalmovement.client.animation.FigureIdleStance.forceIdle = IntegerArgumentType.getInteger(ctx, "kind");
+						com.mzcod.tacticalmovement.client.animation.FigureIdleStance.forcePhase = -1.0F;
+						send(ctx, "figure idle: " + com.mzcod.tacticalmovement.client.animation.FigureIdleStance.forceIdle + " (0 = normal)");
+						return 1;
+					})
+						.then(ClientCommands.argument("phase", FloatArgumentType.floatArg(0.0F, 1.0F)).executes(ctx -> {
+							com.mzcod.tacticalmovement.client.animation.FigureIdleStance.forceIdle = IntegerArgumentType.getInteger(ctx, "kind");
+							com.mzcod.tacticalmovement.client.animation.FigureIdleStance.forcePhase = FloatArgumentType.getFloat(ctx, "phase");
+							send(ctx, "figure idle: " + com.mzcod.tacticalmovement.client.animation.FigureIdleStance.forceIdle + " frozen at "
+								+ com.mzcod.tacticalmovement.client.animation.FigureIdleStance.forcePhase);
+							return 1;
+						}))))
 				// /tacticaledbg joints on|off|default: limbs joined to the body (shoulders on the chest, hips under the pelvis)
 				// instead of hinged boxes. By default only figure players have them; on / off forces it for everyone (debug)
 				.then(ClientCommands.literal("joints")

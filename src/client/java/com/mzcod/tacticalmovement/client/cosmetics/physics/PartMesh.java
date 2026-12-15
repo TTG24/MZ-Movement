@@ -29,6 +29,20 @@ public final class PartMesh {
 		default float corner(float row, boolean right, boolean back) {
 			return corner(row);
 		}
+
+		/** Optional domed top: how many rows down the top edge's rounding reaches (0: none, the top edge a plain box edge,
+		 * as every part but the figure's arms). The arm's top cap otherwise meets its sides at a hard right angle, which
+		 * shows as a sharp box corner at the shoulder once the arm turns out of the leaned body (sneaking, crouching). */
+		default float domeRows() {
+			return 0;
+		}
+
+		/** With domeRows() > 0: moves the cross-section point xz (x, z pixels, in place) of a row near the top, drawing the
+		 * outline in by share c (0..1: 1 at the top row, easing on a quarter circle to 0 at domeRows(), so the top rounds
+		 * into the sides tangentially); hw, hd: the row's half-sizes. Must be a monotone map of the cross-section (a scale
+		 * along each axis, say), so the ring can never fold over itself. Default: unchanged. */
+		default void dome(float c, float hw, float hd, float[] xz) {
+		}
 	}
 
 	/** Optional heights pushed straight out (horizontally, in the row's plane) from the cross-section: s = pixels round the
@@ -260,6 +274,9 @@ public final class PartMesh {
 
 	/** Whether the last build had a profile (its corners may be sharp); a plain box keeps the plain diagonal corner pushes. */
 	private boolean shaped;
+	/** Whether the last build's top is domed (Profile.domeRows): the top cap's rim then takes its normals half from the
+	 * rounded sides, so the shading runs on over the cap instead of breaking at its rim. */
+	private boolean domed;
 
 	/**
 	 * Builds the mesh: each point of the box goes onto the profile's cross-section (the box point scaled to the row's width
@@ -274,6 +291,9 @@ public final class PartMesh {
 
 	public void build(Profile profile, Heights heights) {
 		this.shaped = profile != null;
+		float domeRows = profile == null ? 0F : profile.domeRows();
+		domeRows = domeRows > 0F && Float.isFinite(domeRows) ? Math.min(domeRows, length) : 0F;
+		this.domed = domeRows > 0F;
 		// the same profile as last time (a profile answers the same for the same row): its cross-section and directions as
 		// they were, exactly; heights only from here on
 		if (baseOk && profile == baseProfile) {
@@ -319,6 +339,9 @@ public final class PartMesh {
 				}
 				py[i] = row;
 			}
+			if (row < domeRows) {
+				dome(r, row, domeRows, profile, hw, hd);
+			}
 			// the directions for every row, sealed edge rows included (emit needs them again, heights or not)
 			pushDirs(r);
 			System.arraycopy(px, r * ring, baseX, r * ring, ring);
@@ -331,6 +354,26 @@ public final class PartMesh {
 		baseOk = true;
 		normals();
 		smoothNormals(NORMAL_SMOOTHING);
+	}
+
+	/**
+	 * The domed top (Profile.dome): each point of row r moved by the profile by share c of its full doming, c a quarter
+	 * circle in the rows (1 at the top, 0 with a vertical tangent at `rows`), so the sides curve over into the top cap.
+	 */
+	private void dome(int r, float row, float rows, Profile profile, float hw, float hd) {
+		float t = 1F - row / rows;
+		float c = 1F - (float) Math.sqrt(Math.max(0F, 1F - t * t));
+		int base = r * ring;
+		for (int k = 0; k < ring; k++) {
+			int i = base + k;
+			cs[0] = px[i];
+			cs[1] = pz[i];
+			profile.dome(c, hw, hd, cs);
+			if (Float.isFinite(cs[0]) && Float.isFinite(cs[1])) {
+				px[i] = cs[0];
+				pz[i] = cs[1];
+			}
+		}
 	}
 
 	/** One corner's rounding in pixels: NaN or nothing positive is 0 (sharp), and no corner rounds past half the thinner
@@ -706,15 +749,18 @@ public final class PartMesh {
 		float uc = uv2[0], vc = uv2[1];
 		placer.place(cx, ccy, cz, 0, upY, 0, capC);
 		int colC = cp != null ? cp.color() : 0;
+		boolean soft = top && domed;
 		layer(r * ring, r, offset, la);
-		placer.place(la[0], la[1], la[2], 0, upY, 0, capA);
+		rimNormal(r * ring, upY, soft);
+		placer.place(la[0], la[1], la[2], rim[0], rim[1], rim[2], capA);
 		int colA = cp != null ? cp.color() : 0;
 		capUv(top, la[0], la[2], uv2);
 		float ua = uv2[0], va = uv2[1];
 		for (int k = 0; k < ring; k++) {
 			int k1 = k + 1 == ring ? 0 : k + 1;
 			layer(r * ring + k1, r, offset, lb);
-			placer.place(lb[0], lb[1], lb[2], 0, upY, 0, capB);
+			rimNormal(r * ring + k1, upY, soft);
+			placer.place(lb[0], lb[1], lb[2], rim[0], rim[1], rim[2], capB);
 			int colB = cp != null ? cp.color() : 0;
 			capUv(top, lb[0], lb[2], uv2);
 			float ub = uv2[0], vb = uv2[1];
@@ -736,6 +782,29 @@ public final class PartMesh {
 		}
 	}
 
+	private final float[] rim = new float[3];
+
+	/** A cap's rim normal into rim: straight up / down, or on a domed top (soft) halfway to the side's own normal there. */
+	private void rimNormal(int i, float upY, boolean soft) {
+		if (!soft) {
+			rim[0] = 0;
+			rim[1] = upY;
+			rim[2] = 0;
+			return;
+		}
+		float x = nx[i], y = ny[i] + upY, z = nz[i];
+		float l = (float) Math.sqrt(x * x + y * y + z * z);
+		if (!(l > 1e-6F)) {
+			rim[0] = 0;
+			rim[1] = upY;
+			rim[2] = 0;
+			return;
+		}
+		rim[0] = x / l;
+		rim[1] = y / l;
+		rim[2] = z / l;
+	}
+
 	/** A cap over ring row r: a fan of quads from the ring to the centroid, textured like the box's top cap (u0+d .. u0+d+tw
 	 * across right to left, v0 back .. v0+d front) or bottom cap (u0+d+tw .. u0+d+2tw, v0 front .. v0+d back) face. */
 	private void cap(int r, float offset, Sink out) {
@@ -751,6 +820,7 @@ public final class PartMesh {
 		cx /= ring;
 		cz /= ring;
 		float ccy = cyRow + upY * offset;
+		boolean soft = top && domed;
 		for (int k = 0; k < ring; k++) {
 			int k1 = (k + 1) % ring;
 			// the cap starts exactly on this layer's own edge (so no gap opens round the rim), and only its centre stands
@@ -762,8 +832,10 @@ public final class PartMesh {
 			capUv(top, lb[0], lb[2], uv2);
 			float ub = uv2[0], vb = uv2[1];
 			capUv(top, cx, cz, uv2);
-			out.vertex(la[0], la[1], la[2], 0, upY, 0, ua, va);
-			out.vertex(lb[0], lb[1], lb[2], 0, upY, 0, ub, vb);
+			rimNormal(r * ring + k, upY, soft);
+			out.vertex(la[0], la[1], la[2], rim[0], rim[1], rim[2], ua, va);
+			rimNormal(r * ring + k1, upY, soft);
+			out.vertex(lb[0], lb[1], lb[2], rim[0], rim[1], rim[2], ub, vb);
 			out.vertex(cx, ccy, cz, 0, upY, 0, uv2[0], uv2[1]);
 			out.vertex(cx, ccy, cz, 0, upY, 0, uv2[0], uv2[1]);
 		}
