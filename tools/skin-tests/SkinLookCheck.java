@@ -18,10 +18,14 @@ import javax.imageio.ImageIO;
  *   zombie_6.png        male zombie: pale mottled head, blood
  *   zombie_7.png        male zombie: tan face, dark short hair
  *   zombie_8.png        male zombie: dark short hair, brown torso
- *   zombie_9.png        male zombie: mottled purple-grey
+ *   zombie_9.png        female zombie: long brown hair on the hat layer, print dress (zombie_skins.py Dress)
  *   zombie_10.png       male zombie: green mottled, blood
  *   zombie_11.png       male zombie: dark red mottled
  *   zombie_12.png       male zombie: tan face, dark short hair
+ *   zombie_13.png       female zombie: nurse, white cap on long blonde hair
+ *   zombie_14.png       female zombie: headscarf tied under the chin, auburn hair down the back
+ *   zombie_15.png       female zombie: bandana over dark hair to the shoulders
+ *   zombie_16.png       female zombie: long black hair to the waist, nightgown
  *   zombie_denizen.png  male zombie: grey mottled, exposed ribs
  *   zombie_eyes.png     not a character: two eye pixels on an otherwise empty skin
  *   zombie_giant.png    male zombie: green mottled
@@ -30,7 +34,7 @@ import javax.imageio.ImageIO;
  *   zombie_fx_dust.png  not a character: dust particle overlay
  *   zombie_fx_snow.png  not a character: snow particle overlay
  *   zombie_fx_wet.png   not a character: wet splash overlay
- * None of these reads as a female character, so every score below should be < 0.5.
+ * The female looks (FEMALE) must score >= 0.5, every other texture < 0.5.
  *
  * Usage: java -cp build/skin-tests SkinLookCheck [textureDir]
  */
@@ -41,6 +45,9 @@ public class SkinLookCheck {
     private static final int SHIRT = 0xff4060a0;
     private static final int LIP = 0xffc04050;
     private static final int EYE = 0xff202020;
+
+    private static final java.util.Set<String> FEMALE = java.util.Set.of(
+            "zombie_9.png", "zombie_13.png", "zombie_14.png", "zombie_15.png", "zombie_16.png");
 
     private static boolean failed = false;
 
@@ -62,6 +69,10 @@ public class SkinLookCheck {
         int[] slimLong = skin(true, true, true);
         int[] slimShort = skin(true, false, false);
         int[] wideLong = skin(false, true, false);
+        int[] wideNape = skin(false, false, false);
+        fill(wideNape, 64, 24, 31, 8, 15, HAIR); // short hair over the whole back of the head
+        fill(wideNape, 64, 0, 2, 8, 15, HAIR);   // and the back three columns of each side
+        fill(wideNape, 64, 21, 23, 8, 15, HAIR);
         int[] empty = new int[64 * 64];
         int[] legacy = new int[64 * 32];
         fill(legacy, 64, 0, 7, 8, 15, SKIN);
@@ -72,6 +83,7 @@ public class SkinLookCheck {
         float s3 = score(slimShort);
         expect("slim+short hair  0.3..0.6", s3 > 0.3f && s3 < 0.6f, s3);
         expect("wide+long hair   >= 0.4", score(wideLong) >= 0.4f, score(wideLong));
+        expect("wide+nape hair   < 0.5", score(wideNape) < 0.5f, score(wideNape));
         expect("empty skin       == 0", score(empty) == 0f, score(empty));
         float s6 = SkinLook.femaleScore(legacy, 64, 32);
         expect("64x32            no exception, 0..1", s6 >= 0f && s6 <= 1f, s6);
@@ -158,7 +170,12 @@ public class SkinLookCheck {
                     px[y * 64 + x] = img.getRGB(x, y);
                 }
             }
-            System.out.printf("%-22s %.2f slim=%s%n", n, score(px), SkinLook.slimArms(px, 64, 64));
+            float sc = score(px);
+            boolean female = FEMALE.contains(n);
+            boolean ok = female ? sc >= 0.5f : sc < 0.5f;
+            System.out.printf("%-22s %.2f slim=%s %s%s%n", n, sc, SkinLook.slimArms(px, 64, 64),
+                    female ? "female " : "", ok ? "" : "FAIL");
+            if (!ok) failed = true;
         }
     }
 }
