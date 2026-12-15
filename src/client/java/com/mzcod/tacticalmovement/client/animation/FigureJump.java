@@ -33,9 +33,9 @@ public final class FigureJump {
 	// ---- tuning (radians / seconds / model pixels) ----
 	/** In the air: the leading (off-hand) leg's thigh forward and knee bend; the trailing leg's thigh and knee. */
 	public static float leadThigh = -0.50F;
-	public static float leadKnee = 0.75F;
+	public static float leadKnee = 0.30F;
 	public static float trailThigh = 0.06F;
-	public static float trailKnee = 0.55F;
+	public static float trailKnee = 0.10F;
 	/** In the air: legs this far apart (each leg's zRot). */
 	public static float airSpread = 0.07F;
 	/** In the air: arms forward and out to the sides for balance. */

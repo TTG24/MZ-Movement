@@ -90,7 +90,7 @@ public abstract class PlayerLimbAnimMixin {
 		float s = Mth.sin(pos), c = Mth.cos(pos);
 		float breathe = Mth.sin(state.ageInTicks * 0.09F) * 0.03F;
 		// Knees: soft standing still; fold as the leg swings through, more and higher when sprinting
-		float knee = 0.9F * spd + 0.9F * sprint * spd;
+		float knee = (0.9F * spd + 0.9F * sprint * spd) * com.mzcod.tacticalmovement.client.animation.FigureLocomotion.kneeScale(state, sprint);
 		shinR.xRot += upright * (0.06F + Math.max(0.0F, s) * knee);
 		shinL.xRot += upright * (0.06F + Math.max(0.0F, -s) * knee);
 		// Elbows (the forearm coming up): a relaxed bend, more on the forward swing, pumping at ~70 deg sprinting

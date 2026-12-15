@@ -179,7 +179,8 @@ public final class FigureLocomotion {
 		// knees after this; predict its bend so the foot it leaves lowest is the one measured.
 		float upright = 1.0F - Mth.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()) * 3.0F, 0.0F, 1.0F);
 		float spd = Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
-		float knee = 0.9F * spd + 0.9F * t.tacticalMovement$getSprintBlend() * spd;
+		float knee = (0.9F * spd + 0.9F * t.tacticalMovement$getSprintBlend() * spd)
+			* kneeScale(state, t.tacticalMovement$getSprintBlend());
 		float kR = shinR.xRot + upright * (0.06F + Math.max(0.0F, swing) * knee);
 		float kL = shinL.xRot + upright * (0.06F + Math.max(0.0F, -swing) * knee);
 		float liftR = groundR - foot(md.rightLeg, kR), liftL = groundL - foot(md.leftLeg, kL);
@@ -223,4 +224,17 @@ public final class FigureLocomotion {
 		leg.x = body.x + rx * ca - ry * sa;
 		leg.y = body.y + rx * sa + ry * ca;
 	}
+
+	/** How much of the swing-through knee fold a female figure keeps (the rest of the player's gait is FigureLocomotion's):
+	 * a sprinting leg folded the shin right up toward the seat, which the user saw as the feet kicking up. At a walk most of
+	 * it stays; sprinting keeps FIGURE_SPRINT_KNEE. Everyone else keeps it all. */
+	public static final float FIGURE_SPRINT_KNEE = 0.35F;
+
+	public static float kneeScale(net.minecraft.client.renderer.entity.state.AvatarRenderState state, float sprint) {
+		if (!com.mzcod.tacticalmovement.client.cosmetics.physics.FigureKind.of(state).female()) {
+			return 1.0F;
+		}
+		return 1.0F - (1.0F - FIGURE_SPRINT_KNEE) * net.minecraft.util.Mth.clamp(sprint, 0.0F, 1.0F) - 0.15F * (1.0F - net.minecraft.util.Mth.clamp(sprint, 0.0F, 1.0F));
+	}
+
 }

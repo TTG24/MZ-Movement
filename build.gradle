@@ -25,6 +25,15 @@ loom {
 			sourceSet sourceSets.client
 		}
 	}
+
+	// The dev client (runClient only, never the released mod) opens without taking focus from whatever window is in
+	// front: SDL reads these hints from the environment (tests run it in the background while the user uses the PC)
+	runs {
+		client {
+			environmentVariable "SDL_WINDOW_ACTIVATE_WHEN_SHOWN", "0"
+			environmentVariable "SDL_WINDOW_ACTIVATE_WHEN_RAISED", "0"
+		}
+	}
 }
 
 dependencies {
