@@ -70,6 +70,18 @@ public final class PartMesh {
 		default int version() {
 			return 0;
 		}
+
+		/** Whether crease() gives anything (so other parts skip it). */
+		default boolean creases() {
+			return false;
+		}
+
+		/** How deep in a crease of the heights the point at s (round the front: front = true, else round the back) and row
+		 * is, 0..1 (the male body's grooves): kept per point with the build, for a soft shading term (ColorPlacer.crease).
+		 * The front's and the back's are added. */
+		default float crease(float s, float row, boolean front) {
+			return 0;
+		}
 	}
 
 	/** Receives the mesh's quads: 4 corners each (part-local pixels), their normals and texture pixels (u, v). */
@@ -86,6 +98,11 @@ public final class PartMesh {
 	 * ColorSink, emitPlaced works each point's colour out once with its place, and hands it to every corner. */
 	public interface ColorPlacer extends Placer {
 		int color();
+
+		/** The colour of a point `amount` (0..1, Heights.crease) deep in a crease: by default unchanged. */
+		default int crease(int color, float amount) {
+			return color;
+		}
 	}
 
 	/** A Sink that takes each vertex's colour (from a ColorPlacer) as well. */
@@ -234,6 +251,10 @@ public final class PartMesh {
 	private final float[] placed;
 	/** emitPlaced's colour per grid point (a ColorPlacer's), made on first use. */
 	private int[] placedColor;
+	/** Each grid point's crease (Heights.crease, 0..1) from the last build, when its heights have any (creased); made on
+	 * first use. */
+	private float[] crease;
+	private boolean creased;
 	/** emit's texture u per ring point k at the start (uA) and the end (uB, counted on k's own face) of quad k: the same for
 	 * every row, so worked out once a layer rather than once a quad. */
 	private final float[] uA, uB;
@@ -291,6 +312,10 @@ public final class PartMesh {
 
 	public void build(Profile profile, Heights heights) {
 		this.shaped = profile != null;
+		this.creased = heights != null && heights.creases();
+		if (creased && crease == null) {
+			crease = new float[px.length];
+		}
 		float domeRows = profile == null ? 0F : profile.domeRows();
 		domeRows = domeRows > 0F && Float.isFinite(domeRows) ? Math.min(domeRows, length) : 0F;
 		this.domed = domeRows > 0F;
@@ -474,6 +499,12 @@ public final class PartMesh {
 	private void pushHeights(int r, float row, Heights heights) {
 		int frontCentre = nFront / 2, backCentre = nFront + nSide + nFront / 2;
 		int base = r * ring;
+		if (creased) {
+			for (int k = 0; k < ring; k++) {
+				float c = heights.crease(arc(k, frontCentre), row, true) + heights.crease(arc(k, backCentre), row, false);
+				crease[base + k] = c > 0 ? Math.min(1F, c) : 0F; // (NaN: none)
+			}
+		}
 		for (int k = 0; k < ring; k++) {
 			int i = base + k;
 			float h = heights.front(arc(k, frontCentre), row) + heights.back(arc(k, backCentre), row);
@@ -604,6 +635,11 @@ public final class PartMesh {
 		out[2] = pz[i] + nz[i] * offset;
 	}
 
+	/** Grid point i's crease from the last build (Heights.crease, 0..1; 0 when its heights have none). */
+	public float crease(int i) {
+		return creased ? crease[i] : 0F;
+	}
+
 	public int ringSize() {
 		return ring;
 	}
@@ -695,7 +731,7 @@ public final class PartMesh {
 				placer.place(la[0], la[1], la[2], nx[i], ny[i], nz[i], place6);
 				System.arraycopy(place6, 0, m, i * 6, 6);
 				if (col != null) {
-					col[i] = cp.color();
+					col[i] = creased && crease[i] > 0 ? cp.crease(cp.color(), crease[i]) : cp.color();
 				}
 			}
 		}
