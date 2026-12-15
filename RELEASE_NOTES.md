@@ -1,6 +1,6 @@
 # MZ-Movement 1.10.0
 
-Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.19,
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.24,
 MZMovementPlugin 0.4.15 and Cosmetics 1.4.0.
 
 Cosmetic clothes and cloaks move as real cloth, and players can pick a smooth Male or Female body with their own
