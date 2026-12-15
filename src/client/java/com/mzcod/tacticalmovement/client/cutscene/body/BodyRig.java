@@ -236,7 +236,11 @@ public final class BodyRig {
 		boolean shirt = piece == com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.SHIRT;
 		// (the leggings texture paints the waist on the body part)
 		if (show[1] && piece != com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.SHOES) {
-			box(o, torso(j), 8, 4, 16, 16, inf);
+			if (meshShape != null) {
+				meshTorso(o, j, shirt ? SHIRT_OFFSET : PANTS_OFFSET, !joinLimbs, 16);
+			} else {
+				box(o, torso(j), 8, 4, 16, 16, inf);
+			}
 		}
 		if (shirt) {
 			Section[] armR = armSections(j, true);
@@ -314,69 +318,70 @@ public final class BodyRig {
 	 */
 	public static boolean humanBody;
 
-	/** The torso's width at row (share of its 8 pixels): narrowing from the shoulders to the waist (row 7.5), out to the hips. */
+	/** The torso's width at row (share of its 8 pixels): BodyProfile's, in human mode. */
 	public static float waistWidth(float row) {
-		if (!humanBody) {
-			return 1;
-		}
-		return 1 - 0.14F * bell(row, 7.5F, 4.5F) + 0.06F * smooth((row - 8.5F) / 3);
+		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.width(row, humanBody);
 	}
 
 	/** The torso's depth at row (share of its 4 pixels). */
 	public static float waistDepth(float row) {
-		if (!humanBody) {
-			return 1;
-		}
-		return 1 - 0.07F * bell(row, 7.5F, 4.5F) + 0.04F * smooth((row - 8.5F) / 3);
+		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.depth(row, humanBody);
 	}
 
-	/** How much wider the hips are than the box (the torso's width at its bottom row), which the legs' tops match. */
+	/** How much wider the hips are than the box, which the legs' tops match. */
 	public static float hipWidth() {
-		return waistWidth(12);
+		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.hipWidth(humanBody);
 	}
 
-	/** A leg's width at row down it (share of 4 pixels): the hips' width at the top, the thigh tapering to the knee (6), the
-	 * calf, a slim ankle. */
 	private static float legWidth(float row) {
-		return profile(row, new float[] {0, hipWidth(), 3, 1.0F, 6, 0.9F, 8, 0.95F, 12, 0.8F});
+		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.legWidth(row, humanBody);
 	}
 
 	private static float legDepth(float row) {
-		return profile(row, new float[] {0, waistDepth(12), 3, 1.0F, 6, 0.9F, 8, 1.0F, 12, 0.85F});
+		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.legDepth(row, humanBody);
 	}
 
-	/** An arm's width at row down it: tapering from the shoulder to the wrist. */
 	private static float armWidth(float row) {
-		return profile(row, new float[] {0, 1.0F, 6, 0.9F, 12, 0.85F});
+		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.armWidth(row, humanBody);
 	}
 
-	/** Piecewise smooth (smoothstep between the given rows) through (row, value) pairs. */
-	private static float profile(float row, float[] rv) {
-		if (row <= rv[0]) {
-			return rv[1];
-		}
-		for (int i = 2; i < rv.length; i += 2) {
-			if (row <= rv[i]) {
-				float t = (row - rv[i - 2]) / (rv[i] - rv[i - 2]);
-				return rv[i - 1] + (rv[i + 1] - rv[i - 1]) * t * t * (3 - 2 * t);
-			}
-		}
-		return rv[rv.length - 1];
+	/**
+	 * When set, the torso (skin, its outer layer, and the torso of a shirt or pants) is drawn from one TorsoMesh with this
+	 * shape (the debug figure's player: PlayerRig and GarmentPhysics set it around their draws), each layer the same mesh
+	 * pushed out a fixed amount along its normals, so no layer can cross another.
+	 */
+	public static com.mzcod.tacticalmovement.client.cosmetics.physics.TorsoMesh.Shape meshShape;
+	/** How far out (pixels) each layer of the torso mesh is drawn: the skin's outer layer, pants, a shirt. */
+	public static final float JACKET_OFFSET = 0.25F, PANTS_OFFSET = 0.5F, SHIRT_OFFSET = 0.75F;
+	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.TorsoMesh MESH = new com.mzcod.tacticalmovement.client.cosmetics.physics.TorsoMesh();
+
+	/**
+	 * One layer of the torso mesh (offset pixels out), mapped onto the posed torso: each row's frame is the torso's, between
+	 * the neck, the middle of the spine and the pelvis (so a bend or a lean carries the mesh with it). v0: the texture's
+	 * torso origin row (16; the skin's outer layer 32), the mesh's v being in the box layout from 16.
+	 */
+	private static void meshTorso(Out o, Joints j, float offset, boolean bottomCap, float v0) {
+		MESH.build(meshShape, humanBody);
+		Vec3 top = j.torsoTop != null ? j.torsoTop : j.neck;
+		float dv = v0 - 16;
+		MESH.emit(offset, bottomCap, (x, row, z, nx, ny, nz, u, v) -> {
+			boolean upper = row <= 6;
+			double t = Math.max(0, Math.min(1, upper ? row / 6.0 : (row - 6) / 6.0));
+			Vec3 c = upper ? top.lerp(j.mid, t) : j.mid.lerp(j.pelvis, t);
+			Vec3 r = (upper ? j.cR.lerp(j.mR, t) : j.mR.lerp(j.pR, t)).normalize();
+			Vec3 up = (upper ? j.cU.lerp(j.mU, t) : j.mU.lerp(j.pU, t)).normalize();
+			Vec3 f = (upper ? j.cF.lerp(j.mF, t) : j.mF.lerp(j.pF, t)).normalize();
+			// x along the right, the row's own offset from its clamped frame down the spine, z toward the back (against front)
+			double rowOff = row - (upper ? Math.max(0, Math.min(6, row)) : Math.max(6, Math.min(12, row)));
+			Vec3 w = c.add(r.scale(x / 16.0)).add(up.scale(-rowOff / 16.0)).add(f.scale(-z / 16.0));
+			Vec3 n = r.scale(nx).add(up.scale(-ny)).add(f.scale(-nz));
+			o.vertex((float) w.x, (float) w.y, (float) w.z, u, v + dv, (float) n.x, (float) n.y, (float) n.z);
+		});
 	}
 
-	/** 1 at centre, easing (cos^2) to 0 by reach either side. */
-	private static float bell(float row, float centre, float reach) {
-		float t = Math.abs(row - centre) / reach;
-		if (!(t < 1)) {
-			return 0;
-		}
-		float c = (float) Math.cos(Math.PI / 2 * t);
-		return c * c;
-	}
-
-	private static float smooth(float t) {
-		t = t < 0 ? 0 : (t > 1 ? 1 : t);
-		return t * t * (3 - 2 * t);
+	/** One layer of the torso mesh into a clothing buffer (64 x 32 texture), for GarmentPhysics. */
+	public static void drawMeshLayer(PoseStack.Pose pose, VertexConsumer vc, Joints j, float offset, int light, int overlay, int color) {
+		meshTorso(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, offset, !joinLimbs, 16);
 	}
 
 	/** A limb's sections with their width and depth scaled by row (human mode), so the boxes and the clothing take its shape. */
@@ -453,6 +458,13 @@ public final class BodyRig {
 			this(pose, vc, origin, light, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF);
 		}
 
+		/** A vertex already in the joints' space (the torso mesh's), texture in pixels. */
+		void vertex(float x, float y, float z, float u, float v, float nx, float ny, float nz) {
+			Vector3f pos = pose.pose().transformPosition((float) (x - origin.x), (float) (y - origin.y), (float) (z - origin.z), new Vector3f());
+			Vector3f nor = pose.transformNormal(nx, ny, nz, new Vector3f());
+			vc.addVertex(pos.x, pos.y, pos.z, color, u / 64.0F, v / textureHeight, overlay, light, nor.x, nor.y, nor.z);
+		}
+
 		void vertex(Vec3 w, float u, float v, Vec3 n) {
 			Vector3f pos = pose.pose().transformPosition((float) (w.x - origin.x), (float) (w.y - origin.y), (float) (w.z - origin.z), new Vector3f());
 			Vector3f nor = pose.transformNormal((float) n.x, (float) n.y, (float) n.z, new Vector3f());
@@ -477,9 +489,17 @@ public final class BodyRig {
 		Section[] torso = torso(j);
 		// the torso's bottom joins the legs when the limbs are joined: no cap there
 		if (!p.hideBody) {
-			box(o, torso, 8, 8, 4, 16, 16, -torsoInset, true, !joinLimbs);
-			if (s.jacket() && torsoInset == 0) {
-				box(o, torso, 8, 8, 4, 16, 32, 0.25F, true, !joinLimbs);
+			if (meshShape != null) {
+				// the figure's torso: one mesh for the skin and every layer over it (TorsoMesh)
+				meshTorso(o, j, 0, !joinLimbs, 16);
+				if (s.jacket()) {
+					meshTorso(o, j, JACKET_OFFSET, !joinLimbs, 32);
+				}
+			} else {
+				box(o, torso, 8, 8, 4, 16, 16, -torsoInset, true, !joinLimbs);
+				if (s.jacket() && torsoInset == 0) {
+					box(o, torso, 8, 8, 4, 16, 32, 0.25F, true, !joinLimbs);
+				}
 			}
 		}
 		if (!p.hideHead) {

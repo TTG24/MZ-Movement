@@ -63,23 +63,21 @@ public final class Figure {
 			JIGGLE.lift(FigureJiggle.Part.SEAT));
 	}
 
-	/**
-	 * Where a point of the torso's surface goes with the figure (pixels; x toward the wearer's right, row down, z toward
-	 * the back), with this frame's bounce: the bust (FigureLobes.BUST) on the front and the seat (FigureLobes.SEAT) on the
-	 * back, both round and wrapping onto the torso's sides. Points neither reaches come back exactly unchanged.
-	 */
-	public static void body(float x, float row, float z, float[] out) {
-		out[0] = x;
-		out[1] = row;
-		out[2] = z;
-		if (!on) {
-			return;
+	/** The figure as heights on the torso's surface (FigureSurface), with this frame's bounce: what the torso mesh is
+	 * built from. */
+	public static final TorsoMesh.Shape SURFACE = new TorsoMesh.Shape() {
+		@Override
+		public float front(float s, float row) {
+			return on ? FigureSurface.bust(s, row, bust, JIGGLE.dx(FigureJiggle.Part.BUST), JIGGLE.dy(FigureJiggle.Part.BUST),
+				JIGGLE.lift(FigureJiggle.Part.BUST)) : 0;
 		}
-		FigureLobes.BUST.add(x, row, z, bust, JIGGLE.dx(FigureJiggle.Part.BUST), JIGGLE.dy(FigureJiggle.Part.BUST),
-			JIGGLE.lift(FigureJiggle.Part.BUST), out);
-		FigureLobes.SEAT.add(x, row, z, hips, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
-			JIGGLE.lift(FigureJiggle.Part.SEAT), out);
-	}
+
+		@Override
+		public float back(float s, float row) {
+			return on ? FigureSurface.seat(s, row, hips, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
+				JIGGLE.lift(FigureJiggle.Part.SEAT)) : 0;
+		}
+	};
 
 	/** Whether the figure is on (bust or hips above 0). */
 	public static boolean hasFigure() {

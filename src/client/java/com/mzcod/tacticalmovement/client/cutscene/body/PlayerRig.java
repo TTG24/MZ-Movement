@@ -104,9 +104,15 @@ public final class PlayerRig {
 			m.hat.visible, m.jacket.visible, m.rightSleeve.visible, m.leftSleeve.visible, m.rightPants.visible, m.leftPants.visible};
 		if (m instanceof com.mzcod.tacticalmovement.client.cosmetics.ClothingModel clothing) {
 			// in the world shirts and pants are cloth (cosmetics.physics); elsewhere, and shoes, the rigid garment
-			if (!com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.draw(poseStack.last(), vc, j, show, clothing, light, overlay,
-				color)) {
-				BodyRig.drawClothing(poseStack.last(), vc, j, show, clothing.piece(), light, overlay, color);
+			net.minecraft.client.renderer.entity.state.AvatarRenderState worn = clothing.posedFor();
+			BodyRig.meshShape = figureShape(worn);
+			try {
+				if (!com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.draw(poseStack.last(), vc, j, show, clothing, light,
+					overlay, color)) {
+					BodyRig.drawClothing(poseStack.last(), vc, j, show, clothing.piece(), light, overlay, color);
+				}
+			} finally {
+				BodyRig.meshShape = null;
 			}
 		} else {
 			// Under a cloth shirt or pants the skin (and its outer layer) would poke through the cloth wherever the cloth lags
@@ -116,14 +122,27 @@ public final class PlayerRig {
 			boolean pants = state != null && com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.wearsCloth(state, false);
 			BodyRig.torsoInset = shirt || pants ? UNDER_CLOTH_INSET : 0;
 			BodyRig.legInset = pants ? UNDER_CLOTH_INSET : 0;
+			// the figure's torso is one mesh with its clothing layers (the inset is for the box torso only)
+			BodyRig.meshShape = figureShape(state);
 			try {
 				BodyRig.drawPlayer(poseStack.last(), vc, j, show, light, overlay, color);
 			} finally {
 				BodyRig.torsoInset = 0;
 				BodyRig.legInset = 0;
+				BodyRig.meshShape = null;
 			}
 		}
 		return true;
+	}
+
+	/** The debug figure's shape for this player's torso mesh, or null (no figure: the box torso). */
+	private static com.mzcod.tacticalmovement.client.cosmetics.physics.TorsoMesh.Shape figureShape(
+		net.minecraft.client.renderer.entity.state.AvatarRenderState state) {
+		if (state == null || !com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.active(state.id)
+			|| !com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.hasFigure()) {
+			return null;
+		}
+		return com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.SURFACE;
 	}
 
 	/** How bent the first-person arms' elbows are (radians; set by the first-person hand code before it draws them). */

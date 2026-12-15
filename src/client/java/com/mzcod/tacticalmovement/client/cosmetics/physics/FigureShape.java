@@ -52,8 +52,6 @@ public final class FigureShape {
 
 	/** The seat's peak (pixels at size 1, lift 1): FigureSeat's cheeks, for maxBump. */
 	private static final float SEAT_HEIGHT = 2.5f;
-	/** Scratch for FigureSeat.displace (drawing is single-threaded). */
-	private static final float[] SEAT_OUT = new float[3];
 
 	/** Half-width of the torso face and its row span; a lobe is clipped to exactly nothing outside this box. */
 	private static final float FACE_HALF_X = 4.0f;
@@ -124,24 +122,10 @@ public final class FigureShape {
 			return 0f;
 		}
 
-		// Both are 3D pairs of lobes (FigureLobes: round, wrapping onto the torso's sides, settled by gravity); on a face this
-		// is how far its surface stands out along the face's normal.
-		if (face == Face.FRONT) {
-			if (b == 0f) {
-				return 0f; // the bust is the only thing on the front
-			}
-			SEAT_OUT[0] = vx;
-			SEAT_OUT[1] = vy;
-			SEAT_OUT[2] = -2f;
-			FigureLobes.BUST.add(vx, vy, -2f, b, bustDx, bustDy, bustLift, SEAT_OUT);
-			float out = -SEAT_OUT[2] - 2f;
-			return Float.isFinite(out) && out > 0f ? out : 0f;
-		}
-		if (h == 0f) {
-			return 0f; // the seat is the only thing on the back
-		}
-		FigureSeat.displace(vx, vy, 2f, h, seatDx, seatDy, seatLift, SEAT_OUT);
-		float out = SEAT_OUT[2] - 2f;
+		// Both are heights on the torso's surface (FigureSurface, what the torso mesh is built from): on the front s runs
+		// toward the wearer's left (-x), on the back toward the right (+x).
+		float out = face == Face.FRONT ? FigureSurface.bust(-vx, vy, b, bustDx, bustDy, bustLift)
+			: FigureSurface.seat(vx, vy, h, seatDx, seatDy, seatLift);
 		return Float.isFinite(out) && out > 0f ? out : 0f;
 	}
 
@@ -169,8 +153,8 @@ public final class FigureShape {
 	 * lift the physics may reach (LIFT_MAX), because lift is not an argument here. 0 when both sizes are 0.
 	 */
 	public static float maxBump(float bust, float hips) {
-		float peakBust = saneSize(bust) * FigureLobes.BUST.peak();
-		float peakSeat = saneSize(hips) * FigureLobes.SEAT.peak();
+		float peakBust = saneSize(bust) * FigureSurface.BUST_HEIGHT;
+		float peakSeat = saneSize(hips) * FigureSurface.SEAT_HEIGHT;
 		return Math.max(peakBust, peakSeat) * LIFT_MAX;
 	}
 

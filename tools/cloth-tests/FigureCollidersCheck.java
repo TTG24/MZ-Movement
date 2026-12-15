@@ -2,6 +2,7 @@ import com.mzcod.tacticalmovement.client.cosmetics.physics.ClothColliders;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.ClothSim;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.FigureColliders;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.FigureShape;
+import com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface;
 
 import java.lang.reflect.Field;
 
@@ -295,8 +296,8 @@ public class FigureCollidersCheck {
 		m[8] = S;   // col2 = S * (1, 0, 0): local +z goes to world +x
 		m[15] = 1;
 		float b = FigureShape.bump(FigureShape.Face.BACK, -1.85f, 9.9f, 0, 1, 0, 0, 1, 0, 0, 1);
-		if (Math.abs(b - 2.5f) > 0.1f) {
-			throw new AssertionError("rotatedMatrixTransforms: expected the seat peak at 2.5, got " + b);
+		if (Math.abs(b - FigureSurface.seat(1.85f, 9.9f, 1, 0, 0, 1)) > 0.05f) {
+			throw new AssertionError("rotatedMatrixTransforms: expected the seat at its peak, got " + b);
 		}
 		float[][] pts = { { 1.85f, 9.9f, 2 + b }, { 1.85f, 9.9f, 2 + b - 0.35f } };
 		float[][] fin = collide(m, 0, 1, 0, 0, 1, 0, 0, 1, pts);

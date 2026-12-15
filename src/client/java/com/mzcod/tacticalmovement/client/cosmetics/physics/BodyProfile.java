@@ -1,0 +1,114 @@
+package com.mzcod.tacticalmovement.client.cosmetics.physics;
+
+/**
+ * The human body's proportions for /tacticaledbg human, after the owner's reference (a realistic female figure): the torso
+ * an hourglass (shoulders, a narrower waist, hips a little wider than the box) with softly rounded corners, the legs as
+ * wide as the hips at the top and shaped thigh, knee, calf and ankle, the arms tapering to the wrist. Pure Java: BodyRig
+ * draws the limbs from it, TorsoMesh the torso, and the offline previews (tools/body-preview) both.
+ */
+public final class BodyProfile {
+	private BodyProfile() {
+	}
+
+	/** The torso's width at row (share of its 8 pixels): narrowing from the shoulders to the waist (row 7.5), out to the hips. */
+	public static float width(float row, boolean human) {
+		if (!human) {
+			return 1;
+		}
+		return 1 - 0.14F * bell(row, 7.5F, 4.5F) + 0.06F * smooth((row - 8.5F) / 3);
+	}
+
+	/** The torso's depth at row (share of its 4 pixels). */
+	public static float depth(float row, boolean human) {
+		if (!human) {
+			return 1;
+		}
+		return 1 - 0.07F * bell(row, 7.5F, 4.5F) + 0.04F * smooth((row - 8.5F) / 3);
+	}
+
+	/** How much the torso's corners are rounded (pixels) in human mode: soft, so the skin's pixels stay where they were. */
+	public static final float CORNER = 0.8F;
+
+	/**
+	 * Where the box point (x across -4..4, z deep -2..2) at row goes on the profile's cross-section: scaled to the row's width
+	 * and depth and, in human mode, with its corners rounded (a point within CORNER of a corner slides onto the arc, keeping its
+	 * share of the way along each face). out = {x, z}.
+	 */
+	public static void crossSection(float x, float z, float row, boolean human, float[] out) {
+		float hw = 4 * width(row, human), hd = 2 * depth(row, human);
+		float sx = x / 4 * hw, sz = z / 2 * hd;
+		if (!human) {
+			out[0] = sx;
+			out[1] = sz;
+			return;
+		}
+		float rc = Math.min(CORNER, Math.min(hw, hd) * 0.5F);
+		float ax = Math.abs(sx), az = Math.abs(sz);
+		boolean onFrontBack = Math.abs(Math.abs(z) - 2) < 1e-4F;
+		if (onFrontBack && ax > hw - rc) {
+			// on the front or back, near a corner: onto the arc, from the face toward the side (0..45 degrees)
+			double t = (ax - (hw - rc)) / rc * Math.PI / 4;
+			out[0] = Math.signum(sx) * (float) (hw - rc + rc * Math.sin(t));
+			out[1] = Math.signum(sz) * (float) (hd - rc + rc * Math.cos(t));
+			return;
+		}
+		if (!onFrontBack && az > hd - rc) {
+			// on a side, near a corner: onto the arc, from the side toward the face (90..45 degrees)
+			double t = (az - (hd - rc)) / rc * Math.PI / 4;
+			out[0] = Math.signum(sx) * (float) (hw - rc + rc * Math.cos(t));
+			out[1] = Math.signum(sz) * (float) (hd - rc + rc * Math.sin(t));
+			return;
+		}
+		out[0] = sx;
+		out[1] = sz;
+	}
+
+	/** How much wider the hips are than the box (the torso's width at its bottom row), which the legs' tops match. */
+	public static float hipWidth(boolean human) {
+		return width(12, human);
+	}
+
+	/** A leg's width at row down it (share of 4 pixels): the hips' width at the top, the thigh tapering to the knee (6), the
+	 * calf, a slim ankle. */
+	public static float legWidth(float row, boolean human) {
+		return human ? profile(row, new float[] {0, hipWidth(true), 3, 1.0F, 6, 0.9F, 8, 0.95F, 12, 0.8F}) : 1;
+	}
+
+	public static float legDepth(float row, boolean human) {
+		return human ? profile(row, new float[] {0, depth(12, true), 3, 1.0F, 6, 0.9F, 8, 1.0F, 12, 0.85F}) : 1;
+	}
+
+	/** An arm's width at row down it: tapering from the shoulder to the wrist. */
+	public static float armWidth(float row, boolean human) {
+		return human ? profile(row, new float[] {0, 1.0F, 6, 0.9F, 12, 0.85F}) : 1;
+	}
+
+	/** Piecewise smooth (smoothstep between the given rows) through (row, value) pairs. */
+	private static float profile(float row, float[] rv) {
+		if (row <= rv[0]) {
+			return rv[1];
+		}
+		for (int i = 2; i < rv.length; i += 2) {
+			if (row <= rv[i]) {
+				float t = (row - rv[i - 2]) / (rv[i] - rv[i - 2]);
+				return rv[i - 1] + (rv[i + 1] - rv[i - 1]) * t * t * (3 - 2 * t);
+			}
+		}
+		return rv[rv.length - 1];
+	}
+
+	/** 1 at centre, easing (cos^2) to 0 by reach either side. */
+	private static float bell(float row, float centre, float reach) {
+		float t = Math.abs(row - centre) / reach;
+		if (!(t < 1)) {
+			return 0;
+		}
+		float c = (float) Math.cos(Math.PI / 2 * t);
+		return c * c;
+	}
+
+	private static float smooth(float t) {
+		t = t < 0 ? 0 : (t > 1 ? 1 : t);
+		return t * t * (3 - 2 * t);
+	}
+}

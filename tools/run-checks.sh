@@ -1,0 +1,28 @@
+#!/bin/bash
+# Every self-check of the cloth and body model (pure Java, no game): solvers, wind, garments, colliders, the female figure
+# shape, its bounce, and the torso mesh preview (0 inner-layer pixels may show through the shirt from 36 angles).
+# Run from anywhere: bash tools/run-checks.sh   (needs a JDK 25: Corretto 25 or Prism's java-runtime-epsilon)
+cd "$(dirname "$0")/.." || exit 1
+P=src/client/java/com/mzcod/tacticalmovement/client/cosmetics/physics
+T=tools/cloth-tests
+JAVAC='C:/Program Files/Amazon Corretto/jdk25.0.5_1/bin/javac.exe'
+JAVA='C:/Program Files/Amazon Corretto/jdk25.0.5_1/bin/java.exe'
+OUT=build/checks; mkdir -p "$OUT"
+run() { # name class files...
+	local n=$1 c=$2; shift 2
+	rm -rf "$OUT/$n"; mkdir -p "$OUT/$n"
+	if ! "$JAVAC" -nowarn -d "$OUT/$n" "$@" 2>&1 | grep -v '^Note:'; then :; fi
+	echo "===== $c"
+	"$JAVA" -cp "$OUT/$n" $c 2>&1 | grep -vE '^ +[0-9]+ ' | tail -${TAILN:-40}
+}
+run sim ClothSimCheck $P/ClothSim.java $T/ClothSimCheck.java
+run wind ClothWindCheck $P/ClothWind.java $T/stub-wind/ClothSim.java $T/ClothWindCheck.java
+run skin SkinClothCheck $P/SkinCloth.java $T/stub-skincloth/ClothSim.java $T/SkinClothCheck.java
+run col ClothCollidersCheck $P/ClothColliders.java $T/stub-colliders/ClothSim.java $T/ClothCollidersCheck.java
+run surface FigureSurfaceCheck $P/FigureSurface.java $T/FigureSurfaceCheck.java
+run jig FigureJiggleCheck $P/FigureJiggle.java $T/FigureJiggleCheck.java
+run figcol FigureCollidersCheck $P/FigureShape.java $P/FigureSurface.java $P/ClothColliders.java $T/stub-colliders/ClothSim.java $P/FigureColliders.java $T/FigureCollidersCheck.java
+TAILN=400 run idle IdleJumpCheck $P/ClothSim.java $P/ClothWind.java $P/SkinCloth.java $T/IdleJumpCheck.java
+echo "===== BodyPreview (torso mesh: 0 inner-layer pixels through the shirt over 36 views)"
+rm -rf "$OUT/preview"; mkdir -p "$OUT/preview"
+"$JAVAC" -nowarn -d "$OUT/preview" $P/TorsoMesh.java $P/BodyProfile.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | tail -2
