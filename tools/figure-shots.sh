@@ -30,9 +30,7 @@ rm -f run/screenshots/fs_*.png
 	echo '/item replace entity @s weapon.mainhand with minecraft:air'
 	echo '/item replace entity @s armor.chest with minecraft:air'
 	echo '/item replace entity @s armor.legs with minecraft:air'
-	echo '/tacticaledbg figure 1 1'
-	echo '/tacticaledbg joints on'
-	echo '/tacticaledbg human on'
+	echo '/tacticaledbg figure default'
 	for dress in bare dressed; do
 		if [ $dress = dressed ]; then
 			echo '/item replace entity @s armor.chest with minecraft:leather_chestplate[equippable={slot:"chest",asset_id:"mzcos:chest_flannel_shirt__none"}]'

@@ -102,10 +102,29 @@ public final class PlayerRig {
 		j.neck = headBase;
 		boolean[] show = {m.head.visible, m.body.visible, m.rightArm.visible, m.leftArm.visible, m.rightLeg.visible, m.leftLeg.visible,
 			m.hat.visible, m.jacket.visible, m.rightSleeve.visible, m.leftSleeve.visible, m.rightPants.visible, m.leftPants.visible};
+		// This player's female figure (slim skins), and with it joined limbs and the human profile: set for this draw only, so
+		// every player drawn this frame gets their own (BodyRig, GarmentPhysics read them while it draws)
+		net.minecraft.client.renderer.entity.state.AvatarRenderState drawn = m instanceof com.mzcod.tacticalmovement.client.cosmetics.ClothingModel c
+			? c.posedFor() : m instanceof SlimAccess a ? a.tacticalMovement$posedFor() : null;
+		com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape figure = com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.of(drawn);
+		boolean wasJoined = BodyRig.joinLimbs, wasHuman = BodyRig.humanBody;
+		BodyRig.joinLimbs = com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.joins(figure);
+		BodyRig.humanBody = com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.human(figure);
+		try {
+			drawPosed(m, poseStack, vc, j, show, drawn, figure, light, overlay, color);
+		} finally {
+			BodyRig.joinLimbs = wasJoined;
+			BodyRig.humanBody = wasHuman;
+		}
+		return true;
+	}
+
+	private static void drawPosed(PlayerModel m, PoseStack poseStack, VertexConsumer vc, BodyRig.Joints j, boolean[] show,
+		net.minecraft.client.renderer.entity.state.AvatarRenderState state,
+		com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape figure, int light, int overlay, int color) {
 		if (m instanceof com.mzcod.tacticalmovement.client.cosmetics.ClothingModel clothing) {
 			// in the world shirts and pants are cloth (cosmetics.physics); elsewhere, and shoes, the rigid garment
-			net.minecraft.client.renderer.entity.state.AvatarRenderState worn = clothing.posedFor();
-			BodyRig.meshShape = figureShape(worn);
+			BodyRig.meshShape = figure;
 			try {
 				if (!com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.draw(poseStack.last(), vc, j, show, clothing, light,
 					overlay, color)) {
@@ -117,13 +136,12 @@ public final class PlayerRig {
 		} else {
 			// Under a cloth shirt or pants the skin (and its outer layer) would poke through the cloth wherever the cloth lags
 			// the body (a swinging cuff, a hem): draw it a little smaller there, and leave its outer layer out
-			net.minecraft.client.renderer.entity.state.AvatarRenderState state = m instanceof SlimAccess a ? a.tacticalMovement$posedFor() : null;
 			boolean shirt = state != null && com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.wearsCloth(state, true);
 			boolean pants = state != null && com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.wearsCloth(state, false);
 			BodyRig.torsoInset = shirt || pants ? UNDER_CLOTH_INSET : 0;
 			BodyRig.legInset = pants ? UNDER_CLOTH_INSET : 0;
 			// the figure's torso is one mesh with its clothing layers (the inset is for the box torso only)
-			BodyRig.meshShape = figureShape(state);
+			BodyRig.meshShape = figure;
 			if (BodyRig.meshShape != null) {
 				BodyRig.legInset = 0;
 			}
@@ -135,17 +153,6 @@ public final class PlayerRig {
 				BodyRig.meshShape = null;
 			}
 		}
-		return true;
-	}
-
-	/** The debug figure's shape for this player's torso mesh, or null (no figure: the box torso). */
-	private static com.mzcod.tacticalmovement.client.cosmetics.physics.PartMesh.Heights figureShape(
-		net.minecraft.client.renderer.entity.state.AvatarRenderState state) {
-		if (state == null || !com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.active(state.id)
-			|| !com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.hasFigure()) {
-			return null;
-		}
-		return com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.SURFACE;
 	}
 
 	/** How bent the first-person arms' elbows are (radians; set by the first-person hand code before it draws them). */

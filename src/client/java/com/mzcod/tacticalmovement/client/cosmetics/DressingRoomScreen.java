@@ -2,10 +2,12 @@ package com.mzcod.tacticalmovement.client.cosmetics;
 
 import com.google.gson.JsonObject;
 import com.mzcod.tacticalmovement.client.animation.TacticalRenderStateAccess;
+import com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes;
 import com.mzcod.tacticalmovement.movement.MovementStance;
 import com.mzcod.tacticalmovement.network.CosmeticActionPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -22,6 +24,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -39,7 +42,9 @@ import java.util.Objects;
  * The dressing room: your character, turning, ready with a pistol and wearing what you pick, beside the shelf of one
  * slot at a time. Drag it to turn it (it turns by itself again after a few seconds), scroll over it to zoom, towards the
  * part you are choosing for, and drag up or down while zoomed to look along it. Picking a cosmetic tries it on; the button buys it (asked twice), wears it or takes it off. The server does the doing and sends
- * back how things stand.
+ * back how things stand. With a Cosmetics plugin that keeps it, the body (Male / Female: the female figure or none) is
+ * picked under the character, and for Female the Bust and Hips sliders; it shows at once and goes to the server (on a
+ * pick, on letting go of a slider, on leaving), which tells everyone with the mod.
  */
 public final class DressingRoomScreen extends Screen {
 	private static final String[][] TABS = {{"hat", "Hats"}, {"face", "Face"}, {"cloak", "Cloaks"}, {"shirt", "Shirts"}, {"pants", "Pants"},
@@ -72,6 +77,13 @@ public final class DressingRoomScreen extends Screen {
 	/** Blocks to a pixel of the screen, as the figure was last drawn. */
 	private float blocksPerPixel;
 	private long lastFrame = System.nanoTime();
+	/** The Female sizes (0..1, at least MIN_SIZE), as the sliders set them; read from FigureSizes on first layout. */
+	private float bust = FigureSizes.DEFAULT_SIZE, hips = FigureSizes.DEFAULT_SIZE;
+	private boolean sizesRead;
+	/** A slider moved since the sizes were last sent. */
+	private boolean unsent;
+	/** Female never goes down to 0 / 0, which is Male (no figure). */
+	private static final float MIN_SIZE = 0.05F;
 
 	DressingRoomScreen(RoomData data) {
 		super(Component.literal("Dressing Room"));
@@ -181,6 +193,123 @@ public final class DressingRoomScreen extends Screen {
 			send("offall", null, -1);
 		}).bounds(8, height - 28, half, 20).build());
 		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(12 + half, height - 28, half, 20).build());
+
+		// the body: two buttons, the one in effect greyed (like the open tab)
+		if (bodyChoice()) {
+			readSizes();
+			boolean female = female();
+			Button male = Button.builder(Component.literal("Body: Male"), b -> pickBody(false)).bounds(8, height - 52, half, 20).build();
+			Button fem = Button.builder(Component.literal("Body: Female"), b -> pickBody(true)).bounds(12 + half, height - 52, half, 20).build();
+			male.active = female;
+			fem.active = !female;
+			addRenderableWidget(male);
+			addRenderableWidget(fem);
+			if (female) {
+				addRenderableWidget(new SizeSlider(8, height - 76, half, true));
+				addRenderableWidget(new SizeSlider(12 + half, height - 76, half, false));
+			}
+		}
+	}
+
+	/** The sizes the sliders start at: the player's Female sizes if they have them, else the default. */
+	private void readSizes() {
+		LocalPlayer player = minecraft.player;
+		if (sizesRead || player == null) {
+			return;
+		}
+		sizesRead = true;
+		if (FigureSizes.hasChosen(player.getUUID())) {
+			FigureSizes.Size size = FigureSizes.of(player.getUUID(), false);
+			if (!size.off()) {
+				bust = Math.max(MIN_SIZE, size.bust());
+				hips = Math.max(MIN_SIZE, size.hips());
+			}
+		}
+	}
+
+	/** Bust or Hips, 0..100%: moves the character's figure as it is dragged, and is sent when let go. */
+	private final class SizeSlider extends AbstractSliderButton {
+		private final boolean isBust;
+
+		SizeSlider(int x, int y, int w, boolean isBust) {
+			super(x, y, w, 20, Component.empty(), isBust ? bust : hips);
+			this.isBust = isBust;
+			updateMessage();
+		}
+
+		private float size() {
+			return Math.max(MIN_SIZE, (float) value);
+		}
+
+		@Override
+		protected void updateMessage() {
+			setMessage(Component.literal((isBust ? "Bust: " : "Hips: ") + Math.round(size() * 100) + "%"));
+		}
+
+		@Override
+		protected void applyValue() {
+			if (isBust) {
+				bust = size();
+			} else {
+				hips = size();
+			}
+			unsent = true;
+			LocalPlayer player = minecraft.player;
+			if (player != null) {
+				FigureSizes.setChosen(player.getUUID(), bust, hips);
+			}
+		}
+
+		@Override
+		public void onRelease(MouseButtonEvent event) {
+			super.onRelease(event);
+			sendSizes();
+		}
+	}
+
+	/** Sends the slider sizes if they moved since last sent (let go of a slider, or leaving the screen). */
+	private void sendSizes() {
+		if (unsent && female()) {
+			FigureSync.send(bust, hips);
+		}
+		unsent = false;
+	}
+
+	@Override
+	public void removed() {
+		// (arrow keys move a slider with no letting go)
+		sendSizes();
+		super.removed();
+	}
+
+	/** Whether the body can be picked: the server keeps it (or the dev client's test room). */
+	private boolean bodyChoice() {
+		return FigureSync.supported() || DressingRoom.testRoom;
+	}
+
+	/** Whether the local player's body is the female figure now: their pick, or (never picked) their skin's (slim). */
+	private boolean female() {
+		LocalPlayer player = minecraft.player;
+		if (player == null) {
+			return false;
+		}
+		if (FigureSizes.hasChosen(player.getUUID())) {
+			return !FigureSizes.of(player.getUUID(), false).off();
+		}
+		return player.getSkin().model() == PlayerModelType.SLIM;
+	}
+
+	/** Shows the pick on the character at once and tells the server (once per click, never per frame). */
+	private void pickBody(boolean female) {
+		LocalPlayer player = minecraft.player;
+		if (player == null) {
+			return;
+		}
+		float b = female ? bust : 0.0F, h = female ? hips : 0.0F;
+		FigureSizes.setChosen(player.getUUID(), b, h);
+		FigureSync.send(b, h);
+		unsent = false;
+		rebuildWidgets();
 	}
 
 	private void send(String what, String id, int price) {
@@ -216,10 +345,15 @@ public final class DressingRoomScreen extends Screen {
 		g.text(font, title, 10, 10, WHITE);
 		String money = data.money() == null ? "" : "Your money: " + data.money();
 		g.text(font, money, width - 8 - font.width(money), 10, GOLD);
-		character(g, 8, 24, split - 4, height - 32);
+		int bottom = !bodyChoice() ? height - 32 : female() ? height - 80 : height - 56;
+		character(g, 8, 24, split - 4, bottom);
 		String hint = "Drag to turn, scroll to zoom";
 		if (font.width(hint) < split - 16) {
-			g.text(font, hint, (split + 4 - font.width(hint)) / 2, height - 43, GREY);
+			g.text(font, hint, (split + 4 - font.width(hint)) / 2, bottom - 11, GREY);
+		}
+		if (bodyChoice() && FigureSizes.localOverride() != null && font.width("/tacticaledbg figure is on") < split - 16) {
+			// the debug command wins over the pick on your own character
+			g.text(font, "/tacticaledbg figure is on", 12, 28, GREY);
 		}
 
 		List<RoomData.Entry> shelf = shelf();

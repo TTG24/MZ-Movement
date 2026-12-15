@@ -172,6 +172,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		// Loose cloth of cosmetic shirts and pants (from the server's resource pack)
 		com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentCloth.register();
 		registerPoseCommands();
+		com.mzcod.tacticalmovement.client.cosmetics.physics.FigureOptions.register();
 	}
 
 	/** /tacticaledbg screenfx on|off, or preview one: screenfx &lt;effect&gt; [strength] [seconds]. */
@@ -594,52 +595,43 @@ public final class TacticalMovementClient implements ClientModInitializer {
 						return 1;
 					})))
 				.then(screenFxCommand())
-				// /tacticaledbg figure <bust 0-1> <hips 0-1> | off: a feminine figure for your own player, with soft physics, that
-				// shirts and pants drape over (debug)
+				// /tacticaledbg figure <bust 0-1> <hips 0-1> | off | default: overrides YOUR OWN female figure for this session (by
+				// default players have it by their dressing-room choice, else by skin: slim = 0.5 / 0.5, wide = none)
 				.then(ClientCommands.literal("figure")
 					.then(ClientCommands.literal("off").executes(ctx -> {
-						com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.off();
+						com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setLocalOverride(new com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.Size(0, 0));
 						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
-						send(ctx, "figure off");
+						send(ctx, "your figure: off (override; /tacticaledbg figure default to go back to the default)");
+						return 1;
+					}))
+					.then(ClientCommands.literal("default").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setLocalOverride(null);
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "your figure: default (your dressing-room choice, else your skin: slim = 0.5 / 0.5, wide = none)");
 						return 1;
 					}))
 					.then(ClientCommands.argument("bust", FloatArgumentType.floatArg(0.0F, 1.0F))
 						.then(ClientCommands.argument("hips", FloatArgumentType.floatArg(0.0F, 1.0F)).executes(ctx -> {
 							float b = FloatArgumentType.getFloat(ctx, "bust"), h = FloatArgumentType.getFloat(ctx, "hips");
-							com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.set(b, h);
+							com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setLocalOverride(new com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.Size(b, h));
 							com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
-							send(ctx, "figure: bust " + b + ", hips " + h);
+							send(ctx, "your figure: bust " + b + ", hips " + h + " (override, any skin; /tacticaledbg figure default to undo)");
 							return 1;
 						}))))
-				// /tacticaledbg joints on|off: limbs joined to the body (shoulders on the chest, hips under the pelvis) instead of
-				// hinged boxes (debug)
+				// /tacticaledbg joints on|off|default: limbs joined to the body (shoulders on the chest, hips under the pelvis)
+				// instead of hinged boxes. By default only figure players have them; on / off forces it for everyone (debug)
 				.then(ClientCommands.literal("joints")
-					.then(ClientCommands.literal("on").executes(ctx -> {
-						com.mzcod.tacticalmovement.client.cutscene.body.BodyRig.joinLimbs = true;
-						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
-						send(ctx, "joined limbs on");
-						return 1;
-					}))
-					.then(ClientCommands.literal("off").executes(ctx -> {
-						com.mzcod.tacticalmovement.client.cutscene.body.BodyRig.joinLimbs = false;
-						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
-						send(ctx, "joined limbs off");
-						return 1;
-					})))
-				// /tacticaledbg human on|off: a human torso, an hourglass with a narrower waist, the skin's pixels kept (debug)
+					.then(ClientCommands.literal("on").executes(ctx -> forceBody(ctx, true, Boolean.TRUE, "joined limbs ON for everyone")))
+					.then(ClientCommands.literal("off").executes(ctx -> forceBody(ctx, true, Boolean.FALSE, "joined limbs OFF for everyone")))
+					.then(ClientCommands.literal("default").executes(ctx -> forceBody(ctx, true, null,
+						"joined limbs: default (figure players only)"))))
+				// /tacticaledbg human on|off|default: a human torso, an hourglass with a narrower waist, the skin's pixels kept.
+				// By default only figure players have it; on / off forces it for everyone (debug)
 				.then(ClientCommands.literal("human")
-					.then(ClientCommands.literal("on").executes(ctx -> {
-						com.mzcod.tacticalmovement.client.cutscene.body.BodyRig.humanBody = true;
-						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
-						send(ctx, "human body on");
-						return 1;
-					}))
-					.then(ClientCommands.literal("off").executes(ctx -> {
-						com.mzcod.tacticalmovement.client.cutscene.body.BodyRig.humanBody = false;
-						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
-						send(ctx, "human body off");
-						return 1;
-					})))
+					.then(ClientCommands.literal("on").executes(ctx -> forceBody(ctx, false, Boolean.TRUE, "human body ON for everyone")))
+					.then(ClientCommands.literal("off").executes(ctx -> forceBody(ctx, false, Boolean.FALSE, "human body OFF for everyone")))
+					.then(ClientCommands.literal("default").executes(ctx -> forceBody(ctx, false, null,
+						"human body: default (figure players only)"))))
 				// /tacticaledbg cloth on|off: cloaks as simulated cloth, or the rigid cloak (to compare)
 				.then(ClientCommands.literal("cloth")
 					.then(ClientCommands.literal("on").executes(ctx -> {
@@ -1273,6 +1265,19 @@ public final class TacticalMovementClient implements ClientModInitializer {
 
 	private static void poseMsg(CommandContext<FabricClientCommandSource> ctx, String message) {
 		ctx.getSource().sendFeedback(Component.literal("[tdb] " + message));
+	}
+
+	/** /tacticaledbg joints|human: force joined limbs (joints) or the human profile for everyone, no one, or null = the
+	 * per-player rule (figure players only). */
+	private static int forceBody(CommandContext<FabricClientCommandSource> ctx, boolean joints, Boolean force, String message) {
+		if (joints) {
+			com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.forceJoints = force;
+		} else {
+			com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.forceHuman = force;
+		}
+		com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+		send(ctx, message);
+		return 1;
 	}
 
 	private static void send(CommandContext<FabricClientCommandSource> ctx, String message) {

@@ -120,7 +120,7 @@ public final class GarmentPhysics {
 		AvatarRenderState state = model.posedFor();
 		Minecraft mc = Minecraft.getInstance();
 		ClientLevel level = mc.level;
-		if (!ClothCloaks.enabled || piece == ClothingModel.Piece.SHOES || state == null || level == null || state.isSpectator) {
+		if (!ClothCloaks.enabled || (piece != ClothingModel.Piece.SHIRT && piece != ClothingModel.Piece.PANTS) || state == null || level == null || state.isSpectator) {
 			return false;
 		}
 		Vec3 cam = mc.gameRenderer.mainCamera().position();
@@ -138,19 +138,25 @@ public final class GarmentPhysics {
 		long now = System.nanoTime();
 		Air air = air(mc, level, state, now);
 
-		boolean fig = Figure.active(state.id);
+		boolean fig = Figure.active(state);
 		for (Part part : shirt ? SHIRT : PANTS) {
 			if (!show[part.show()]) {
 				continue;
 			}
 			if (fig && part.body() == BodyRig.GarmentPart.TORSO && BodyRig.meshShape != null) {
 				// on the figure the torso piece is a layer of the torso mesh (PartMesh): skin-tight, exactly over the skin
-				BodyRig.drawMeshLayer(pose, vc, j, shirt ? BodyRig.SHIRT_OFFSET : BodyRig.PANTS_OFFSET, !shirt, light, overlay, color);
+				BodyRig.drawMeshLayer(pose, vc, j, piece.torso, !shirt, light, overlay, color);
 				continue;
 			}
-			if (fig && !shirt && BodyRig.meshShape != null) {
-				// and the pants legs are layers of the legs' meshes: they follow the seat on down the thighs exactly
-				BodyRig.drawMeshLeg(pose, vc, j, part.body() == BodyRig.GarmentPart.LEG_R, BodyRig.PANTS_OFFSET, light, overlay, color);
+			if (fig && BodyRig.meshShape != null) {
+				// and the pants legs and the sleeves are layers of the legs' and arms' meshes: they follow the seat on down the
+				// thighs and the joined, rounded arm exactly (a cloth sleeve rests on the box arm's sections, which the figure's
+				// arm, blended into the shoulder by LimbBlend, does not follow there)
+				if (shirt) {
+					BodyRig.drawMeshSleeve(pose, vc, j, part.body() == BodyRig.GarmentPart.ARM_R, piece.limbs, light, overlay, color);
+				} else {
+					BodyRig.drawMeshLeg(pose, vc, j, part.body() == BodyRig.GarmentPart.LEG_R, piece.limbs, light, overlay, color);
+				}
 				continue;
 			}
 			float gw = part.arm() ? j.armWidth : part.w();

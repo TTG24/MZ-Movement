@@ -37,6 +37,20 @@ public abstract class FirstPersonHandsRendererMixin {
 		PlayerRenderState playerState
 	);
 
+	/** Whose arm is being drawn, for the female figure's first-person arm (FirstPersonFigureArm; AvatarRenderer.renderHand has
+	 * no render state of its own). */
+	@Inject(method = "renderPlayerHand", at = @At("HEAD"))
+	private void tacticalMovement$figureArmState(PoseStack poseStack, SubmitNodeCollector collector, int light, HumanoidArm arm,
+		PlayerRenderState playerState, CallbackInfo ci) {
+		com.mzcod.tacticalmovement.client.cutscene.body.FirstPersonFigureArm.state = playerState.avatarRenderState;
+	}
+
+	@Inject(method = "renderPlayerHand", at = @At("RETURN"))
+	private void tacticalMovement$figureArmStateEnd(PoseStack poseStack, SubmitNodeCollector collector, int light, HumanoidArm arm,
+		PlayerRenderState playerState, CallbackInfo ci) {
+		com.mzcod.tacticalmovement.client.cutscene.body.FirstPersonFigureArm.state = null;
+	}
+
 	// The MinecraftZombies guns: held in both hands and animated (GunFirstPerson / GunAnim)
 	@Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
 	private void tacticalMovement$gun(

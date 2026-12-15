@@ -148,7 +148,7 @@ public final class ClothCloaks {
 			for (int c = 0; c < COLS; c++) {
 				w.sim.pin(c, w.ax[c], w.ay[c], w.az[c]);
 			}
-			bodyShapes(poseStack, body, w, offX, offY, offZ, Figure.active(state.id));
+			bodyShapes(poseStack, body, w, offX, offY, offZ, Figure.of(state));
 			w.colliders.setBlocks(w.blocks, (float) w.ox, (float) w.oy, (float) w.oz);
 			weather(mc, level, state, w, dt);
 			if (w.settle) {
@@ -188,7 +188,7 @@ public final class ClothCloaks {
 	}
 
 	/** The torso, legs and arms as boxes in the sheet's coordinates, posed as the player is drawn this frame. */
-	private static void bodyShapes(PoseStack poseStack, PlayerModel body, Wearer w, float offX, float offY, float offZ, boolean figure) {
+	private static void bodyShapes(PoseStack poseStack, PlayerModel body, Wearer w, float offX, float offY, float offZ, Figure.Shape figure) {
 		bodyShapes(poseStack, body, w.colliders, offX, offY, offZ, BODY_PAD);
 		// A wall at the chest the cloak may not cross: without it a fast turn or a jump flipped it over the shoulders to the
 		// front. The plane is the front of the torso (the model faces -z), facing back, so the cloak may still hang beside
@@ -200,9 +200,9 @@ public final class ClothCloaks {
 		m.transformPosition(0, 6.0F / 16, -2.0F / 16, V);
 		float px = V.x - offX, py = V.y - offY, pz = V.z - offZ;
 		m.transformDirection(0, 0, 1, V);
-		if (figure) {
-			// the debug figure's seat stands out of the torso box: the cloak drapes over it
-			Figure.cloakColliders(w.colliders, new Matrix4f().translation(-offX, -offY, -offZ).mul(m));
+		if (figure != null) {
+			// the female figure's seat stands out of the torso box: the cloak drapes over it
+			figure.cloakColliders(w.colliders, new Matrix4f().translation(-offX, -offY, -offZ).mul(m));
 		}
 		poseStack.popPose();
 		w.colliders.addPlane(px, py, pz, V.x, V.y, V.z);

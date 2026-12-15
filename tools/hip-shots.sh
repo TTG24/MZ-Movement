@@ -26,9 +26,7 @@ rm -f run/screenshots/hs_*.png
 	echo '/weather clear'
 	echo '/item replace entity @s weapon.mainhand with minecraft:air'
 	echo '/item replace entity @s armor.chest with minecraft:air'
-	echo '/tacticaledbg figure 1 1'
-	echo '/tacticaledbg joints on'
-	echo '/tacticaledbg human on'
+	echo '/tacticaledbg figure default'
 	echo '/tp @s ~ ~ ~ 0 0'
 	echo '#camera back'
 	for dress in bare pants; do

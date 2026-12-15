@@ -228,25 +228,55 @@ public final class BodyRig {
 	}
 
 	/**
-	 * One piece of clothing over a body with these joints, from a 64x32 texture in the game's armour layout (the left arm
-	 * and leg are the right ones mirrored); show as for {@link #drawPlayer}. Arms are drawn as wide as the body's own.
+	 * One piece of clothing (a cosmetic, or a figure player's armour) over a body with these joints, from a 64x32 texture in
+	 * the game's armour layout (the left arm and leg are the right ones mirrored); show as for {@link #drawPlayer}. Arms are
+	 * drawn as wide as the body's own. On the female figure (meshShape set) every part is a layer of that part's mesh, the
+	 * piece's own distance out (Piece.torso / limbs), so nothing of the rounded body, its bust or seat can poke through.
 	 */
 	public static void drawClothing(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean[] show,
 		com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece piece, int light, int overlay, int color) {
 		Out o = new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32);
 		float inf = piece.inflate;
-		boolean shirt = piece == com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.SHIRT;
-		// (the leggings texture paints the waist on the body part)
-		if (show[1] && piece != com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.SHOES) {
-			if (meshShape != null) {
-				meshTorso(o, j, shirt ? SHIRT_OFFSET : PANTS_OFFSET, !shirt, 16);
+		boolean mesh = meshShape != null;
+		if (piece == com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.HELMET) {
+			// the head and the hat layer over it, as the game's helmet (1 px out, its hat layer 0.5 px further)
+			if (show[0]) {
+				Section[] head = {new Section(j.neck.add(j.hU.scale(0.5)), j.hR, j.hU, j.hF, 0), new Section(j.neck, j.hR, j.hU, j.hF, 8)};
+				if (mesh) {
+					emitMapped(o, head, HEAD.get(null), piece.limbs, true, true, 0, 0, 8, false);
+					emitMapped(o, head, HEAD.get(null), piece.limbs + HAT_OFFSET, true, true, 32, 0, 8, false);
+				} else {
+					box(o, head, 8, 8, 8, 0, 0, inf, true, true);
+					box(o, head, 8, 8, 8, 32, 0, inf + HAT_OFFSET, true, true);
+				}
+			}
+			return;
+		}
+		// (the leggings texture paints the waist on the body part; shoes and boots have none)
+		boolean torso = piece != com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.SHOES
+			&& piece != com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece.BOOTS;
+		if (show[1] && torso) {
+			if (mesh) {
+				// a shirt or chestplate open at the bottom (it hangs over the pants), pants and leggings closed under the torso
+				meshTorso(o, j, piece.torso, !piece.arms(), 16);
 			} else {
 				box(o, torso(j), 8, 8, 4, 16, 16, inf, true, !joinLimbs);
 			}
 		}
-		if (shirt) {
+		if (piece.arms()) {
 			Section[] armR = armSections(j, true);
 			Section[] armL = armSections(j, false);
+			if (mesh) {
+				// sleeves as layers of the arms' meshes (the left one wearing the right one's texture mirrored), 4 px of
+				// texture across even on a slim arm, as the box sleeve
+				if (show[2]) {
+					meshArm(o, j, armR, true, j.armWidth, piece.limbs, 40, 16, 4, false);
+				}
+				if (show[3]) {
+					meshArm(o, j, armL, false, j.armWidth, piece.limbs, 40, 16, 4, true);
+				}
+				return;
+			}
 			if (show[2]) {
 				box(o, armR, j.armWidth, 4, 4, 40, 16, inf, true, true);
 			}
@@ -255,13 +285,13 @@ public final class BodyRig {
 			}
 			return;
 		}
-		if (meshShape != null) {
-			// the figure's pants legs: layers of the legs' meshes, as the torso's
+		if (mesh) {
+			// the figure's pants legs, shoes, leggings and boots: layers of the legs' meshes, as the torso's
 			if (show[4]) {
-				meshLeg(o, j, true, PANTS_OFFSET, !joinLimbs, 0, 16, false);
+				meshLeg(o, j, true, piece.limbs, !joinLimbs, 0, 16, false);
 			}
 			if (show[5]) {
-				meshLeg(o, j, false, PANTS_OFFSET, !joinLimbs, 0, 16, true);
+				meshLeg(o, j, false, piece.limbs, !joinLimbs, 0, 16, true);
 			}
 			return;
 		}
@@ -425,12 +455,13 @@ public final class BodyRig {
 
 	/** The legs' heights: the figure's seat carried on down the thighs when the torso has the figure's, else none. */
 	private static PartMesh.Heights legShape(boolean right) {
-		return meshShape == com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.SURFACE ? (right ? com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.LEG_R : com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.LEG_L) : null;
+		// the SAME player's legs as the torso being drawn (each figure player has its own Figure.Shape)
+		return meshShape instanceof com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape f ? (right ? f.legR : f.legL) : null;
 	}
 
 	/** The heights of LEG_LM (the left leg's, reflected), or none without the figure. */
 	private static PartMesh.Heights legShapeMirrored() {
-		return meshShape == com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.SURFACE ? com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.LEG_L_MIRRORED : null;
+		return meshShape instanceof com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape f ? f.legLMirrored : null;
 	}
 
 	/**
@@ -533,6 +564,26 @@ public final class BodyRig {
 		}
 	}
 
+	/**
+	 * One layer of an arm's mesh on its own, for the figure's first-person arm (FirstPersonFigureArm): shoulder, elbow, hand
+	 * and the way the arm's front faces, as the hand renderer posed it. No chest to join, so it is mapped on its own sections
+	 * (shaped as third person's in human mode). textureHeight: 64 for the skin, 32 for a garment; human: the human profile.
+	 */
+	public static void drawFirstPersonArm(PoseStack.Pose pose, VertexConsumer vc, Vec3 shoulder, Vec3 elbow, Vec3 hand, Vec3 front, float aw,
+		boolean right, float offset, float u0, float v0, float tw, boolean mirror, int light, float textureHeight, boolean human) {
+		boolean was = humanBody;
+		humanBody = human;
+		try {
+			meshArm(new Out(pose, vc, Vec3.ZERO, light, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF, textureHeight), FP_JOINTS,
+				shapeLimb(limb(shoulder, elbow, hand, front), false), right, aw, offset, u0, v0, tw, mirror);
+		} finally {
+			humanBody = was;
+		}
+	}
+
+	/** No chest frame (cR null): meshArm then maps the first-person arm on its own sections. */
+	private static final Joints FP_JOINTS = new Joints();
+
 	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend ARM_BLEND = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend().zones(com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_START,
 		com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_END, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_START, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_END, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.ARM_PIVOT);
 
@@ -619,6 +670,13 @@ public final class BodyRig {
 	public static void drawMeshLeg(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean right, float offset, int light, int overlay,
 		int color) {
 		meshLeg(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, right, offset, !joinLimbs, 0, 16, !right);
+	}
+
+	/** One shirt sleeve as a layer of the arm's mesh into a clothing buffer (64 x 32, the armour layout: the left arm wears the
+	 * right one's texture mirrored), for GarmentPhysics on the figure: it follows the joined, rounded arm exactly. */
+	public static void drawMeshSleeve(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean right, float offset, int light, int overlay,
+		int color) {
+		meshArm(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, armSections(j, right), right, j.armWidth, offset, 40, 16, 4, !right);
 	}
 
 	/** A limb's sections with their width and depth scaled by row (human mode), so the boxes and the clothing take its shape. */

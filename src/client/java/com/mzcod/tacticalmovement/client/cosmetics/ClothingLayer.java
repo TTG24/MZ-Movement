@@ -31,6 +31,9 @@ public final class ClothingLayer extends RenderLayer<AvatarRenderState, PlayerMo
 		super(renderer);
 		assets = context.getEquipmentAssets();
 		for (ClothingModel.Piece piece : ClothingModel.Piece.values()) {
+			if (piece.armour()) {
+				continue; // (ClothingModel.armour)
+			}
 			models[piece.ordinal()][0] = new ClothingModel(piece, false);
 			models[piece.ordinal()][1] = new ClothingModel(piece, true);
 		}
