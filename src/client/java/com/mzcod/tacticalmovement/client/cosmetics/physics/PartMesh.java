@@ -46,6 +46,11 @@ public final class PartMesh {
 	}
 
 	/** Receives the mesh's quads: 4 corners each (part-local pixels), their normals and texture pixels (u, v). */
+	/** Maps a part-local point and normal (as emit gives them) to wherever it is drawn: out = x, y, z, nx, ny, nz. */
+	public interface Placer {
+		void place(float x, float row, float z, float nx, float ny, float nz, float[] out);
+	}
+
 	public interface Sink {
 		void vertex(float x, float row, float z, float nx, float ny, float nz, float u, float v);
 	}
@@ -71,6 +76,12 @@ public final class PartMesh {
 	 * spaced evenly, so every face starts exactly at its corner even when w / step or d / step is not a whole number.
 	 * Invalid sizes and steps are clamped (never NaN). Allocates its arrays here, once. */
 	public PartMesh(float w, float d, float length, float step) {
+		this(w, d, length, step, step);
+	}
+
+	/** A part gridded every `step` pixels round it and every `rowStep` down it (a coarser row step costs little smoothness
+	 * on a part that curves mostly round its girth, and halves its vertices). */
+	public PartMesh(float w, float d, float length, float step, float rowStepWanted) {
 		this.w = fixSize(w);
 		this.d = fixSize(d);
 		this.length = fixSize(length);
@@ -78,7 +89,8 @@ public final class PartMesh {
 		this.step = Math.max(st, MIN_STEP);
 		this.nFront = Math.max(1, Math.round(this.w / this.step));
 		this.nSide = Math.max(1, Math.round(this.d / this.step));
-		this.rowCount = Math.max(2, Math.round(this.length / this.step) + 1);
+		float rs = Float.isNaN(rowStepWanted) || rowStepWanted < MIN_STEP ? this.step : Math.min(rowStepWanted, MAX_STEP);
+		this.rowCount = Math.max(2, Math.round(this.length / rs) + 1);
 		// the row spacing lands exactly on `length` (and equals `step` when length / step is whole, as the torso's is)
 		this.rowStep = this.length / (this.rowCount - 1);
 		this.frontSpan = this.w / this.nFront;
@@ -99,6 +111,7 @@ public final class PartMesh {
 		this.hdx = new float[n];
 		this.hdz = new float[n];
 		this.arcLen = new float[ring + 1];
+		this.placed = new float[n * 6];
 	}
 
 	private static float fixSize(float v) {
@@ -168,6 +181,9 @@ public final class PartMesh {
 
 	// u0 / v0 / tw are per-emit, but the side UVs are computed per quad; keep them as emit-time fields to stay allocation-free
 	private float u0, v0, tw;
+	/** emitPlaced's mapped copy of one layer: x, y, z, nx, ny, nz per grid point. */
+	private final float[] placed;
+	private final float[] place6 = new float[6], capA = new float[6], capB = new float[6], capC = new float[6];
 
 	/** Signed pixels round the ring from point `centre` to point k (the shorter way round the perimeter, + in the ring's
 	 * direction), from the accumulated per-face spacings so it is right when the faces' steps differ. */
@@ -508,6 +524,78 @@ public final class PartMesh {
 		}
 		if (capBottom) {
 			cap(rowCount - 1, offset, out);
+		}
+	}
+
+	/**
+	 * emit, with every point mapped by `placer` ONCE: a grid point is a corner of four quads, and mapping it per corner did
+	 * the (costly: frames, blends) placement four times over. The sink gets the placed positions and normals; same quads,
+	 * same order, same texture as emit.
+	 */
+	public void emitPlaced(float offset, boolean capTop, boolean capBottom, float u0, float v0, float tw, Placer placer, Sink out) {
+		this.u0 = u0;
+		this.v0 = v0;
+		this.tw = tw;
+		float[] m = placed;
+		for (int r = 0; r < rowCount; r++) {
+			for (int k = 0; k < ring; k++) {
+				int i = r * ring + k;
+				layer(i, r, offset, la);
+				placer.place(la[0], la[1], la[2], nx[i], ny[i], nz[i], place6);
+				System.arraycopy(place6, 0, m, i * 6, 6);
+			}
+		}
+		for (int r = 0; r + 1 < rowCount; r++) {
+			for (int k = 0; k < ring; k++) {
+				int k1 = (k + 1) % ring, f = face(k);
+				int i00 = (r * ring + k) * 6, i01 = (r * ring + k1) * 6, i10 = ((r + 1) * ring + k) * 6, i11 = ((r + 1) * ring + k1) * 6;
+				float ua = u(k, f), ub = u(k1, f), va = v0 + d + r * rowStep, vb = v0 + d + (r + 1) * rowStep;
+				out.vertex(m[i00], m[i00 + 1], m[i00 + 2], m[i00 + 3], m[i00 + 4], m[i00 + 5], ua, va);
+				out.vertex(m[i01], m[i01 + 1], m[i01 + 2], m[i01 + 3], m[i01 + 4], m[i01 + 5], ub, va);
+				out.vertex(m[i11], m[i11 + 1], m[i11 + 2], m[i11 + 3], m[i11 + 4], m[i11 + 5], ub, vb);
+				out.vertex(m[i10], m[i10 + 1], m[i10 + 2], m[i10 + 3], m[i10 + 4], m[i10 + 5], ua, vb);
+			}
+		}
+		if (capTop) {
+			capPlaced(0, offset, placer, out);
+		}
+		if (capBottom) {
+			capPlaced(rowCount - 1, offset, placer, out);
+		}
+	}
+
+	/** cap, placed: the rim points re-placed with the cap's own normal (once each), the centre once. */
+	private void capPlaced(int r, float offset, Placer placer, Sink out) {
+		boolean top = r == 0;
+		float upY = top ? -1 : 1;
+		float cx = 0, cz = 0;
+		for (int k = 0; k < ring; k++) {
+			cx += px[r * ring + k];
+			cz += pz[r * ring + k];
+		}
+		cx /= ring;
+		cz /= ring;
+		float ccy = r * rowStep + upY * offset;
+		capUv(top, cx, cz, uv2);
+		float uc = uv2[0], vc = uv2[1];
+		placer.place(cx, ccy, cz, 0, upY, 0, capC);
+		layer(r * ring, r, offset, la);
+		placer.place(la[0], la[1], la[2], 0, upY, 0, capA);
+		capUv(top, la[0], la[2], uv2);
+		float ua = uv2[0], va = uv2[1];
+		for (int k = 0; k < ring; k++) {
+			int k1 = (k + 1) % ring;
+			layer(r * ring + k1, r, offset, lb);
+			placer.place(lb[0], lb[1], lb[2], 0, upY, 0, capB);
+			capUv(top, lb[0], lb[2], uv2);
+			float ub = uv2[0], vb = uv2[1];
+			out.vertex(capA[0], capA[1], capA[2], capA[3], capA[4], capA[5], ua, va);
+			out.vertex(capB[0], capB[1], capB[2], capB[3], capB[4], capB[5], ub, vb);
+			out.vertex(capC[0], capC[1], capC[2], capC[3], capC[4], capC[5], uc, vc);
+			out.vertex(capC[0], capC[1], capC[2], capC[3], capC[4], capC[5], uc, vc);
+			System.arraycopy(capB, 0, capA, 0, 6);
+			ua = ub;
+			va = vb;
 		}
 	}
 

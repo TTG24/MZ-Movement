@@ -93,7 +93,7 @@ public final class LimbBlend {
 	private float cx, cy, cz, rx, ry, rz, ux, uy, uz, fx, fy, fz;
 	private float halfDepth = 2;
 	// the turn from the pelvis's frame to the leg's top frame: unit axis and angle
-	private float ax = 1, ay, az, angle;
+	private float ax = 1, ay, az, angle, cosFull = 1, sinFull;
 	// the direction the leg swings toward (unit, perpendicular to the pelvis's down), or 0 when it hangs straight
 	private float tx, ty, tz;
 
@@ -126,6 +126,8 @@ public final class LimbBlend {
 	/** The rotation taking the pelvis's axes onto the leg's top section's axes, as an axis and an angle. */
 	private void turn(float[] sec, int n) {
 		angle = 0;
+		cosFull = 1;
+		sinFull = 0;
 		ax = 1;
 		ay = az = 0;
 		tx = ty = tz = 0;
@@ -169,6 +171,8 @@ public final class LimbBlend {
 			return;
 		}
 		angle = (float) (2 * Math.atan2(sv, qw));
+		cosFull = (float) Math.cos(angle);
+		sinFull = (float) Math.sin(angle);
 		ax = (float) (qx / sv);
 		ay = (float) (qy / sv);
 		az = (float) (qz / sv);
@@ -196,9 +200,7 @@ public final class LimbBlend {
 	private final float[] rot = new float[3];
 
 	/** v turned by share w of the hip's rotation (Rodrigues), into rot. */
-	private void rotate(float vx, float vy, float vz, float w) {
-		float a = angle * w;
-		float c = (float) Math.cos(a), sn = (float) Math.sin(a);
+	private void rotate(float vx, float vy, float vz, float c, float sn) {
 		float dot = ax * vx + ay * vy + az * vz;
 		float cx2 = ay * vz - az * vy, cy2 = az * vx - ax * vz, cz2 = ax * vy - ay * vx;
 		rot[0] = vx * c + cx2 * sn + ax * dot * (1 - c);
@@ -234,17 +236,19 @@ public final class LimbBlend {
 		// the point turned share w round the socket, plus share w of what the leg does beyond the full turn
 		float px = cx - ux * pivotRow / 16F, py = cy - uy * pivotRow / 16F, pz = cz - uz * pivotRow / 16F;
 		float ox = bx - px, oy = by - py, oz = bz - pz;
-		rotate(ox, oy, oz, 1);
+		// the full turn's cosine and sine are the limb's (set once in turn()); the share w's, once for point and normal
+		float cw = (float) Math.cos(angle * w), sw = (float) Math.sin(angle * w);
+		rotate(ox, oy, oz, cosFull, sinFull);
 		float fullX = px + rot[0], fullY = py + rot[1], fullZ = pz + rot[2];
-		rotate(ox, oy, oz, w);
+		rotate(ox, oy, oz, cw, sw);
 		float v = 1 - w, side = bendSide(ox, oy, oz), turn = 1 - side;
 		// turned (outside) and straight (inside), mixed by the side of the bend the point is on
 		out[0] = (px + rot[0] + (limbOut[0] - fullX) * w) * turn + (bx * v + limbOut[0] * w) * side;
 		out[1] = (py + rot[1] + (limbOut[1] - fullY) * w) * turn + (by * v + limbOut[1] * w) * side;
 		out[2] = (pz + rot[2] + (limbOut[2] - fullZ) * w) * turn + (bz * v + limbOut[2] * w) * side;
-		rotate(bnx, bny, bnz, 1);
+		rotate(bnx, bny, bnz, cosFull, sinFull);
 		float fnx = rot[0], fny = rot[1], fnz = rot[2];
-		rotate(bnx, bny, bnz, w);
+		rotate(bnx, bny, bnz, cw, sw);
 		float mx = (rot[0] + (limbOut[3] - fnx) * w) * turn + (bnx * v + limbOut[3] * w) * side;
 		float my = (rot[1] + (limbOut[4] - fny) * w) * turn + (bny * v + limbOut[4] * w) * side;
 		float mz = (rot[2] + (limbOut[5] - fnz) * w) * turn + (bnz * v + limbOut[5] * w) * side;

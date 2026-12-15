@@ -34,7 +34,13 @@ public final class SectionMapper {
 	 * narrower or wider); the mapper uses their DIRECTIONS only (normalises), because the mesh already carries the shape.
 	 * Copies what it needs (the input array can be reused or freed); allocation is fine here.
 	 */
+	/** The last row's centre and frame (map's cache), valid until set() changes the sections. */
+	private final double[] cache = new double[12];
+	private float cacheRow;
+	private boolean cacheOk;
+
 	public void set(float[] sections, int n) {
+		cacheOk = false;
 		if (sections == null || n < 1) {
 			// nothing usable: one default section (a fixed frame at the origin) so map() still gives finite output
 			alloc(1);
@@ -167,7 +173,13 @@ public final class SectionMapper {
 		}
 		double ex, ey, ez; // the row's centre (blocks)
 		double ax, ay, az, bx, by, bz, gx, gy, gz; // the row's frame: right, up, front
-		if (row <= rows[0]) {
+		// a mesh maps a whole ring of points on one row in a row: the row's centre and frame are worked out once
+		if (cacheOk && row == cacheRow) {
+			ex = cache[0]; ey = cache[1]; ez = cache[2];
+			ax = cache[3]; ay = cache[4]; az = cache[5];
+			bx = cache[6]; by = cache[7]; bz = cache[8];
+			gx = cache[9]; gy = cache[10]; gz = cache[11];
+		} else if (row <= rows[0]) {
 			// at or above the top section: continue straight up along its own up, the frame unchanged
 			double k = (rows[0] - row) * 0.0625;
 			ex = cx[0] + ux[0] * k;
@@ -274,6 +286,12 @@ public final class SectionMapper {
 			gy = sf[1];
 			gz = sf[2];
 		}
+		cacheRow = row;
+		cacheOk = true;
+		cache[0] = ex; cache[1] = ey; cache[2] = ez;
+		cache[3] = ax; cache[4] = ay; cache[5] = az;
+		cache[6] = bx; cache[7] = by; cache[8] = bz;
+		cache[9] = gx; cache[10] = gy; cache[11] = gz;
 		// x across along the right, z toward the back against the front
 		double wx = ex + ax * (x * 0.0625) - gx * (z * 0.0625);
 		double wy = ey + ay * (x * 0.0625) - gy * (z * 0.0625);

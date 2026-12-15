@@ -110,13 +110,35 @@ public final class PlayerRig {
 		boolean wasJoined = BodyRig.joinLimbs, wasHuman = BodyRig.humanBody;
 		BodyRig.joinLimbs = com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.joins(figure);
 		BodyRig.humanBody = com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.human(figure);
+		int wasDetail = BodyRig.detail;
+		BodyRig.detail = detailFor(drawn);
 		try {
 			drawPosed(m, poseStack, vc, j, show, drawn, figure, light, overlay, color);
 		} finally {
 			BodyRig.joinLimbs = wasJoined;
 			BodyRig.humanBody = wasHuman;
+			BodyRig.detail = wasDetail;
 		}
 		return true;
+	}
+
+	/** Within this many blocks of the camera a figure is drawn at full detail, within the second at medium, beyond at low
+	 * (BodyRig.detail): far figures are a few pixels tall, and full detail for every player on a server cost frames. */
+	private static final double HIGH_DETAIL_BLOCKS = 8, MEDIUM_DETAIL_BLOCKS = 20;
+
+	/** How finely to draw this player's figure: by distance from the camera; the dressing room's character always full. */
+	private static int detailFor(net.minecraft.client.renderer.entity.state.AvatarRenderState state) {
+		if (state == null || state.id == com.mzcod.tacticalmovement.client.cosmetics.FigurePose.ID) {
+			return BodyRig.HIGH;
+		}
+		net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+		net.minecraft.world.phys.Vec3 cam = mc.gameRenderer.mainCamera().position();
+		double dx = state.x - cam.x, dy = state.y - cam.y, dz = state.z - cam.z, d2 = dx * dx + dy * dy + dz * dz;
+		if (!Double.isFinite(d2)) {
+			return BodyRig.HIGH;
+		}
+		return d2 < HIGH_DETAIL_BLOCKS * HIGH_DETAIL_BLOCKS ? BodyRig.HIGH
+			: d2 < MEDIUM_DETAIL_BLOCKS * MEDIUM_DETAIL_BLOCKS ? BodyRig.MEDIUM : BodyRig.LOW;
 	}
 
 	private static void drawPosed(PlayerModel m, PoseStack poseStack, VertexConsumer vc, BodyRig.Joints j, boolean[] show,
