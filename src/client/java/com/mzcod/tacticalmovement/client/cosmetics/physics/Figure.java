@@ -86,6 +86,30 @@ public final class Figure {
 			return version;
 		}
 	};
+	/** The seat carried on down each leg (FigureSurface.seatOnLeg), with this frame's bounce: what the legs' meshes are
+	 * built from, so the seat runs from the lower torso over the top of the thighs with no seam. */
+	public static final PartMesh.Heights LEG_R = leg(true), LEG_L = leg(false);
+
+	private static PartMesh.Heights leg(boolean right) {
+		return new PartMesh.Heights() {
+			@Override
+			public float front(float s, float row) {
+				return 0;
+			}
+
+			@Override
+			public float back(float s, float row) {
+				return on ? FigureSurface.seatOnLeg(s, row, right, hips, JIGGLE.dx(FigureJiggle.Part.SEAT), JIGGLE.dy(FigureJiggle.Part.SEAT),
+					JIGGLE.lift(FigureJiggle.Part.SEAT)) : 0;
+			}
+
+			@Override
+			public int version() {
+				return version;
+			}
+		};
+	}
+
 	/** Bumped whenever the figure's shape may have changed (each bounce update, a new size): the torso mesh's cache key. */
 	private static int version;
 

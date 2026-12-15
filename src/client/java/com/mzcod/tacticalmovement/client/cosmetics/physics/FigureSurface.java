@@ -18,7 +18,12 @@ public final class FigureSurface {
 	// AY_DOWN below the centre; HEIGHT at size 1.
 	static final float BUST_CX = 1.95F, BUST_CY = 4.8F, BUST_AX = 2.6F, BUST_AY_UP = 3.6F, BUST_AY_DOWN = 2.3F, BUST_HEIGHT = 2.4F;
 	// The back pair.
-	static final float SEAT_CX = 1.9F, SEAT_CY = 9.5F, SEAT_AX = 2.75F, SEAT_AY_UP = 3.6F, SEAT_AY_DOWN = 2.3F, SEAT_HEIGHT = 2.2F;
+	// The back pair: low, fullest just above where the legs join (row 12), running on down over the top of the thighs (the legs'
+	// meshes carry it on: seatOnLeg) to about 2.5 pixels down them.
+	static final float SEAT_CX = 1.9F, SEAT_CY = 11.0F, SEAT_AX = 2.75F, SEAT_AY_UP = 3.8F, SEAT_AY_DOWN = 3.5F, SEAT_HEIGHT = 2.2F;
+	/** The torso's bottom row, where the legs' tops join it; and how far (pixels, round the surface) a leg's centre is from
+	 * the torso's, so a point s along a leg's back is s +- LEG_OFFSET along the torso's. */
+	public static final float TORSO_ROWS = 12, LEG_OFFSET = 2;
 	/** The dome: height * (1 - r^P)^Q over the ellipse (r = 1 at its edge): P > 2 keeps the top full and round, Q > 1 meets the
 	 * body with no edge or crease. */
 	static final float P = 2.4F, Q = 1.4F;
@@ -31,12 +36,23 @@ public final class FigureSurface {
 
 	/** The back's height at s (pixels round the torso from the back's centre, + toward the wearer's right) and row. */
 	public static float seat(float s, float row, float size, float dx, float dy, float lift) {
-		float h = pair(s, row, size, dx, dy, lift, SEAT_CX, SEAT_CY, SEAT_AX, SEAT_AY_UP, SEAT_AY_DOWN, SEAT_HEIGHT);
-		if (!(h > 0)) {
+		return pair(s, row, size, dx, dy, lift, SEAT_CX, SEAT_CY, SEAT_AX, SEAT_AY_UP, SEAT_AY_DOWN, SEAT_HEIGHT);
+	}
+
+	/**
+	 * The seat carried on down a leg: s along the leg's back from its centre (+ toward the wearer's right), legRow pixels down
+	 * the leg. The same surface as the torso's (seat at s +- LEG_OFFSET, row TORSO_ROWS + legRow), so where the leg's top
+	 * meets the torso's bottom the two heights are equal. Nothing on the leg's inner side (past the corner that faces the
+	 * other leg): that face is hidden against the other leg, and the cleft between the two is the seam between the legs.
+	 */
+	public static float seatOnLeg(float s, float legRow, boolean right, float size, float dx, float dy, float lift) {
+		if (!Float.isFinite(s) || !Float.isFinite(legRow)) {
 			return 0;
 		}
-		// the legs join at row 12: nothing there
-		return h * (1 - smooth((row - 11.2F) / 0.8F));
+		if (right ? s < -LEG_OFFSET - 1e-3F : s > LEG_OFFSET + 1e-3F) {
+			return 0;
+		}
+		return seat(right ? s + LEG_OFFSET : s - LEG_OFFSET, TORSO_ROWS + legRow, size, dx, dy, lift);
 	}
 
 	/** The tallest either pair stands at size 1 (with the bounce's largest lift). */

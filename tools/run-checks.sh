@@ -23,8 +23,8 @@ run surface FigureSurfaceCheck $P/FigureSurface.java $T/FigureSurfaceCheck.java
 run jig FigureJiggleCheck $P/FigureJiggle.java $T/FigureJiggleCheck.java
 run figcol FigureCollidersCheck $P/FigureShape.java $P/FigureSurface.java $P/ClothColliders.java $T/stub-colliders/ClothSim.java $P/FigureColliders.java $T/FigureCollidersCheck.java
 TAILN=400 run idle IdleJumpCheck $P/ClothSim.java $P/ClothWind.java $P/SkinCloth.java $T/IdleJumpCheck.java
-run partmesh PartMeshCheck $P/PartMesh.java $P/BodyProfile.java $T/PartMeshCheck.java
+run partmesh PartMeshCheck $P/PartMesh.java $P/BodyProfile.java $P/FigureSurface.java $T/PartMeshCheck.java
 run mapper SectionMapperCheck $P/SectionMapper.java $T/SectionMapperCheck.java
-echo "===== BodyPreview (torso: 0 inner-layer pixels through the shirt; posed whole body: 0 holes, 0 pokes)"
+echo "===== BodyPreview (torso: 0 px through the shirt; posed body: 0 holes, 0 pokes, seams within tolerance)"
 rm -rf "$OUT/preview"; mkdir -p "$OUT/preview"
 "$JAVAC" -nowarn -d "$OUT/preview" $P/PartMesh.java $P/SectionMapper.java $P/BodyProfile.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | grep -E "^(clipping|pose|posed)"

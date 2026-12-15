@@ -22,7 +22,15 @@ cannot cross. Cosmetic sleeves, pant legs and cloaks stay cloth (`SkinCloth`, `C
    `build/checks/preview-out/` (`sheet_bare.png`, `sheet_dressed.png`) and fails if any skin or pants pixel shows through the
    shirt from 36 angles (`clip_worst.png` shows the worst view). It also poses the whole body (standing, walking, an arm raised
    with the elbow bent, sneaking) from 16 angles each (`body_*.png`), and counts holes (cracks between parts, missing caps) and
-   pokes (a part's own skin through its sleeve, pants or hat). Known: about 4 poke pixels on the inside of a 90-degree elbow.
+   pokes (a part's own skin through its sleeve, pants or hat), and seams ("inside": connected pixels where you see a part's
+   back side, i.e. into it through a gap; 6 poses incl. stride and split, from below and above too; up to 10 per pose pass:
+   a sharp corner or a 90-degree elbow seen edge-on).
+
+How the body joins: the legs' tops (PartMesh on the torso's 0.25 grid, inner corners sharp at the top, sockets +-2 hip
+widths) land point for point on the torso's sealed bottom ring in every layer (PartMeshCheck (j)), with the torso's bottom
+cap under them as a safety net. The seat runs from the lower torso over the top of the thighs (FigureSurface.seatOnLeg),
+so it is one surface across the join. Arms: BodyRig.join tilts the arm's top with part of a forward/back swing
+(ARM_TILT) and bends it on an arc, so a raised arm's shoulder creases instead of folding over itself.
 3. When it looks right offline: `bash tools/figure-shots.sh --close` — builds the mod, runs the dev client as Alex, shoots
    bare/dressed from front and back (below, level, above), walking and sneaking; sheets in `build/figure-shots/`.
 

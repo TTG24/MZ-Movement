@@ -16,12 +16,18 @@ import java.util.List;
  *
  * It then extends the preview to the WHOLE posed body: head, torso, arms and legs as PartMeshes on the sections BodyRig builds
  * (its joint math copied here in pure Java -- BodyRig itself uses Minecraft classes), mapped with SectionMapper exactly as the
- * game maps them and joined with joinLimbs' blend. Per pose it
- *   3. writes bare and dressed contact sheets (8 yaws x 2 pitches) next to the torso sheets, and
- *   4. measures two limb glitches over those 16 views: "holes" (background pixels fully surrounded by body pixels on the bare
- *      render: a crack between parts or a missing cap) and "pokes" (skin pixels showing inside a covering layer's own coverage --
- *      sleeve over arm, pants over leg, hat over head; the covering layer is rendered alone first, for its coverage mask).
- * Exit code 2 if any pose has pokes, else 1 if the torso's shirt clips.
+ * game maps them and joined with joinLimbs' blend. The torso and the legs are ONE surface here (the torso's bottom row sealed
+ * onto the legs' sealed, uncapped tops, so nothing shows between them). Per pose it
+ *   3. writes bare and dressed contact sheets (8 yaws x 4 pitches: two level-ish, one from below under the torso, one from
+ *      above) next to the torso sheets, and
+ *   4. measures three limb glitches over those 32 views:
+ *        - "holes" (background pixels fully surrounded by body pixels on the bare render: a crack between parts, a missing cap),
+ *        - "pokes" (skin pixels showing inside a covering layer's own coverage -- sleeve over arm, pants over leg, hat over head;
+ *          the covering layer is rendered alone first, for its coverage mask), and
+ *        - "inside" (pixels where the INSIDE of a part is what you see, through a seam between parts or an open end: every quad
+ *          whose average normal faces away from the camera is drawn with its own id, ID_INSIDE, and counted after the z-buffer,
+ *          so only the ones not hidden behind the part's own outside count).
+ * Exit code 3 if any pose shows inside pixels (a seam), else 2 if any pose has pokes, else 1 if the torso's shirt clips.
  *
  * Compile (from the repo root) with the mesh's pure classes, SectionMapper and MeshRaster:
  *   javac -d OUT src/client/java/com/mzcod/tacticalmovement/client/cosmetics/physics/{PartMesh,SectionMapper,BodyProfile,FigureSurface}.java
@@ -31,8 +37,12 @@ import java.util.List;
 public class BodyPreview {
 	/** The layer offsets the game uses for the torso (BodyRig's PANTS_OFFSET, SHIRT_OFFSET). */
 	static final float PANTS = 0.5F, SHIRT = 0.75F;
-	/** The game's offsets for the small parts (BodyRig): HAT_OFFSET on the head, JACKET_OFFSET as sleeves and leg pants. */
-	static final float HAT = 0.5F, SLEEVE = 0.25F, LEG_PANTS = 0.25F;
+	/** The game's offsets for the small parts (BodyRig): HAT_OFFSET on the head, SLEEVE on the arms, and the leg pants -- the
+	 * figure's pants legs are mesh layers now, so they stand off the leg mesh exactly as the torso's pants do. */
+	static final float HAT = 0.5F, SLEEVE = 0.25F, LEG_PANTS = 0.5F;
+	/** How far to the side of the pelvis (pixels) a leg's socket sits: the two leg tops must tile the torso's 8 x 4 bottom, and
+	 * hipWidth is the torso's half-width at its bottom row times two, so +-2 * hipWidth puts their outer edges on it. */
+	static final float LEG_SOCKET = 2F;
 	static final int SKIN_RGB = 0xE8C09A, PANTS_RGB = 0x5A6B3A, SHIRT_RGB = 0xA8322E, LIMB_RGB = 0xD9B08C;
 	/** The posed body's own skin colours per part (bare sheets), plus the hat's brown. */
 	static final int HEAD_RGB = 0xEED0AC, LEG_RGB = 0xC79A72, HAT_RGB = 0x6B4A2A;
@@ -42,29 +52,52 @@ public class BodyPreview {
 	 * through the right sleeve), since another part's skin in front of a layer (the torso before the far sleeve) is just
 	 * occlusion, not a clip. */
 	static final int ID_SKIN_HEAD = 8, ID_SKIN_ARM_R = 9, ID_SKIN_ARM_L = 10, ID_SKIN_LEG_R = 11, ID_SKIN_LEG_L = 12;
+	/** The inside of a part: a quad whose average normal faces AWAY from the camera is drawn with this id instead of its own, so
+	 * a visible ID_INSIDE pixel is a seam or an open end you are looking into. Its own id (not a colour flag) so the z-buffer
+	 * still decides it: a part's far side is back-facing from outside too, and must not count while it is hidden. */
+	static final int ID_INSIDE = 13;
+	/** Connected inside pixels a pose may show over its 32 views before it counts as a seam. */
+	static final int SEAM_TOLERANCE = 10;
+	/** The inside of the shirt's open hem (reported, not a seam). */
+	static final int ID_INSIDE_HEM = 14;
+	/** Bright magenta, so the worst view's PNG shows where the inside is instead of hiding it in the skin colour. */
+	static final int INSIDE_RGB = 0xFF00FF;
 	/** The skin id under each covering layer, in COVER_NAMES order. */
 	static final int[] COVER_SKIN = {ID_SKIN_ARM_R, ID_SKIN_ARM_L, ID_SKIN_LEG_R, ID_SKIN_LEG_L, ID_SKIN_HEAD};
 	/** The covering layers, in the order the pokes are printed per pose. */
 	static final String[] COVER_NAMES = {"sleeveR", "sleeveL", "pantsR", "pantsL", "hat"};
+	/** The figure's size (the third command-line argument, 0..1), shared by the torso's and the legs' heights. */
+	static float SIZE = 1;
+	/** The posed body's contact-sheet views: 8 yaws round, and four pitches -- two near level, one looking UP from below
+	 * (under the torso, between the legs, where the torso-to-leg seam shows) and one from above. */
+	static final float[] PITCHES = {12, -18, -55, 55};
 
 	/** One preview pose, angles in degrees: bend the chest forward; swing a thigh (+ forward) and bend a knee (+ shin back);
-	 * swing an upper arm about the chest's right (+ forward) and bend an elbow (the forearm continues the same swing). */
+	 * swing an upper arm about the chest's right (+ forward) and bend an elbow (the forearm continues the same swing); abduct a
+	 * thigh out to its OWN side (+ = away from the other leg, whatever its swing). */
 	record Pose(String name, float bend, float swingR, float swingL, float kneeR, float kneeL, float armR, float armL,
-			float elbowR, float elbowL) {
+			float elbowR, float elbowL, float abductR, float abductL) {
 	}
 
 	/** The poses the contact sheets show: standing; walking (thighs +-30, arms +-25 opposite); one arm raised forward 90 with
-	 * the elbow bent 90; sneaking (chest bent 30, knees bent 40 -- with a modest thigh swing so the feet stay under the body). */
-	static final Pose[] POSES = {new Pose("standing", 0, 0, 0, 0, 0, 0, 0, 0, 0),
-		new Pose("walking", 0, 30, -30, 0, 0, -25, 25, 0, 0), new Pose("raised", 0, 0, 0, 0, 0, 90, 0, 90, 0),
-		new Pose("sneaking", 30, 15, 15, 40, 40, 0, 0, 0, 0)};
+	 * the elbow bent 90; sneaking (chest bent 30, knees bent 40 -- with a modest thigh swing so the feet stay under the body);
+	 * a stride (the legs +-40 apart front to back, so the leg join is wide open and its seam is on show); and a side split
+	 * (the legs out +-25 sideways). */
+	static final Pose[] POSES = {new Pose("standing", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+		new Pose("walking", 0, 30, -30, 0, 0, -25, 25, 0, 0, 0, 0), new Pose("raised", 0, 0, 0, 0, 0, 90, 0, 90, 0, 0, 0),
+		new Pose("sneaking", 30, 15, 15, 40, 40, 0, 0, 0, 0, 0, 0),
+		new Pose("stride", 0, 40, -40, 0, 0, 0, 0, 0, 0, 0, 0), new Pose("split", 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 25)};
 
 	public static void main(String[] args) throws Exception {
 		String out = args.length > 0 ? args[0] : "body-preview-out";
 		boolean human = args.length <= 1 || !args[1].equals("0");
-		float size = args.length > 2 ? Float.parseFloat(args[2]) : 1;
+		SIZE = args.length > 2 ? Float.parseFloat(args[2]) : 1;
+		float size = SIZE;
 		new File(out).mkdirs();
 		PartMesh mesh = new PartMesh(8, 4, 12, 0.25F);
+		// the torso's bottom row is a seam onto the legs' tops: its layers stand straight out horizontally there, so the
+		// torso and the legs keep coinciding at every layer offset
+		mesh.seal(false, true);
 		long t0 = System.nanoTime();
 		mesh.build(BodyProfile.torso(human), new PartMesh.Heights() {
 			public float front(float s, float row) {
@@ -117,18 +150,26 @@ public class BodyPreview {
 			+ (worst > 0 ? " (worst " + worst + " at " + worstView + ", see clip_worst.png)" : ""));
 		System.out.println("sheets: " + new File(out, "sheet_bare.png").getAbsolutePath() + " and sheet_dressed.png");
 
-		// 3+4. the posed whole bodies: their sheets and the hole / poke metrics
-		int totalHoles = 0, totalPokes = 0;
+		// 3+4. the posed whole bodies: their sheets and the hole / poke / inside metrics
+		int totalHoles = 0, totalPokes = 0, totalInside = 0, worstPoseInside = 0;
 		t0 = System.nanoTime();
 		for (Pose p : POSES) {
 			int[] res = posedBody(out, mesh, human, p);
 			totalHoles += res[0];
 			totalPokes += res[1];
+			totalInside += res[2];
+			worstPoseInside = Math.max(worstPoseInside, res[2]);
 		}
-		System.out.printf("posed bodies: %d hole pixels, %d poke pixels over %d poses x 16 views in %.1f s%n", totalHoles,
-			totalPokes, POSES.length, (System.nanoTime() - t0) / 1e9);
+		System.out.printf("posed bodies: %d hole pixels, %d poke pixels, %d inside pixels over %d poses x %d views in %.1f s%n",
+			totalHoles, totalPokes, totalInside, POSES.length, PITCHES.length * 8, (System.nanoTime() - t0) / 1e9);
 
-		// the posed bodies' pokes are the stricter gate; the torso clipping keeps its exit code
+		// the seams are the new gate and the strictest of the three; then the pokes, then the torso's shirt clipping
+		// a real seam (the open leg join before the legs tiled the torso: hundreds of pixels) fails; a few pixels of a sharp
+		// corner or a 90-degree elbow seen edge-on in a pose's 32 views pass
+		if (worstPoseInside > SEAM_TOLERANCE) {
+			System.out.println("SEAM: " + worstPoseInside + " inside pixels in one pose (tolerance " + SEAM_TOLERANCE + ")");
+			System.exit(3);
+		}
 		if (totalPokes > 0) {
 			System.exit(2);
 		}
@@ -137,29 +178,37 @@ public class BodyPreview {
 		}
 	}
 	/**
-	 * One pose: builds the body's four meshes and sections, writes its bare and dressed contact sheets
-	 * (body_&lt;pose&gt;_bare.png / body_&lt;pose&gt;_dressed.png: 8 yaws x 2 pitches), and measures the holes and pokes over those
-	 * 16 views, writing the worst view of each. Returns {hole pixels, poke pixels} summed over the views.
+	 * One pose: builds the body's meshes and sections, writes its bare and dressed contact sheets
+	 * (body_&lt;pose&gt;_bare.png / body_&lt;pose&gt;_dressed.png: 8 yaws x 4 pitches), and measures the holes, pokes and inside
+	 * pixels over those 32 views, writing the worst view of each. Returns {hole pixels, poke pixels, inside pixels} summed over
+	 * the views.
 	 */
 	static int[] posedBody(String out, PartMesh torsoMesh, boolean human, Pose p) throws Exception {
 		PartMesh headMesh = new PartMesh(8, 8, 8, 0.5F);
 		headMesh.build(BodyProfile.head(human), null);
-		PartMesh armMesh = new PartMesh(3, 4, 12, 0.5F); // the slim arm BodyRig draws (ARM3_MESH)
-		armMesh.build(BodyProfile.arm(human), null);
-		PartMesh legMesh = new PartMesh(4, 4, 12, 0.5F);
-		legMesh.build(BodyProfile.leg(human), null);
-		Body b = new Body(torsoMesh, headMesh, armMesh, legMesh, solve(p), human);
+		// one arm and one leg PER SIDE: the corners facing the other limb are sharp where it joins, so the two sides are not
+		// mirror images of one mesh but two builds of the same shape
+		PartMesh armR = new PartMesh(3, 4, 12, 0.5F), armL = new PartMesh(3, 4, 12, 0.5F); // the slim arm BodyRig draws (ARM3_MESH)
+		armR.build(BodyProfile.arm(human, true), null);
+		armL.build(BodyProfile.arm(human, false), null);
+		PartMesh legR = new PartMesh(4, 4, 12, 0.25F), legL = new PartMesh(4, 4, 12, 0.25F); // the SAME grid as the torso's
+		legR.seal(true, false);
+		legL.seal(true, false);
+		legR.build(BodyProfile.leg(human, true), legHeights(true));
+		legL.build(BodyProfile.leg(human, false), legHeights(false));
+		Body b = new Body(torsoMesh, headMesh, armR, armL, legR, legL, solve(p), human);
 		SectionMapper mapper = new SectionMapper();
 
 		final int W = 240, H = 360;
 		MeshRaster bare = new MeshRaster(W, H, 0x8FB8F0), dressed = new MeshRaster(W, H, 0x8FB8F0), cover = new MeshRaster(W, H, 0);
-		int holes = 0, pokes = 0;
-		int worstHoles = 0;
+		int holes = 0, pokes = 0, insideBare = 0, insideDressed = 0;
+		int worstHoles = 0, worstInside = 0;
+		String worstInsideView = "";
 		int[] worstPoke = new int[COVER_NAMES.length], pokeTotal = new int[COVER_NAMES.length];
 		List<String> bareFiles = new ArrayList<>(), dressedFiles = new ArrayList<>();
-		for (float pitch : new float[] {12, -18}) {
+		for (float pitch : PITCHES) {
 			for (int yaw = 0; yaw < 360; yaw += 45) {
-				bare.camera(0, 0.25F, 0, 4.6F, yaw, pitch, 30);
+				cameraAt(bare, yaw, pitch);
 				bare.clear();
 				drawPose(bare, mapper, b, false);
 				int h = countHoles(bare.ids(), W, H);
@@ -171,16 +220,30 @@ public class BodyPreview {
 				String bf = out + "/body_" + p.name() + "_bare_" + yaw + "_" + (int) pitch + ".png";
 				bare.writePng(bf);
 				bareFiles.add(bf);
+				int bareInside = countSeam(bare.ids(), W, H);
+				if (bareInside > worstInside) {
+					worstInside = bareInside;
+					worstInsideView = "bare yaw " + yaw + " pitch " + (int) pitch;
+					bare.writePng(out + "/body_" + p.name() + "_inside_worst.png");
+				}
 
-				dressed.camera(0, 0.25F, 0, 4.6F, yaw, pitch, 30);
+				cameraAt(dressed, yaw, pitch);
 				dressed.clear();
 				drawPose(dressed, mapper, b, true);
 				String df = out + "/body_" + p.name() + "_dressed_" + yaw + "_" + (int) pitch + ".png";
 				dressed.writePng(df);
 				dressedFiles.add(df);
+				int dressedInside = countSeam(dressed.ids(), W, H);
+				if (dressedInside > worstInside) {
+					worstInside = dressedInside;
+					worstInsideView = "dressed yaw " + yaw + " pitch " + (int) pitch;
+					dressed.writePng(out + "/body_" + p.name() + "_inside_worst.png");
+				}
+				insideBare += bareInside;
+				insideDressed += dressedInside;
 
 				for (int limb = 0; limb < COVER_NAMES.length; limb++) {
-					cover.camera(0, 0.25F, 0, 4.6F, yaw, pitch, 30);
+					cameraAt(cover, yaw, pitch);
 					cover.clear();
 					drawCoverage(cover, mapper, b, limb);
 					int pk = countPokes(dressed.ids(), cover.ids(), COVER_SKIN[limb]);
@@ -199,38 +262,60 @@ public class BodyPreview {
 		for (int limb = 0; limb < COVER_NAMES.length; limb++) {
 			sb.append(String.format(", %s %d", COVER_NAMES[limb], pokeTotal[limb]));
 		}
-		System.out.printf("pose %-9s holes %5d  pokes %5d (%s )%n", p.name(), holes, pokes, sb.toString().substring(2));
+		int inside = insideBare + insideDressed;
+		System.out.printf("pose %-9s holes %5d  pokes %5d  inside %5d  (bare %5d, dressed %5d%s)%n", p.name(), holes, pokes,
+			inside, insideBare, insideDressed, sb.toString());
 		if (worstHoles > 0) {
 			System.out.println("    worst hole view: body_" + p.name() + "_holes_worst.png");
+		}
+		if (worstInside > 0) {
+			System.out.println("    worst inside view (" + worstInside + " px, " + worstInsideView + "): body_" + p.name()
+				+ "_inside_worst.png");
 		}
 		for (int limb = 0; limb < COVER_NAMES.length; limb++) {
 			if (worstPoke[limb] > 0) {
 				System.out.println("    worst " + COVER_NAMES[limb] + " view: body_" + p.name() + "_poke_" + COVER_NAMES[limb] + ".png");
 			}
 		}
-		return new int[] {holes, pokes};
+		return new int[] {holes, pokes, inside};
+	}
+
+	/** A leg's heights: nothing on its front, and on its back the seat carried on down over the thigh from the torso (so the
+	 * leg's top meets the torso's bottom with the same height, and the seat runs on down the back of the leg). */
+	static PartMesh.Heights legHeights(boolean right) {
+		return new PartMesh.Heights() {
+			public float front(float s, float row) {
+				return 0;
+			}
+
+			public float back(float s, float row) {
+				return FigureSurface.seatOnLeg(s, row, right, SIZE, 0, 0, 1);
+			}
+		};
 	}
 
 	/**
 	 * Draws the whole posed body: bare (every part its own skin colour) or dressed (the game's layers over it -- hat 0.5 on the
-	 * head, sleeves 0.25 on the arms, pants 0.25 on the legs, pants 0.5 and shirt 0.75 on the torso). Caps as BodyRig draws them
-	 * with joinLimbs on: the torso's bottom and the legs' tops open into each other, the rest capped.
+	 * head, sleeves 0.25 on the arms, pants 0.5 on the legs, pants 0.5 and shirt 0.75 on the torso). Caps as BodyRig draws them
+	 * with joinLimbs on: the legs' tops open into the torso, whose own bottom is capped on the skin and pants layers as a safety
+	 * net (the shirt's hem at 0.75 stays open over them), and the rest of the body capped.
 	 */
 	static void drawPose(MeshRaster r, SectionMapper mapper, Body b, boolean dressed) {
-		drawMapped(r, mapper, b.torsoS, b.torso, 0, true, false, SKIN_RGB, ID_SKIN);
+		drawMapped(r, mapper, b.torsoS, b.torso, 0, true, true, SKIN_RGB, ID_SKIN);
 		drawMapped(r, mapper, b.headS, b.head, 0, true, true, HEAD_RGB, ID_SKIN_HEAD);
-		drawMapped(r, mapper, b.armRS, b.arm, 0, true, true, LIMB_RGB, ID_SKIN_ARM_R);
-		drawMapped(r, mapper, b.armLS, b.arm, 0, true, true, LIMB_RGB, ID_SKIN_ARM_L);
-		drawMapped(r, mapper, b.legRS, b.leg, 0, false, true, LEG_RGB, ID_SKIN_LEG_R);
-		drawMapped(r, mapper, b.legLS, b.leg, 0, false, true, LEG_RGB, ID_SKIN_LEG_L);
+		drawMapped(r, mapper, b.armRS, b.armR, 0, true, true, LIMB_RGB, ID_SKIN_ARM_R);
+		drawMapped(r, mapper, b.armLS, b.armL, 0, true, true, LIMB_RGB, ID_SKIN_ARM_L);
+		drawMapped(r, mapper, b.legRS, b.legR, 0, false, true, LEG_RGB, ID_SKIN_LEG_R);
+		drawMapped(r, mapper, b.legLS, b.legL, 0, false, true, LEG_RGB, ID_SKIN_LEG_L);
 		if (dressed) {
-			drawMapped(r, mapper, b.torsoS, b.torso, PANTS, true, false, PANTS_RGB, ID_PANTS);
+			// the torso's bottom cap on the pants too: the leg pants stand off the legs by the same 0.5
+			drawMapped(r, mapper, b.torsoS, b.torso, PANTS, true, true, PANTS_RGB, ID_PANTS);
 			drawMapped(r, mapper, b.torsoS, b.torso, SHIRT, true, false, SHIRT_RGB, ID_SHIRT);
 			drawMapped(r, mapper, b.headS, b.head, HAT, true, true, HAT_RGB, ID_HAT);
-			drawMapped(r, mapper, b.armRS, b.arm, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
-			drawMapped(r, mapper, b.armLS, b.arm, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
-			drawMapped(r, mapper, b.legRS, b.leg, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
-			drawMapped(r, mapper, b.legLS, b.leg, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
+			drawMapped(r, mapper, b.armRS, b.armR, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
+			drawMapped(r, mapper, b.armLS, b.armL, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
+			drawMapped(r, mapper, b.legRS, b.legR, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
+			drawMapped(r, mapper, b.legLS, b.legL, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
 		}
 	}
 
@@ -238,25 +323,45 @@ public class BodyPreview {
 	 * 2 right pants, 3 left pants, 4 hat. */
 	static void drawCoverage(MeshRaster r, SectionMapper mapper, Body b, int limb) {
 		switch (limb) {
-			case 0 -> drawMapped(r, mapper, b.armRS, b.arm, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
-			case 1 -> drawMapped(r, mapper, b.armLS, b.arm, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
-			case 2 -> drawMapped(r, mapper, b.legRS, b.leg, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
-			case 3 -> drawMapped(r, mapper, b.legLS, b.leg, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
+			case 0 -> drawMapped(r, mapper, b.armRS, b.armR, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
+			case 1 -> drawMapped(r, mapper, b.armLS, b.armL, SLEEVE, true, true, SHIRT_RGB, ID_SLEEVE);
+			case 2 -> drawMapped(r, mapper, b.legRS, b.legR, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
+			case 3 -> drawMapped(r, mapper, b.legLS, b.legL, LEG_PANTS, false, true, PANTS_RGB, ID_LEG_PANTS);
 			default -> drawMapped(r, mapper, b.headS, b.head, HAT, true, true, HAT_RGB, ID_HAT);
 		}
 	}
 
-	/** Scratch for drawMapped (BodyRig's own pattern): the sections' floats, the mapped vertex, and a quad's four corners --
-	 * positions and normals in separate rings because MeshRaster.quad reads normals from [0..2]. */
+	/** Scratch for drawMapped (BodyRig's own pattern): the sections' floats, the mapped vertex, a quad's four corners --
+	 * positions and normals in separate rings because MeshRaster.quad reads normals from [0..2] -- and the quad's running sums
+	 * of its corners' positions and normals for the back-facing (inside) test. Positions and normals are separate because
+	 * MeshRaster's quad() takes them that way; the sums are per-quad accumulators, reset when the quad is drawn, so nothing is
+	 * allocated per vertex. */
 	static final float[] SECTION_FLOATS = new float[13 * 16];
 	static final float[] MAPPED = new float[6];
 	static final float[][] QP = new float[4][3], QN = new float[4][3];
 	static int qn;
+	static float qnx, qny, qnz, qcx, qcy, qcz;
+
+	/** The camera's eye in world blocks. MeshRaster keeps its own but does not expose it, and the inside test needs the
+	 * direction from a quad to the eye, so it is recomputed here from the same arguments the camera was given. */
+	static final float[] EYE = new float[3];
+
+	/** Points a raster round the body at (yaw, pitch) and remembers where its eye is, for the inside test. */
+	static void cameraAt(MeshRaster r, float yaw, float pitch) {
+		r.camera(0, 0.25F, 0, 4.6F, yaw, pitch, 30);
+		float p = (float) Math.toRadians(Math.max(-89.9F, Math.min(89.9F, pitch))), y = (float) Math.toRadians(yaw);
+		float cp = (float) Math.cos(p);
+		EYE[0] = 4.6F * (float) Math.sin(y) * cp;
+		EYE[1] = 0.25F + 4.6F * (float) Math.sin(p);
+		EYE[2] = 4.6F * (float) Math.cos(y) * cp;
+	}
 
 	/**
 	 * Draws one layer of a part's mesh through its sections, exactly as BodyRig.emitMapped does: the sections into a
-	 * SectionMapper, the mesh emitted through it, every four vertices a quad into the raster. Reuses its scratch, so nothing is
-	 * allocated per vertex.
+	 * SectionMapper, the mesh emitted through it, every four vertices a quad into the raster. A quad whose average normal faces
+	 * away from the camera (dot of that normal with the direction from the quad's centre to the eye, negative) is drawn in
+	 * magenta under ID_INSIDE instead, so a pixel of it that survives the z-buffer is a pixel where the part's inside shows.
+	 * Reuses its scratch, so nothing is allocated per vertex.
 	 */
 	static void drawMapped(MeshRaster r, SectionMapper mapper, Section[] s, PartMesh mesh, float offset, boolean capTop,
 			boolean capBottom, int rgb, int id) {
@@ -280,6 +385,7 @@ public class BodyPreview {
 		}
 		mapper.set(f, s.length);
 		qn = 0;
+		qnx = qny = qnz = qcx = qcy = qcz = 0;
 		mesh.emit(offset, capTop, capBottom, 16, 16, 8, (x, row, z, nx, ny, nz, u, v) -> {
 			mapper.map(x, row, z, nx, ny, nz, MAPPED);
 			float[] pos = QP[qn], nor = QN[qn];
@@ -289,15 +395,65 @@ public class BodyPreview {
 			nor[0] = MAPPED[3];
 			nor[1] = MAPPED[4];
 			nor[2] = MAPPED[5];
+			qnx += nor[0];
+			qny += nor[1];
+			qnz += nor[2];
+			qcx += pos[0];
+			qcy += pos[1];
+			qcz += pos[2];
 			if (++qn == 4) {
-				r.quad(QP[0], QP[1], QP[2], QP[3], QN[0], QN[1], QN[2], QN[3], rgb, id);
+				// the quad's own GEOMETRIC normal (its diagonals' cross product, turned to agree with the smoothed normals): on a
+				// closed surface a quad can only be seen from behind through a seam or an open end. The averaged vertex normals
+				// misfire on cap rims, where they lean away from the flat cap.
+				float ax = QP[2][0] - QP[0][0], ay = QP[2][1] - QP[0][1], az = QP[2][2] - QP[0][2];
+				float bx = QP[3][0] - QP[1][0], by = QP[3][1] - QP[1][1], bz = QP[3][2] - QP[1][2];
+				float gx = ay * bz - az * by, gy = az * bx - ax * bz, gz = ax * by - ay * bx;
+				if (gx * qnx + gy * qny + gz * qnz < 0) {
+					gx = -gx;
+					gy = -gy;
+					gz = -gz;
+				}
+				float dx = EYE[0] - qcx * 0.25F, dy = EYE[1] - qcy * 0.25F, dz = EYE[2] - qcz * 0.25F;
+				float g = (float) Math.sqrt(gx * gx + gy * gy + gz * gz), dl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+				// clearly facing away (past edge-on by more than ~1 degree: a silhouette quad seen edge-on is not a seam)
+				boolean away = g > 1e-12F && gx * dx + gy * dy + gz * dz < -0.02F * g * dl;
+				// the shirt's hem is open on purpose (it hangs over the pants): seeing up into it is not a seam
+				int insideId = id == ID_SHIRT ? ID_INSIDE_HEM : ID_INSIDE;
+				r.quad(QP[0], QP[1], QP[2], QP[3], QN[0], QN[1], QN[2], QN[3], away ? INSIDE_RGB : rgb, away ? insideId : id);
 				qn = 0;
+				qnx = qny = qnz = qcx = qcy = qcz = 0;
 			}
 		});
 	}
 
 	/** Background pixels fully surrounded by body pixels (all 8 neighbours drawn, interior only): a crack between parts or a
 	 * missing cap. Counted on the bare render, where every part is drawn. */
+	/** Seam pixels: the inside of a part showing (ID_INSIDE) with another such pixel next to it. A seam or an open end shows
+	 * as a line or a patch; a lone pixel is the z-buffer deciding between two quads that meet at a silhouette seen edge-on. */
+	static int countSeam(int[] ids, int w, int h) {
+		int n = 0;
+		for (int y = 1; y < h - 1; y++) {
+			for (int x = 1; x < w - 1; x++) {
+				if (ids[y * w + x] != ID_INSIDE) {
+					continue;
+				}
+				boolean joined = false;
+				for (int dy = -1; dy <= 1 && !joined; dy++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						if ((dx != 0 || dy != 0) && ids[(y + dy) * w + x + dx] == ID_INSIDE) {
+							joined = true;
+							break;
+						}
+					}
+				}
+				if (joined) {
+					n++;
+				}
+			}
+		}
+		return n;
+	}
+
 	static int countHoles(int[] ids, int w, int h) {
 		int n = 0;
 		for (int y = 1; y < h - 1; y++) {
@@ -443,28 +599,37 @@ public class BodyPreview {
 		V dL = rot(down, j.cR, Math.toRadians(p.armL));
 		j.elbowL = j.shoulderL.add(dL.scale(0.375));
 		j.handL = j.elbowL.add(rot(down, j.cR, Math.toRadians(p.armL + p.elbowL)).scale(0.375));
-		// a leg: the thigh swings about the pelvis's right (+ forward), the knee bends the shin back by `knee`
+		// a leg: the thigh swings about the pelvis's right (+ forward), abducts out to its own side about the pelvis's front,
+		// and the knee bends the shin back by `knee`; the abduction is applied last so a split and a stride combine
 		j.hipR = j.pelvis.add(r.scale(0.125));
 		j.hipL = j.pelvis.subtract(r.scale(0.125));
-		V tR = rot(down, r, Math.toRadians(p.swingR));
+		V tR = thigh(down, r, f, p.swingR, -p.abductR), tL = thigh(down, r, f, p.swingL, p.abductL);
 		j.kneeR = j.hipR.add(tR.scale(0.375));
-		j.footR = j.kneeR.add(rot(down, r, Math.toRadians(p.swingR - p.kneeR)).scale(0.375));
-		V tL = rot(down, r, Math.toRadians(p.swingL));
+		j.footR = j.kneeR.add(thigh(down, r, f, p.swingR - p.kneeR, -p.abductR).scale(0.375));
 		j.kneeL = j.hipL.add(tL.scale(0.375));
-		j.footL = j.kneeL.add(rot(down, r, Math.toRadians(p.swingL - p.kneeL)).scale(0.375));
+		j.footL = j.kneeL.add(thigh(down, r, f, p.swingL - p.kneeL, p.abductL).scale(0.375));
 		return j;
 	}
 
-	/** A posed whole body: the four PartMeshes (built once per pose, shared by all its layers) and every part's sections. */
+	/** A leg's bone direction: `swing` degrees about the pelvis's right (+ forward), then `abduct` degrees about the pelvis's
+	 * front, positive toward the wearer's left -- so the right leg passes -abduct and the left +abduct to swing out to its own
+	 * side. */
+	static V thigh(V down, V r, V f, float swing, float abduct) {
+		return rot(rot(down, r, Math.toRadians(swing)), f, Math.toRadians(abduct));
+	}
+
+	/** A posed whole body: the PartMeshes (built once per pose, shared by all its layers) and every part's sections. */
 	static final class Body {
-		final PartMesh torso, head, arm, leg;
+		final PartMesh torso, head, armR, armL, legR, legL;
 		final Section[] torsoS, headS, armRS, armLS, legRS, legLS;
 
-		Body(PartMesh torso, PartMesh head, PartMesh arm, PartMesh leg, Rig j, boolean human) {
+		Body(PartMesh torso, PartMesh head, PartMesh armR, PartMesh armL, PartMesh legR, PartMesh legL, Rig j, boolean human) {
 			this.torso = torso;
 			this.head = head;
-			this.arm = arm;
-			this.leg = leg;
+			this.armR = armR;
+			this.armL = armL;
+			this.legR = legR;
+			this.legL = legL;
 			torsoS = torsoSections(j, human);
 			// the head on the chest's frame (the preview poses do not turn or pitch it), rows 0 and 8 as BodyRig places it
 			headS = new Section[] {new Section(j.neck.add(j.cU.scale(0.5)), j.cR, j.cU, j.cF, 0),
@@ -500,37 +665,82 @@ public class BodyPreview {
 		V socket = j.neck.add(j.cR.scale((right ? 1 : -1) * (4 + 3 / 2.0) / 16.0));
 		Section top = s[0];
 		V pivot = top.c.subtract(top.u.scale(2 / 16.0));
-		return shapeLimb(join(s, socket, pivot, 2, j.cR, j.cU, j.cF), false, human);
+		return shapeLimb(join(s, socket, pivot, 2, j.cR, j.cU, j.cF, ARM_JOIN_ROWS, ARM_TILT), false, human);
 	}
 
 	/** A leg's sections (hip to foot), joined to the pelvis as BodyRig.legSections does with joinLimbs on: the leg's top socket
-	 * 1.9 * hipWidth pixels to the side of the pelvis, turning about its top. */
+	 * LEG_SOCKET * hipWidth pixels to the side of the pelvis (so the two legs' tops tile the torso's bottom exactly), turning
+	 * about its top. */
 	static Section[] legSections(Rig j, boolean right, boolean human) {
 		Section[] s = right ? limb(j.hipR, j.kneeR, j.footR, j.pF) : limb(j.hipL, j.kneeL, j.footL, j.pF);
-		V socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * 1.9 * BodyProfile.hipWidth(human) / 16.0));
-		return shapeLimb(join(s, socket, s[0].c, 0, j.pR, j.pU, j.pF), true, human);
+		V socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * LEG_SOCKET * BodyProfile.hipWidth(human) / 16.0));
+		return shapeLimb(join(s, socket, s[0].c, 0, j.pR, j.pU, j.pF, 4, 0), true, human);
 	}
 
-	/** BodyRig.join: the limb's first JOIN_ROWS (4) pixels blended from the body's frame into the limb's own -- at row 0 the
-	 * limb sits on the body at socket, by row 4 it is the limb, in between centre and frame ease across. pivot: the point the
-	 * limb turns about, pivotRow pixels down it (the arm's 2, the leg's 0). Sections past the blend stay as they are. */
-	static Section[] join(Section[] s, V socket, V pivot, float pivotRow, V r, V u, V f) {
+	/**
+	 * The limb's first rows bent from the body's frame (r, u, f) into the limb's own: at row 0 the limb sits on the body at
+	 * socket (its top, hanging along the body's frame), by row `rows` it is the limb, in between its centre runs on a smooth
+	 * arc (a Hermite curve between the two ends' directions) and each cross-section stays square to that arc, so the surface
+	 * sweeps round the bend instead of being dragged through it. pivot: the point the limb turns about, pivotRow pixels down it
+	 * (the arm's 2, the leg's 0). tilt: the share of a forward / back swing (about the body's right axis) the top itself takes:
+	 * an arm's top is only 2 pixels above its pivot, and a bend that turns the whole swing below it has too tight a radius for
+	 * the arm's 2-pixel half-depth, so the inside of the bend would fold over itself; tilted part of the way (a shoulder rises
+	 * when the arm is raised) the bend stays wider than the arm. The sections from `rows` on (elbow, knee) stay as they are.
+	 */
+	/** As BodyRig's. */
+	static final float ARM_JOIN_ROWS = 4F;
+	static final double ARM_TILT = 0.55;
+
+	/**
+	 * The limb's first rows bent from the body's frame (r, u, f) into the limb's own: at row 0 the limb sits on the body at
+	 * socket (its top, hanging along the body's frame), by row `rows` it is the limb, in between its centre runs on a smooth
+	 * arc (a Hermite curve between the two ends' directions) and each cross-section stays square to that arc, so the surface
+	 * sweeps round the bend instead of being dragged through it. pivot: the point the limb turns about, pivotRow pixels down it
+	 * (the arm's 2, the leg's 0). tilt: the share of a forward / back swing (about the body's right axis) the top itself takes:
+	 * an arm's top is only 2 pixels above its pivot, and a bend that turns the whole swing below it has too tight a radius for
+	 * the arm's 2-pixel half-depth, so the inside of the bend would fold over itself; tilted part of the way (a shoulder rises
+	 * when the arm is raised) the bend stays wider than the arm. The sections from `rows` on (elbow, knee) stay as they are.
+	 */
+	static Section[] join(Section[] s, V socket, V pivot, float pivotRow, V r, V u, V f, float rows, double tilt) {
 		Section top = s[0];
-		int steps = 4;
-		List<Section> out = new ArrayList<>();
+		V u0 = u, f0 = f;
+		if (tilt > 0) {
+			// the limb's swing seen in the body's up / front plane, and the top's share of it
+			double cu = top.u.dot(u), cf = top.u.dot(f);
+			double len = Math.sqrt(cu * cu + cf * cf);
+			if (len > 1e-3) {
+				double a = tilt * Math.atan2(cf, cu) * Math.min(1, len / 0.5);
+				double ca = Math.cos(a), sa = Math.sin(a);
+				u0 = u.scale(ca).add(f.scale(sa)).normalize();
+				f0 = f.scale(ca).subtract(u.scale(sa)).normalize();
+			}
+		}
+		// the arc's ends: the socket heading down the (tilted) body, and the limb at `rows` heading down the limb
+		V p1 = pivot.add(top.u.scale((pivotRow - rows) / 16.0));
+		V d0 = u0.scale(-1), d1 = top.u.scale(-1);
+		double chord = Math.sqrt(p1.subtract(socket).lengthSqr());
+		double cos = Math.max(-1, Math.min(1, d0.dot(d1)));
+		double turn = Math.acos(cos);
+		// tangent length for a circular arc through the turn (4 tan(turn / 4) R), the chord itself when nearly straight
+		double m = turn < 1e-3 ? chord : 4 * Math.tan(turn / 4) * chord / (2 * Math.sin(turn / 2));
+		m = Math.min(m, chord * 2.5);
+		V t0 = d0.scale(m), t1 = d1.scale(m);
+		int steps = Math.max(2, Math.round(rows * 2));
+		java.util.List<Section> out = new java.util.ArrayList<>();
 		for (int i = 0; i < steps; i++) {
-			float row = 4 * i / steps;
-			double w = row / 4.0;
-			// where this row is on the limb, and where it would be on a limb hanging along the body's up
-			double above = (pivotRow - row) / 16.0;
-			V onBody = socket.subtract(u.scale(row / 16.0)), onLimb = pivot.add(top.u.scale(above));
-			V c = onBody.lerp(onLimb, w);
-			V uu = u.lerp(top.u, w);
-			if (uu.lengthSqr() < 0.04) { // the limb points back along the body (an arm straight up): no sensible blend
+			float row = rows * i / steps;
+			double t = (double) i / steps;
+			double h00 = 2 * t * t * t - 3 * t * t + 1, h10 = t * t * t - 2 * t * t + t, h01 = -2 * t * t * t + 3 * t * t, h11 = t * t * t - t * t;
+			V c = socket.scale(h00).add(t0.scale(h10)).add(p1.scale(h01)).add(t1.scale(h11));
+			// the arc's direction here: the cross-section's up is against it
+			double g00 = 6 * t * t - 6 * t, g10 = 3 * t * t - 4 * t + 1, g01 = -6 * t * t + 6 * t, g11 = 3 * t * t - 2 * t;
+			V dir = socket.scale(g00).add(t0.scale(g10)).add(p1.scale(g01)).add(t1.scale(g11));
+			V uu = dir.lengthSqr() < 1.0E-12 ? u0.lerp(top.u, t) : dir.scale(-1);
+			if (uu.lengthSqr() < 1.0E-12) {
 				uu = top.u;
 			}
 			uu = uu.normalize();
-			V ff = f.lerp(top.f, w);
+			V ff = f0.lerp(top.f, t);
 			ff = ff.subtract(uu.scale(ff.dot(uu)));
 			if (ff.lengthSqr() < 1.0E-6) {
 				ff = top.f.subtract(uu.scale(top.f.dot(uu)));
@@ -539,7 +749,7 @@ public class BodyPreview {
 			out.add(new Section(c, ff.cross(uu).normalize(), uu, ff, row));
 		}
 		for (Section x : s) {
-			if (x.row >= 4) {
+			if (x.row >= rows) {
 				out.add(x);
 			}
 		}
@@ -600,10 +810,10 @@ public class BodyPreview {
 		}
 		// head 8 x 8 x 8 above the shoulders
 		box(r, 0, 4, 0, 4, 4, 4, LIMB_RGB);
-		// legs: tops under the hips, shaped by the profile (12 px long, sampled every 2 px)
+		// legs: tops under the hips at the same sockets the posed body uses, shaped by the profile (12 px long, sampled every 2 px)
 		float hip = BodyProfile.hipWidth(human);
 		for (int side = -1; side <= 1; side += 2) {
-			float cx = side * 1.9F * hip;
+			float cx = side * LEG_SOCKET * hip;
 			for (int row = 0; row < 12; row += 2) {
 				float w0 = 2 * BodyProfile.legWidth(row, human), d0 = 2 * BodyProfile.legDepth(row, human);
 				box(r, cx, -12 - row - 1, 0, w0, 1, d0, dressed ? PANTS_RGB : LIMB_RGB);

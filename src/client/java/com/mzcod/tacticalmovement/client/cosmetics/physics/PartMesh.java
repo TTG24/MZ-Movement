@@ -22,6 +22,13 @@ public final class PartMesh {
 		float depth(float row);
 
 		float corner(float row);
+
+		/** One corner's rounding (pixels): right = the corner on the wearer's right (+x), back = on the back (+z). A limb's
+		 * corners facing the body are sharp where it joins the body, so its face lies flat on the body's and the two
+		 * meshes meet with no groove. Defaults to corner(row) for all four. */
+		default float corner(float row, boolean right, boolean back) {
+			return corner(row);
+		}
 	}
 
 	/** Optional heights pushed straight out (horizontally, in the row's plane) from the cross-section: s = pixels round the
@@ -55,6 +62,9 @@ public final class PartMesh {
 
 	/** Positions and normals, [row * ring + k], and the scratch the build and emit reuse (no per-frame allocation). */
 	private final float[] px, py, pz, nx, ny, nz, sx, sy, sz, pushX, pushZ, arcLen;
+	/** The four corners' rounding per row (right/back bit each), and each point's horizontal outward direction (built per
+	 * row: the sealed edge rows' directions are needed again at emit, and the rounding eases down the rows). */
+	private final float[] rc = new float[4], hdx, hdz;
 	private final float[] boxXZ = new float[2], cs = new float[2], la = new float[3], lb = new float[3], lc = new float[3], ld = new float[3], uv2 = new float[2];
 
 	/** A part w x length x d pixels, gridded every `step` pixels round and down; each face gets round(face / step) points
@@ -86,6 +96,8 @@ public final class PartMesh {
 		this.sz = new float[n];
 		this.pushX = new float[n];
 		this.pushZ = new float[n];
+		this.hdx = new float[n];
+		this.hdz = new float[n];
 		this.arcLen = new float[ring + 1];
 	}
 
@@ -170,14 +182,30 @@ public final class PartMesh {
 		return diff;
 	}
 
+	/** Whether the top / bottom edge row is a seam to another part's mesh (the torso's bottom onto the legs' tops). */
+	private boolean sealTop, sealBottom;
+
+	/** Marks the top / bottom edge row as a seam to another part's mesh: there every layer is offset straight out
+	 * horizontally along the ring's own direction (hdx/hdz, y untouched), not along the smoothed 3D normal, so two meshes
+	 * whose edge rings coincide keep coinciding in every layer. Vertex normals stay the smoothed ones; only positions change. */
+	public void seal(boolean top, boolean bottom) {
+		this.sealTop = top;
+		this.sealBottom = bottom;
+	}
+
+	/** Whether the last build had a profile (its corners may be sharp); a plain box keeps the plain diagonal corner pushes. */
+	private boolean shaped;
+
 	/**
 	 * Builds the mesh: each point of the box goes onto the profile's cross-section (the box point scaled to the row's width
-	 * and depth, its corners rounded by corner(row) like BodyProfile.crossSection), then the heights move it straight out
-	 * along the outline's horizontal normal (as TorsoMesh.build does, so the bust and seat ride on the shaped torso);
-	 * normals from the neighbours round and down, smoothed NORMAL_SMOOTHING passes. profile null = plain box; heights null =
-	 * none. NaN profile values are clamped (width/depth to [0.2, 3], corner to [0, half]), so nothing can come out NaN.
+	 * and depth, each of its four corners rounded by that corner's corner(row, right, back) like BodyProfile.crossSection),
+	 * then the heights move it straight out along the outline's horizontal normal (as TorsoMesh.build does, so the bust and
+	 * seat ride on the shaped torso); normals from the neighbours round and down, smoothed NORMAL_SMOOTHING passes. profile
+	 * null = plain box; heights null = none. NaN profile values are clamped (width/depth to [0.2, 3], each corner to [0,
+	 * half]), so nothing can come out NaN.
 	 */
 	public void build(Profile profile, Heights heights) {
+		this.shaped = profile != null;
 		arcLengths();
 		float hw0 = w * 0.5F, hd0 = d * 0.5F;
 		for (int r = 0; r < rowCount; r++) {
@@ -185,12 +213,9 @@ public final class PartMesh {
 			float width = profile == null ? 1F : fixShare(profile.width(row));
 			float depth = profile == null ? 1F : fixShare(profile.depth(row));
 			float hw = hw0 * width, hd = hd0 * depth;
-			float rc = 0F;
-			if (profile != null) {
-				float c = profile.corner(row);
-				if (!Float.isNaN(c) && c > 0F) {
-					rc = Math.min(c, Math.min(hw, hd) * 0.5F);
-				}
+			float cap = Math.min(hw, hd) * 0.5F; // one corner can never round past half the thinner half-size
+			for (int q = 0; q < 4; q++) {
+				rc[q] = profile == null ? 0F : clampCorner(profile.corner(row, (q & 1) != 0, (q & 2) != 0), cap);
 			}
 			for (int k = 0; k < ring; k++) {
 				boxPoint(k, face(k), boxXZ);
@@ -207,12 +232,23 @@ public final class PartMesh {
 				}
 				py[i] = row;
 			}
+			// the directions for every row, sealed edge rows included (emit needs them again, heights or not)
+			pushDirs(r);
 			if (heights != null) {
 				pushHeights(r, row, heights);
 			}
 		}
 		normals();
 		smoothNormals(NORMAL_SMOOTHING);
+	}
+
+	/** One corner's rounding in pixels: NaN or nothing positive is 0 (sharp), and no corner rounds past half the thinner
+	 * half-size (its two arcs would cross). */
+	private static float clampCorner(float c, float cap) {
+		if (!(c > 0F)) {
+			return 0F;
+		}
+		return Math.min(c, cap);
 	}
 
 	private static float fixShare(float v) {
@@ -223,42 +259,47 @@ public final class PartMesh {
 	}
 
 	/** Where the box point (x across, z deep; hw0/hd0 its half-sizes) lands on the row's cross-section: scaled to hw/hd and,
-	 * with rc > 0, its corners rounded (a point within rc of a corner slides onto the arc, keeping its share of the way along
-	 * each face). out = {x, z}. */
-	private static void crossSection(float x, float z, float hw0, float hd0, float hw, float hd, float rc, boolean onFace, float[] out) {
+	 * with a corner's rc > 0, its corners rounded (a point within rc of a corner slides onto that corner's arc, keeping its
+	 * share of the way along each face). A corner's geometry depends only on the corner's own position and radius -- the
+	 * distance from the corner and rc -- never on the part's half-sizes, so two parts sharing a corner's size and radius (the
+	 * torso's bottom on the legs' tops) round it identically. rc is the four corners' rounding (bit 0 = the +x side, bit 1
+	 * = the +z side); a sharp corner (< 1e-9) leaves its points on the box. out = {x, z}. */
+	private static void crossSection(float x, float z, float hw0, float hd0, float hw, float hd, float[] rc, boolean onFace, float[] out) {
 		float sx = x / hw0 * hw, sz = z / hd0 * hd;
-		if (rc <= 1e-9F) {
-			out[0] = sx;
-			out[1] = sz;
-			return;
-		}
 		float ax = Math.abs(sx), az = Math.abs(sz);
-		if (onFace && ax > hw - rc) {
-			// on the front or back, near a corner: onto the arc, from the face toward the side (0..45 degrees)
-			double t = (ax - (hw - rc)) / rc * Math.PI / 4;
-			out[0] = Math.signum(sx) * (float) (hw - rc + rc * Math.sin(t));
-			out[1] = Math.signum(sz) * (float) (hd - rc + rc * Math.cos(t));
-			return;
-		}
-		if (!onFace && az > hd - rc) {
-			// on a side, near a corner: onto the arc, from the side toward the face (90..45 degrees)
-			double t = (az - (hd - rc)) / rc * Math.PI / 4;
-			out[0] = Math.signum(sx) * (float) (hw - rc + rc * Math.cos(t));
-			out[1] = Math.signum(sz) * (float) (hd - rc + rc * Math.sin(t));
-			return;
+		boolean right = sx >= 0F, back = sz >= 0F;
+		float r = rc[right ? (back ? 3 : 1) : (back ? 2 : 0)];
+		if (r > 1e-9F) {
+			if (onFace && ax > hw - r) {
+				// on the front or back, near a corner: onto the arc, from the face toward the side (0..45 degrees)
+				double t = (ax - (hw - r)) / r * Math.PI / 4;
+				out[0] = Math.signum(sx) * (float) (hw - r + r * Math.sin(t));
+				out[1] = Math.signum(sz) * (float) (hd - r + r * Math.cos(t));
+				return;
+			}
+			if (!onFace && az > hd - r) {
+				// on a side, near a corner: onto the arc, from the side toward the face (90..45 degrees)
+				double t = (az - (hd - r)) / r * Math.PI / 4;
+				out[0] = Math.signum(sx) * (float) (hw - r + r * Math.cos(t));
+				out[1] = Math.signum(sz) * (float) (hd - r + r * Math.sin(t));
+				return;
+			}
 		}
 		out[0] = sx;
 		out[1] = sz;
 	}
 
-	/** The heights pass, exactly as TorsoMesh.build does it: the outline's outward horizontal normal per point (central
-	 * differences round the ring, checked against the direction from the axis) taken from the cross-section, h = front + back
-	 * at the point's arc distance from each face's centre, then every point pushed at once (so the surface cannot fold). */
-	private void pushHeights(int r, float row, Heights heights) {
-		int frontCentre = nFront / 2, backCentre = nFront + nSide + nFront / 2;
+	/** Each ring point's horizontal outward direction at row r (a unit vector in x/z): the cross-section's outward normal by
+	 * central differences round the ring, checked against the direction from the axis -- except at a SHARP corner (rounding
+	 * below 1e-4 pixels), where it is the front or back face's own normal, (0, -1) on the front and (0, +1) on the back,
+	 * instead of the diagonal the neighbours give: a leg's inner back corner then lies flat against the torso's back and the
+	 * two meshes' points move together. Stored per point (hdx/hdz): the heights push along it and emit's sealed edge rows
+	 * offset along it, so the two can never disagree. */
+	private void pushDirs(int r) {
+		int base = r * ring;
 		for (int k = 0; k < ring; k++) {
-			int k0 = (k - 1 + ring) % ring, k1 = (k + 1) % ring, i = r * ring + k;
-			float tx = px[r * ring + k1] - px[r * ring + k0], tz = pz[r * ring + k1] - pz[r * ring + k0];
+			int k0 = (k - 1 + ring) % ring, k1 = (k + 1) % ring, i = base + k;
+			float tx = px[base + k1] - px[base + k0], tz = pz[base + k1] - pz[base + k0];
 			float hx = -tz, hz = tx;
 			if (hx * px[i] + hz * pz[i] < 0) {
 				hx = -hx;
@@ -266,21 +307,52 @@ public final class PartMesh {
 			}
 			float hl = (float) Math.sqrt(hx * hx + hz * hz);
 			if (!(hl > 1e-9F)) {
-				pushX[i] = 0;
-				pushZ[i] = 0;
-				continue;
+				hdx[i] = 0;
+				hdz[i] = 0;
+			} else {
+				hdx[i] = hx / hl;
+				hdz[i] = hz / hl;
 			}
+		}
+		if (shaped) {
+			// the four corner points (one ring point per corner): front-right k 0, front-left nFront, back-left
+			// nFront + nSide, back-right 2 * nFront + nSide; a sharp one pushes straight out of its face
+			sharpDir(base, 0, 1, false);
+			sharpDir(base, nFront, 0, false);
+			sharpDir(base, nFront + nSide, 2, true);
+			sharpDir(base, 2 * nFront + nSide, 3, true);
+		}
+	}
+
+	/** A sharp corner's point (rounding below 1e-4 pixels) pushes straight out of the face it sits on -- (0, -1) on the
+	 * front, (0, +1) on the back -- not along the diagonal its neighbours give; a rounded corner keeps the diagonal (the
+	 * arc's own normal, which the central differences already follow). q is the corner's index (bit 0 = +x, bit 1 = +z). */
+	private void sharpDir(int base, int k, int q, boolean back) {
+		if (rc[q] < 1e-4F) {
+			hdx[base + k] = 0;
+			hdz[base + k] = back ? 1F : -1F;
+		}
+	}
+
+	/** The heights pass, exactly as TorsoMesh.build does it: h = front + back at the point's arc distance from each face's
+	 * centre, pushed along the point's stored horizontal direction (pushDirs), then every point pushed at once (so the
+	 * surface cannot fold). */
+	private void pushHeights(int r, float row, Heights heights) {
+		int frontCentre = nFront / 2, backCentre = nFront + nSide + nFront / 2;
+		int base = r * ring;
+		for (int k = 0; k < ring; k++) {
+			int i = base + k;
 			float h = heights.front(arc(k, frontCentre), row) + heights.back(arc(k, backCentre), row);
 			if (Float.isNaN(h) || h <= 0F) {
 				pushX[i] = 0;
 				pushZ[i] = 0;
 			} else {
-				pushX[i] = hx / hl * h;
-				pushZ[i] = hz / hl * h;
+				pushX[i] = hdx[i] * h;
+				pushZ[i] = hdz[i] * h;
 			}
 		}
 		for (int k = 0; k < ring; k++) {
-			int i = r * ring + k;
+			int i = base + k;
 			px[i] += pushX[i];
 			pz[i] += pushZ[i];
 		}
@@ -350,8 +422,20 @@ public final class PartMesh {
 		}
 	}
 
-	/** Point i of the layer `offset` pixels out along the normals, into out (x, row, z). */
-	private void layer(int i, float offset, float[] out) {
+	/** Point i of row r of the layer `offset` pixels out, into out (x, row, z): along the smoothed normal -- or, on a sealed
+	 * edge row, straight out horizontally along the ring's own direction (the one the heights push along), y untouched, so
+	 * two meshes sealed to each other keep coinciding in every layer even where their 3D normals still differ. A degenerate
+	 * direction (a collapsed ring point) falls back to the normal, so nothing can come out stuck or NaN. */
+	private void layer(int i, int r, float offset, float[] out) {
+		if ((r == 0 && sealTop || r == rowCount - 1 && sealBottom)) {
+			float hx = hdx[i], hz = hdz[i];
+			if (hx != 0F || hz != 0F) {
+				out[0] = px[i] + hx * offset;
+				out[1] = py[i];
+				out[2] = pz[i] + hz * offset;
+				return;
+			}
+		}
 		out[0] = px[i] + nx[i] * offset;
 		out[1] = py[i] + ny[i] * offset;
 		out[2] = pz[i] + nz[i] * offset;
@@ -402,10 +486,10 @@ public final class PartMesh {
 			for (int k = 0; k < ring; k++) {
 				int k1 = (k + 1) % ring, f = face(k);
 				int i00 = r * ring + k, i01 = r * ring + k1, i10 = (r + 1) * ring + k, i11 = (r + 1) * ring + k1;
-				layer(i00, offset, la);
-				layer(i01, offset, lb);
-				layer(i11, offset, lc);
-				layer(i10, offset, ld);
+				layer(i00, r, offset, la);
+				layer(i01, r, offset, lb);
+				layer(i11, r + 1, offset, lc);
+				layer(i10, r + 1, offset, ld);
 				float ua = u(k, f), ub = u(k1, f), va = v0 + d + r * rowStep, vb = v0 + d + (r + 1) * rowStep;
 				out.vertex(la[0], la[1], la[2], nx[i00], ny[i00], nz[i00], ua, va);
 				out.vertex(lb[0], lb[1], lb[2], nx[i01], ny[i01], nz[i01], ub, va);
@@ -440,8 +524,8 @@ public final class PartMesh {
 			int k1 = (k + 1) % ring;
 			// the cap starts exactly on this layer's own edge (so no gap opens round the rim), and only its centre stands
 			// the offset off the plain cap
-			layer(r * ring + k, offset, la);
-			layer(r * ring + k1, offset, lb);
+			layer(r * ring + k, r, offset, la);
+			layer(r * ring + k1, r, offset, lb);
 			capUv(top, la[0], la[2], uv2);
 			float ua = uv2[0], va = uv2[1];
 			capUv(top, lb[0], lb[2], uv2);

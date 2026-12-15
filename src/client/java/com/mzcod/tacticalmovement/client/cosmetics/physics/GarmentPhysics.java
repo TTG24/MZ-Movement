@@ -145,7 +145,12 @@ public final class GarmentPhysics {
 			}
 			if (fig && part.body() == BodyRig.GarmentPart.TORSO && BodyRig.meshShape != null) {
 				// on the figure the torso piece is a layer of the torso mesh (PartMesh): skin-tight, exactly over the skin
-				BodyRig.drawMeshLayer(pose, vc, j, shirt ? BodyRig.SHIRT_OFFSET : BodyRig.PANTS_OFFSET, light, overlay, color);
+				BodyRig.drawMeshLayer(pose, vc, j, shirt ? BodyRig.SHIRT_OFFSET : BodyRig.PANTS_OFFSET, !shirt, light, overlay, color);
+				continue;
+			}
+			if (fig && !shirt && BodyRig.meshShape != null) {
+				// and the pants legs are layers of the legs' meshes: they follow the seat on down the thighs exactly
+				BodyRig.drawMeshLeg(pose, vc, j, part.body() == BodyRig.GarmentPart.LEG_R, BodyRig.PANTS_OFFSET, light, overlay, color);
 				continue;
 			}
 			float gw = part.arm() ? j.armWidth : part.w();

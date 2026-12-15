@@ -124,6 +124,9 @@ public final class PlayerRig {
 			BodyRig.legInset = pants ? UNDER_CLOTH_INSET : 0;
 			// the figure's torso is one mesh with its clothing layers (the inset is for the box torso only)
 			BodyRig.meshShape = figureShape(state);
+			if (BodyRig.meshShape != null) {
+				BodyRig.legInset = 0;
+			}
 			try {
 				BodyRig.drawPlayer(poseStack.last(), vc, j, show, light, overlay, color);
 			} finally {

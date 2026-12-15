@@ -91,6 +91,43 @@ public final class BodyProfile {
 		return constant(human ? HEAD_CORNER : 0);
 	}
 
+	/** How many pixels down a limb its corners facing the body ease from sharp (lying flat on the body) to fully rounded. */
+	public static final float JOIN_CORNER_ROWS = 3;
+
+	/** One side's arm (right: the wearer's right arm): rounded, but the corners against the torso sharp at the shoulder. */
+	public static PartMesh.Profile arm(boolean human, boolean right) {
+		return joined(arm(human), right, human ? ARM_CORNER : 0);
+	}
+
+	/** One side's leg: rounded, but the corners toward the other leg sharp at the top, so the two legs' tops tile the
+	 * torso's bottom exactly. */
+	public static PartMesh.Profile leg(boolean human, boolean right) {
+		return joined(leg(human), right, human ? LEG_CORNER : 0);
+	}
+
+	private static PartMesh.Profile joined(PartMesh.Profile base, boolean right, float full) {
+		return new PartMesh.Profile() {
+			public float width(float row) {
+				return base.width(row);
+			}
+
+			public float depth(float row) {
+				return base.depth(row);
+			}
+
+			public float corner(float row) {
+				return base.corner(row);
+			}
+
+			@Override
+			public float corner(float row, boolean cornerRight, boolean back) {
+				// the corners on the body's side of the limb: the right limb's left (-x) ones, the left limb's right ones
+				boolean inner = right != cornerRight;
+				return inner ? full * smooth(row / JOIN_CORNER_ROWS) : base.corner(row);
+			}
+		};
+	}
+
 	/** An arm's shape: tapering to the wrist, softly rounded (human mode). */
 	public static PartMesh.Profile arm(boolean human) {
 		return new PartMesh.Profile() {
