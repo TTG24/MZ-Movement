@@ -595,6 +595,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 						return 1;
 					})))
 				.then(screenFxCommand())
+				.then(com.mzcod.tacticalmovement.client.zombie.ZombieFigureCommand.build())
 				// /tacticaledbg figure <bust 0-1> <hips 0-1> | off | default: overrides YOUR OWN female figure for this session (by
 				// default players have it by their dressing-room choice, else by skin: slim = 0.5 / 0.5, wide = none)
 				.then(ClientCommands.literal("figure")

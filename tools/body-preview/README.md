@@ -65,3 +65,13 @@ muscle 0, 0.5 and 1 (seams allowed MALE_SEAM_FACTOR times the figure's), PartMes
 which layer is visible at every pixel.
 
 Wording: in commits, release notes and anything public, call this the "female figure" — nothing more explicit.
+
+## The mesh zombie body (ZombieBody)
+
+Arena zombies, denizens, giants, screamers and soldiers are drawn with the same part meshes (`client/zombie/ZombieBody`,
+`ZombieShading`, `ZombieLooks`; the game glue is `ZombieFigure`, the jaw `ZombieMouth`), posed by the bone matrices their
+Blockbench model's animations give each frame. `bash tools/zombie-preview/run.sh` builds every kind in a dozen animation
+frames from three sides next to the old boxes (`build/zombie-preview/zombie_<kind>.png`), the mouth shut to wide
+(`mouth.png`), every look with its female weight and pixel guess (`looks.png`, `report.txt`) and times 30 zombies a frame
+per detail level (`JOPTS=-Dzp.timing=true` splits it by part). In game: `/tacticaledbg zombiefig ...` (on|off, bones,
+wire, mouth, kind, look, female, detail, shade, hit, corpse, stats).
