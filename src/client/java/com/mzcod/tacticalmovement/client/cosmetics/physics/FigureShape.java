@@ -16,9 +16,9 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
  * vertical semi-axis is smaller above the centre (2.3) than below it (2.7), blended with a smoothstep over +/-1 px
  * so the surface has no kink at the mid-row -- the upper slope is gentle, the underside rounder and fuller, the
  * underbust softening back to the chest by row ~7.7. The two lobes meet just past the centre line, where a wide
- * soft-max blend rounds the centre dip into a soft dip of about a third of the peak, not a sharp crease.
+ * soft-max blend rounds the centre into a soft dip of about a third of the peak, not a sharp crease.
  *
- * <p>The seat is the same dome, centred low (row 10.3) so the cheeks still carry real height (~1.4 px) where the
+ * <p>The seat is the same dome, centred low (row 10.3) so the two lobes still carry real height (~1.4 px) where the
  * torso meets the legs at row 12 -- the back face is deliberately not faded at its bottom edge. The lobes are wide
  * enough (semi-axis 2.3) to reach the sides of the torso at full size and end there with their own smooth
  * zero-slope falloff, the way busts and hips wrap to the silhouette; the face box still clips them to exactly
@@ -41,7 +41,7 @@ public final class FigureShape {
 	 * the flank slope decides the width, and 2.3 is the smallest that stays near the smoothness bound the 0.1 px
 	 * sampling check implies -- a 3.0 px peak over a 2.2 px semi-axis has flanks near 2.4 px per px, which no smooth
 	 * dome that broad can avoid). The width lets the two lobes meet just past the centre line, where the soft valley
-	 * blend leaves a centre dip dip of about 1 px.
+	 * blend leaves a centre dip of about 1 px.
 	 */
 	private static final float BUST_CX = 2.0f;
 	private static final float BUST_ROW = 4.9f;
@@ -50,7 +50,7 @@ public final class FigureShape {
 	private static final float BUST_AY_DOWN = 2.1f;
 	private static final float BUST_HEIGHT = 2.6f;
 
-	/** The seat's peak (pixels at size 1, lift 1): FigureSeat's cheeks, for maxBump. */
+	/** The seat's peak (pixels at size 1, lift 1): FigureSeat's lobes, for maxBump. */
 	private static final float SEAT_HEIGHT = 2.5f;
 
 	/** Half-width of the torso face and its row span; a lobe is clipped to exactly nothing outside this box. */
@@ -62,7 +62,7 @@ public final class FigureShape {
 	 * Width in pixels of the soft-max blend where the two lobes of a pair meet: the larger lobe wins, but the valley
 	 * between them is rounded over this span instead of creasing. The bust valley is the wider (0.5) -- the centre dip
 	 * is a feature the shape is built around, and the rounding is what keeps it a soft dip and not a crease or a
-	 * shelf. The seat cleft is narrower (0.2): the cheeks' inner flanks are already near the 0.2 px smoothness bound,
+	 * shelf. The seat's centre line is narrower (0.2): the lobes' inner flanks are already near the 0.2 px smoothness bound,
 	 * and rounding a wider corner there would add enough slope to push the back face past it once physics offsets
 	 * shift a flank onto the sampling grid.
 	 */
@@ -77,7 +77,7 @@ public final class FigureShape {
 	 * raise a wall steeper than the lobes' own flanks.
 	 */
 	private static final float EDGE_MARGIN = 0.5f;
-	/** The back's side fade is wider (pixels), so a cheek the bounce pushes outward rounds off instead of meeting a cliff. */
+	/** The back's side fade is wider (pixels), so a lobe the bounce pushes outward rounds off instead of meeting a cliff. */
 	private static final float SIDE_MARGIN = 1.0f;
 
 	/** Half-width of the smoothstep band blending the teardrop's upper and lower vertical semi-axes. */

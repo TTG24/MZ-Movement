@@ -43,7 +43,7 @@ public final class FigureSurface {
 	 * The seat carried on down a leg: s along the leg's back from its centre (+ toward the wearer's right), legRow pixels down
 	 * the leg. The same surface as the torso's (seat at s +- LEG_OFFSET, row TORSO_ROWS + legRow), so where the leg's top
 	 * meets the torso's bottom the two heights are equal. Nothing on the leg's inner side (past the corner that faces the
-	 * other leg): that face is hidden against the other leg, and the cleft between the two is the seam between the legs.
+	 * other leg): that face is hidden against the other leg, and the gap between the two is the seam between the legs.
 	 */
 	public static float seatOnLeg(float s, float legRow, boolean right, float size, float dx, float dy, float lift) {
 		if (!Float.isFinite(s) || !Float.isFinite(legRow)) {

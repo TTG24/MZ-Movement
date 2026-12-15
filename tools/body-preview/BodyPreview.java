@@ -83,7 +83,7 @@ public class BodyPreview {
 	}
 
 	/** The male body's seams may show this many times the figure's: its hips have no full seat over the back of the join
-	 * (the figure's seat at size 1 is what hides her leg join's crease; at her size 0.5 she shows 400+ inside pixels too), so
+	 * (the figure's seat at size 1 is what hides the crease where her legs join; at her size 0.5 she shows 400+ inside pixels too), so
 	 * a stride or sprint shows a sliver of the crease between the legs from above (pants cover it in game). */
 	static final float MALE_SEAM_FACTOR = 2.25F;
 	/** The inside of the shirt's open hem (reported, not a seam). */
@@ -465,7 +465,7 @@ public class BodyPreview {
 
 	/** "Flat": the sharpest single kink, in degrees, along the back centre line the torso and one leg share -- the torso's
 	 * back centre from row 9 to row 12, then that leg's back centre from row 0 to row 4, every 0.25 px (the mesh's own row
-	 * step), the largest angle between two consecutive segments. Note the torso's centre is over the cleft and a leg's over
+	 * step), the largest angle between two consecutive segments. Note the torso's centre is over the centre line and a leg's over
 	 * its thigh, so the polyline meets across ~2 px sideways at the join and that junction's kink is in the measurement too
 	 * (the standing pose's value is its size). */
 	static float seatTurn(Body b, SectionMapper mapper, boolean right) {

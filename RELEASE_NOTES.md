@@ -1,3 +1,34 @@
+# MZ-Movement 1.10.0
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.19,
+MZMovementPlugin 0.4.15 and Cosmetics 1.4.0.
+
+Cosmetic clothes and cloaks move as real cloth, and players can pick a smooth Male or Female body with their own
+animations.
+
+## New since 1.8.33
+
+- **Cloaks are real cloth.** A worn cloak hangs from the shoulders and trails behind you when you walk, run and turn,
+  falls and settles, stays off your body and out of walls, and blows in the wind, rain and the Ambience areas
+  (storms gusty, mist calm, fire an updraft). Wet cloaks hang heavier.
+- **Shirts and pants are cloth too.** Every cosmetic shirt and pair of pants moves with you: snug at the collar,
+  shoulders and waistband, looser towards the hems and cuffs. Items can be tight, regular or loose.
+- **Pick your body.** The dressing room has a Body choice, Male or Female, when the server runs Cosmetics:
+  - **Female**: a smooth female figure with Bust and Hips sliders and a soft bounce when moving.
+  - **Male**: a broader build with a Muscles slider (no bounce).
+  - Everyone with the mod sees each player's pick and sliders. With no pick, slim-skin players get the female figure
+    and wide-skin players the male body.
+  - `/mzfigure others off` shows everyone else with the plain Minecraft body (`on` brings them back).
+- **One smooth body.** The chosen body is drawn as one joined, rounded mesh: no gaps at the shoulders and hips in any
+  pose, soft skin shading, and your own arms look the same in first person.
+- **Clothes fit the body.** Shirts, pants, shoes, cloaks, hats and armour fit both bodies at every size and in every
+  stance, without clipping.
+- **Their own animations.** Each body has its own walk, sprint, jump and landing, sneak, tactical crouch and prone,
+  plus a few idle animations that play when you stand still.
+- **Fast.** The bodies draw in less detail further away, so a full lobby costs little frame rate.
+- **Debug poses.** `/tacticaledbg pose sit|sitopen|sitlean|back|stomach|kneel|kneel1 [left|right]|off` for testing
+  the bodies and clothes.
+
 # MZ-Movement 1.8.33
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.19 and
