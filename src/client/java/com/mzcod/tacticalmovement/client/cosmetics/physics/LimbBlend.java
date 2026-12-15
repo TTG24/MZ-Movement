@@ -77,6 +77,20 @@ public final class LimbBlend {
 		return this;
 	}
 
+	/** The male body's leg zones: without the figure's full seat to keep the back of the hip round, the back goes over to
+	 * the leg from the top row and the front a little later than the figure's (fewer folds at the leg join in a stride). */
+	public static final float MALE_FRONT_END = 1.5F, MALE_BACK_START = 0F, MALE_BACK_END = 2.5F;
+
+	/** Sets a LEG blend's zones (the pivot at the top, the limb's top still settled onto the socket, as the default). */
+	public LimbBlend legZones(float frontStart, float frontEnd, float backStart, float backEnd) {
+		this.frontStart = frontStart;
+		this.frontEnd = frontEnd;
+		this.backStart = backStart;
+		this.backEnd = backEnd;
+		this.pivotRow = 0;
+		return this;
+	}
+
 	private final SectionMapper limb = new SectionMapper();
 	private final float[] limbOut = new float[6];
 	/**

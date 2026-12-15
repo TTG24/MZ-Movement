@@ -222,7 +222,10 @@ public final class GarmentPhysics {
 		boolean torso = part.body() == BodyRig.GarmentPart.TORSO;
 		boolean right = part.body() == BodyRig.GarmentPart.ARM_R || part.body() == BodyRig.GarmentPart.LEG_R;
 		FigureCloth fc = null;
-		if (BodyRig.detail == BodyRig.HIGH && (shirt || !torso)) {
+		// the male body's pants legs stay the rigid layer: in its deep crouch (the shin nearly level, the knee folded) the
+		// legs' loose hem cloth let the skin's own legs show at the shin; the rigid layer fits exactly in every pose
+		boolean maleLeg = !shirt && !torso && BodyRig.meshShape instanceof Figure.Shape f && f.male();
+		if (BodyRig.detail == BodyRig.HIGH && (shirt || !torso) && !maleLeg) {
 			float aw = j.armWidth;
 			String key = state.id + ":" + piece + ":" + part.body() + ":" + garment.fit() + ":" + (part.arm() ? aw : 0);
 			fc = FIGURE.get(key);

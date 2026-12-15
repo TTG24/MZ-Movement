@@ -22,12 +22,14 @@ public final class DressingRoom {
 				dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("devdressingroom")
 					.executes(ctx -> testOpen(null))
 					// as if the server had sent this body pick (as the Body buttons do)
-					.then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("male").executes(ctx -> testOpen(false)))
+					.then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("male").executes(ctx -> testOpen(false))
+						.then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("muscle", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0, 1))
+							.executes(ctx -> testOpen(false, 0, 0, com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "muscle")))))
 					.then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("female").executes(ctx -> testOpen(true))
 						.then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("bust", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0, 1))
 							.then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("hips", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0, 1))
 								.executes(ctx -> testOpen(true, com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "bust"),
-									com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "hips"))))))));
+									com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "hips"), -1)))))));
 		}
 		ClientPlayNetworking.registerGlobalReceiver(CosmeticRoomPayload.TYPE, (payload, context) -> {
 			RoomData data;
@@ -48,15 +50,19 @@ public final class DressingRoom {
 
 	private static int testOpen(Boolean female) {
 		float size = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.DEFAULT_SIZE;
-		return testOpen(female, size, size);
+		return testOpen(female, size, size, -1);
 	}
 
-	private static int testOpen(Boolean female, float bust, float hips) {
+	/** muscle: the Male Muscles slider to start at, or below 0 to keep the player's. */
+	private static int testOpen(Boolean female, float bust, float hips, float muscle) {
 		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
 		// (after the chat screen has closed)
 		client.execute(() -> {
 			if (female != null && client.player != null) {
 				com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setChosen(client.player.getUUID(), female ? bust : 0, female ? hips : 0);
+			}
+			if (muscle >= 0 && client.player != null) {
+				com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setMuscle(client.player.getUUID(), muscle);
 			}
 			testRoom = true;
 			client.gui.setScreen(new DressingRoomScreen(new RoomData(true, null, "", true, java.util.List.of(), java.util.Map.of())));

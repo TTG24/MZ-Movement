@@ -43,8 +43,8 @@ import java.util.Objects;
  * slot at a time. Drag it to turn it (it turns by itself again after a few seconds), scroll over it to zoom, towards the
  * part you are choosing for, and drag up or down while zoomed to look along it. Picking a cosmetic tries it on; the button buys it (asked twice), wears it or takes it off. The server does the doing and sends
  * back how things stand. With a Cosmetics plugin that keeps it, the body (Male / Female: the female figure or none) is
- * picked under the character, and for Female the Bust and Hips sliders; it shows at once and goes to the server (on a
- * pick, on letting go of a slider, on leaving), which tells everyone with the mod.
+ * picked under the character, with the Bust and Hips sliders for Female and the Muscles slider for Male; it shows at once
+ * and goes to the server (on a pick, on letting go of a slider, on leaving), which tells everyone with the mod.
  */
 public final class DressingRoomScreen extends Screen {
 	private static final String[][] TABS = {{"hat", "Hats"}, {"face", "Face"}, {"cloak", "Cloaks"}, {"shirt", "Shirts"}, {"pants", "Pants"},
@@ -79,6 +79,8 @@ public final class DressingRoomScreen extends Screen {
 	private long lastFrame = System.nanoTime();
 	/** The Female sizes (0..1, at least MIN_SIZE), as the sliders set them; read from FigureSizes on first layout. */
 	private float bust = FigureSizes.DEFAULT_SIZE, hips = FigureSizes.DEFAULT_SIZE;
+	/** The Male Muscles slider (0..1); read from FigureSizes on first layout, kept through a switch to Female and back. */
+	private float muscle = FigureSizes.DEFAULT_SIZE;
 	private boolean sizesRead;
 	/** A slider moved since the sizes were last sent. */
 	private boolean unsent;
@@ -205,8 +207,10 @@ public final class DressingRoomScreen extends Screen {
 			addRenderableWidget(male);
 			addRenderableWidget(fem);
 			if (female) {
-				addRenderableWidget(new SizeSlider(8, height - 76, half, true));
-				addRenderableWidget(new SizeSlider(12 + half, height - 76, half, false));
+				addRenderableWidget(new SizeSlider(8, height - 76, half, BUST));
+				addRenderableWidget(new SizeSlider(12 + half, height - 76, half, HIPS));
+			} else {
+				addRenderableWidget(new SizeSlider(8, height - 76, 2 * half + 4, MUSCLE));
 			}
 		}
 	}
@@ -218,6 +222,7 @@ public final class DressingRoomScreen extends Screen {
 			return;
 		}
 		sizesRead = true;
+		muscle = FigureSizes.muscle(player.getUUID());
 		if (FigureSizes.hasChosen(player.getUUID())) {
 			FigureSizes.Size size = FigureSizes.of(player.getUUID(), false);
 			if (!size.off()) {
@@ -227,35 +232,45 @@ public final class DressingRoomScreen extends Screen {
 		}
 	}
 
-	/** Bust or Hips, 0..100%: moves the character's figure as it is dragged, and is sent when let go. */
-	private final class SizeSlider extends AbstractSliderButton {
-		private final boolean isBust;
+	private static final int BUST = 0, HIPS = 1, MUSCLE = 2;
 
-		SizeSlider(int x, int y, int w, boolean isBust) {
-			super(x, y, w, 20, Component.empty(), isBust ? bust : hips);
-			this.isBust = isBust;
+	/** Bust, Hips (Female) or Muscles (Male), 0..100%: moves the character's body as it is dragged, and is sent when let
+	 * go. */
+	private final class SizeSlider extends AbstractSliderButton {
+		private final int kind;
+
+		SizeSlider(int x, int y, int w, int kind) {
+			super(x, y, w, 20, Component.empty(), kind == BUST ? bust : kind == HIPS ? hips : muscle);
+			this.kind = kind;
 			updateMessage();
 		}
 
 		private float size() {
-			return Math.max(MIN_SIZE, (float) value);
+			// (Muscles goes all the way down: 0 is a lean build, not "no body")
+			return kind == MUSCLE ? Mth.clamp((float) value, 0.0F, 1.0F) : Math.max(MIN_SIZE, (float) value);
 		}
 
 		@Override
 		protected void updateMessage() {
-			setMessage(Component.literal((isBust ? "Bust: " : "Hips: ") + Math.round(size() * 100) + "%"));
+			String name = kind == BUST ? "Bust: " : kind == HIPS ? "Hips: " : "Muscles: ";
+			setMessage(Component.literal(name + Math.round(size() * 100) + "%"));
 		}
 
 		@Override
 		protected void applyValue() {
-			if (isBust) {
-				bust = size();
-			} else {
-				hips = size();
+			switch (kind) {
+				case BUST -> bust = size();
+				case HIPS -> hips = size();
+				default -> muscle = size();
 			}
 			unsent = true;
 			LocalPlayer player = minecraft.player;
-			if (player != null) {
+			if (player == null) {
+				return;
+			}
+			if (kind == MUSCLE) {
+				FigureSizes.setMuscle(player.getUUID(), muscle);
+			} else {
 				FigureSizes.setChosen(player.getUUID(), bust, hips);
 			}
 		}
@@ -269,8 +284,14 @@ public final class DressingRoomScreen extends Screen {
 
 	/** Sends the slider sizes if they moved since last sent (let go of a slider, or leaving the screen). */
 	private void sendSizes() {
-		if (unsent && female()) {
-			FigureSync.send(bust, hips);
+		if (unsent) {
+			boolean female = female();
+			LocalPlayer player = minecraft.player;
+			if (!female && player != null) {
+				// moving Muscles on a body never picked (a wide skin's male) picks Male, as the server will keep it
+				FigureSizes.setChosen(player.getUUID(), 0.0F, 0.0F);
+			}
+			FigureSync.send(female ? bust : 0.0F, female ? hips : 0.0F, muscle);
 		}
 		unsent = false;
 	}
@@ -307,7 +328,8 @@ public final class DressingRoomScreen extends Screen {
 		}
 		float b = female ? bust : 0.0F, h = female ? hips : 0.0F;
 		FigureSizes.setChosen(player.getUUID(), b, h);
-		FigureSync.send(b, h);
+		FigureSizes.setMuscle(player.getUUID(), muscle);
+		FigureSync.send(b, h, muscle);
 		unsent = false;
 		rebuildWidgets();
 	}
@@ -345,7 +367,8 @@ public final class DressingRoomScreen extends Screen {
 		g.text(font, title, 10, 10, WHITE);
 		String money = data.money() == null ? "" : "Your money: " + data.money();
 		g.text(font, money, width - 8 - font.width(money), 10, GOLD);
-		int bottom = !bodyChoice() ? height - 32 : female() ? height - 80 : height - 56;
+		// (both bodies have a row of sliders above the Body buttons)
+		int bottom = bodyChoice() ? height - 80 : height - 32;
 		character(g, 8, 24, split - 4, bottom);
 		String hint = "Drag to turn, scroll to zoom";
 		if (font.width(hint) < split - 16) {

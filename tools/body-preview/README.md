@@ -53,6 +53,14 @@ javac -d OUT src/client/java/com/mzcod/tacticalmovement/client/cosmetics/physics
 java -cp OUT BodyPreview outDir [human 0|1] [size 0..1]
 ```
 
+The male body (wide skins and the dressing room's Male pick; `/tacticaledbg male <muscle>|off|default`) is the same
+system: `BodyProfile.Male` (proportions per muscle 0..1, cached per hundredth) and `MaleSurface` (pecs, abs, upper back,
+glutes carried onto the thighs, quads, calves, biceps, triceps as heights; no bounce). `java -cp OUT BodyPreview outDir 1 1
+male=<muscle>` runs the same poses on it (4 px arms; `-Darmw=3` for a slim player forced male); run-checks.sh runs it at
+muscle 0, 0.5 and 1 (seams allowed MALE_SEAM_FACTOR times the figure's), PartMeshCheck (j) checks its join, and
+`FigureCostBench male` its cost. Limb widths must not grow within a joint's blend zone (the arm's top 4 rows, the leg's top
+2.5): a bulge there folds the blend at the shoulder or hip.
+
 `MeshRaster` (written by the local Qwen agent) is a small z-buffered software renderer with an id buffer, so a test can count
 which layer is visible at every pixel.
 

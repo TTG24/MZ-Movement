@@ -8,7 +8,9 @@ import net.minecraft.resources.Identifier;
 import java.nio.charset.StandardCharsets;
 
 // Server -> client: players' chosen figure sizes, from the Cosmetics plugin. Wire format: UTF-8 JSON, the whole message:
-// {"set": {"<uuid>": [bust, hips], ...}, "clear": ["<uuid>", ...]} (either part may be missing). "clear" means the
+// {"set": {"<uuid>": [bust, hips, muscle], ...}, "clear": ["<uuid>", ...]} (either part may be missing). The third
+// element, muscle (the male Muscles slider, 0..1), came with plugin 1.4.0: older clients read only the first two, and a
+// missing one means 0.5. "clear" means the
 // player left: back to the default size. Sent to a mod player when they join (everyone's), and to all mod players when
 // someone joins, changes theirs or quits.
 public record FigureSizesPayload(String json) implements CustomPacketPayload {

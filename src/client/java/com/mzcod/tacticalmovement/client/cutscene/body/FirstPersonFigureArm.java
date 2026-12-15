@@ -43,13 +43,14 @@ public final class FirstPersonFigureArm {
 		boolean sleeve) {
 		boolean right = a.right();
 		// the arm's profile as third person draws this player (the human one for a figure, unless forced either way)
-		boolean human = Figure.human(Figure.of(state));
+		Figure.Shape figure = Figure.of(state);
+		boolean human = Figure.human(figure);
 		collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(skin), (pose, vc) -> {
 			BodyRig.drawFirstPersonArm(pose, vc, a.shoulder(), a.elbow(), a.hand(), a.front(), a.width(), right, 0, right ? 40 : 32,
-				right ? 16 : 48, a.width(), false, light, 64, human);
+				right ? 16 : 48, a.width(), false, light, 64, human, figure);
 			if (sleeve) {
 				BodyRig.drawFirstPersonArm(pose, vc, a.shoulder(), a.elbow(), a.hand(), a.front(), a.width(), right, BodyRig.JACKET_OFFSET,
-					right ? 40 : 48, right ? 32 : 48, a.width(), false, light, 64, human);
+					right ? 40 : 48, right ? 32 : 48, a.width(), false, light, 64, human, figure);
 			}
 		});
 		// A cosmetic shirt's sleeve over it: the arm mesh at the shirt's offset (as the figure's shirt torso), so it covers the
@@ -61,7 +62,7 @@ public final class FirstPersonFigureArm {
 		for (EquipmentClientInfo.Layer layer : assets.get(asset).getLayers(EquipmentClientInfo.LayerType.HUMANOID)) {
 			collector.order(1).submitCustomGeometry(poseStack, RenderTypes.armorCutoutNoCull(layer.getTextureLocation(EquipmentClientInfo.LayerType.HUMANOID)),
 				(pose, vc) -> BodyRig.drawFirstPersonArm(pose, vc, a.shoulder(), a.elbow(), a.hand(), a.front(), a.width(), right,
-					BodyRig.SHIRT_OFFSET, 40, 16, 4, !right, light, 32, human));
+					BodyRig.SHIRT_OFFSET, 40, 16, 4, !right, light, 32, human, figure));
 		}
 	}
 }

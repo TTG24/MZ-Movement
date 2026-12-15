@@ -22,6 +22,11 @@ import java.util.UUID;
  * A figure player is also drawn with joined limbs and the human profile (BodyRig.joinLimbs / humanBody, set per draw by
  * PlayerRig); forceJoints / forceHuman (the /tacticaledbg joints|human commands) override that for everyone.
  *
+ * The same Shape is also the MALE body (since 1.9.x): players the rule gives it (maleFor: the dressing room's Male pick, wide
+ * skins by default) get BodyProfile.Male's proportions with MaleSurface's muscle as heights, on the same meshes, layers,
+ * joined limbs and clothing as the figure; no bounce, its meshes rebuilt only when its muscle changes. FigureKind tells
+ * the two apart.
+ *
  * Render thread only.
  */
 public final class Figure {
@@ -51,7 +56,9 @@ public final class Figure {
 			return null;
 		}
 		FigureSizes.Size size;
-		if (local && FigureSizes.localOverride() != null) {
+		if (local && FigureSizes.localMale() != null) {
+			return null; // the male override: male (or off), never the female figure
+		} else if (local && FigureSizes.localOverride() != null) {
 			size = FigureSizes.localOverride();
 		} else if (FigureSizes.hasChosen(player)) {
 			size = FigureSizes.of(player, false);
@@ -61,6 +68,35 @@ public final class Figure {
 			return null;
 		}
 		return size == null || size.off() ? null : size;
+	}
+
+	/**
+	 * The ONE rule for who has the male body, and with what muscle (NaN: not male). Checked only after sizeFor gave no
+	 * female figure:
+	 *  - other players while figures on others are switched off: no one;
+	 *  - the local player's /tacticaledbg male override (off: the plain body) or figure override (any figure override,
+	 *    off included, means "not male");
+	 *  - a player who chose in the dressing room: Male (0 / 0) = the male body;
+	 *  - otherwise by skin: wide (Steve-style) = the male body.
+	 * The muscle is the player's own (FigureSizes.muscle), or the local override's.
+	 */
+	public static float maleFor(UUID player, boolean slim, boolean local) {
+		if (!local && !FigureSizes.showOthers()) {
+			return Float.NaN;
+		}
+		if (local) {
+			Float m = FigureSizes.localMale();
+			if (m != null) {
+				return m < 0 ? Float.NaN : m;
+			}
+			if (FigureSizes.localOverride() != null) {
+				return Float.NaN;
+			}
+		}
+		if (FigureSizes.hasChosen(player)) {
+			return FigureSizes.of(player, false).off() ? FigureSizes.muscle(player) : Float.NaN;
+		}
+		return slim ? Float.NaN : FigureSizes.muscle(player);
 	}
 
 	/** Whether this player has the female figure (sizeFor). */
@@ -88,7 +124,8 @@ public final class Figure {
 		UUID uuid = preview ? mc.player.getUUID() : s != null && s.uuid != null ? s.uuid : uuid(mc, state.id);
 		boolean slim = state.skin != null && state.skin.model() == PlayerModelType.SLIM;
 		FigureSizes.Size size = sizeFor(uuid, slim, local);
-		if (size == null) {
+		float muscle = size == null ? maleFor(uuid, slim, local) : Float.NaN;
+		if (size == null && Float.isNaN(muscle)) {
 			return null;
 		}
 		if (s == null) {
@@ -97,7 +134,11 @@ public final class Figure {
 		}
 		s.uuid = uuid;
 		s.seen = now;
-		s.resize(size.bust(), size.hips());
+		if (size != null) {
+			s.resize(size.bust(), size.hips());
+		} else {
+			s.resizeMale(muscle);
+		}
 		return s;
 	}
 
@@ -165,7 +206,7 @@ public final class Figure {
 		public final PartMesh.Heights legLMirrored = new PartMesh.Heights() {
 			@Override
 			public float front(float s, float row) {
-				return 0;
+				return legL.front(-s, row);
 			}
 
 			@Override
@@ -175,7 +216,7 @@ public final class Figure {
 
 			@Override
 			public boolean shifts() {
-				return true;
+				return !male;
 			}
 
 			@Override
@@ -190,17 +231,72 @@ public final class Figure {
 			}
 		};
 
+		/** Whether this is the male body (MaleSurface's muscle on BodyProfile.Male's proportions, no bounce) rather than the
+		 * female figure; its muscle profile (null while female). */
+		private boolean male;
+		private BodyProfile.Male maleBody;
+
+		/** The male body's arm heights (biceps, triceps): one object per player, the arms' mesh cache key (an arm is
+		 * symmetric about its front's centre, so the mirrored left arm shares it). */
+		public final PartMesh.Heights arm = new PartMesh.Heights() {
+			@Override
+			public float front(float s, float row) {
+				return maleBody == null ? 0 : MaleSurface.armFront(s, row, maleBody.muscle);
+			}
+
+			@Override
+			public float back(float s, float row) {
+				return maleBody == null ? 0 : MaleSurface.armBack(s, row, maleBody.muscle);
+			}
+
+			@Override
+			public int version() {
+				return version;
+			}
+		};
+
 		private Shape() {
 		}
 
 		private void resize(float b, float h) {
-			if (b != bust || h != hips) {
+			if (male || b != bust || h != hips) {
+				male = false;
+				maleBody = null;
 				bust = b;
 				hips = h;
 				version++;
 				jiggle.reset();
 				builtValid = false;
 			}
+		}
+
+		/** The male body at this muscle (0..1); the meshes are rebuilt only when it changes (no bounce). */
+		private void resizeMale(float muscle) {
+			BodyProfile.Male mb = BodyProfile.Male.of(muscle);
+			if (!male || mb != maleBody) {
+				male = true;
+				maleBody = mb;
+				bust = 0;
+				hips = 0;
+				version++;
+				jiggle.reset();
+				builtValid = false;
+			}
+		}
+
+		/** Whether this is the male body (FigureKind.MALE). */
+		public boolean male() {
+			return male;
+		}
+
+		/** The male body's proportions (null for the female figure). */
+		public BodyProfile.Male maleBody() {
+			return maleBody;
+		}
+
+		/** The male body's muscle (0..1; 0 for the female figure). */
+		public float muscle() {
+			return maleBody == null ? 0 : maleBody.muscle;
 		}
 
 		/**
@@ -249,8 +345,8 @@ public final class Figure {
 		 */
 		void update(long now, float px, float py, float pz, float rx, float ry, float rz, float ux, float uy, float uz, float fx, float fy,
 			float fz, float walkPos, float walkSpeed) {
-			if (now - lastUpdate <= 1_000_000L) {
-				return;
+			if (male || now - lastUpdate <= 1_000_000L) {
+				return; // the male body has no bounce
 			}
 			// not drawn for a moment (first person, a menu): the torso has moved on, which is no reason to bounce
 			if (lastUpdate != 0 && now - lastUpdate > 250_000_000L) {
@@ -270,22 +366,31 @@ public final class Figure {
 		// part and the skin over and round it bounce together, texture and all.
 		@Override
 		public float front(float s, float row) {
+			if (male) {
+				return MaleSurface.chest(s, row, maleBody.muscle);
+			}
 			return FigureSurface.bust(s, row, bust, 0, 0, jiggle.lift(FigureJiggle.Part.BUST));
 		}
 
 		@Override
 		public float back(float s, float row) {
+			if (male) {
+				return MaleSurface.back(s, row, maleBody.muscle);
+			}
 			return FigureSurface.seat(s, row, hips, 0, 0, jiggle.lift(FigureJiggle.Part.SEAT));
 		}
 
 		@Override
 		public boolean shifts() {
-			return true;
+			return !male;
 		}
 
 		@Override
 		public void shift(float s, float row, boolean front, float[] out) {
-			if (front) {
+			if (male) {
+				out[0] = 0;
+				out[1] = 0;
+			} else if (front) {
 				FigureSurface.bustShift(s, row, bust, jiggle.dx(FigureJiggle.Part.BUST), jiggle.dy(FigureJiggle.Part.BUST), out);
 			} else {
 				FigureSurface.seatShift(s, row, hips, jiggle.dx(FigureJiggle.Part.SEAT), jiggle.dy(FigureJiggle.Part.SEAT), out);
@@ -301,22 +406,25 @@ public final class Figure {
 			return new PartMesh.Heights() {
 				@Override
 				public float front(float s, float row) {
-					return 0;
+					return male ? MaleSurface.legFront(s, row, maleBody.muscle) : 0;
 				}
 
 				@Override
 				public float back(float s, float row) {
+					if (male) {
+						return MaleSurface.legBack(s, row, right, maleBody.muscle);
+					}
 					return FigureSurface.seatOnLeg(s, row, right, hips, 0, 0, jiggle.lift(FigureJiggle.Part.SEAT));
 				}
 
 				@Override
 				public boolean shifts() {
-					return true;
+					return !male;
 				}
 
 				@Override
 				public void shift(float s, float row, boolean front, float[] out) {
-					if (front) {
+					if (front || male) {
 						out[0] = 0;
 						out[1] = 0;
 					} else {
@@ -338,6 +446,11 @@ public final class Figure {
 		 * back, and bust spheres would only fight the chest wall that keeps it there.
 		 */
 		void cloakColliders(ClothColliders col, Matrix4f torso) {
+			if (male) {
+				SCRATCH.set(torso).scale(1.0F / 16).get(TORSO16);
+				maleColliders(col, TORSO16, maleBody);
+				return;
+			}
 			if (hips <= 0) {
 				return;
 			}
@@ -348,5 +461,41 @@ public final class Figure {
 	}
 
 	private static final float[] TORSO16 = new float[16];
+	private static final float[] PEAK = new float[3];
+
+	/**
+	 * The male body's back as cloak colliders: a sphere on each glute and each side of the upper back, its centre on the
+	 * peak half a pixel inside the back face and its radius reaching the peak (as FigureColliders' lobes). The cloak hangs
+	 * at the back, so only the back's muscle; 4 spheres (the cloak's boxes use 7 of ClothColliders' 12, its chest wall 1).
+	 */
+	static void maleColliders(ClothColliders col, float[] m, BodyProfile.Male body) {
+		for (int i = 0; i < 16; i++) {
+			if (!Float.isFinite(m[i])) {
+				return;
+			}
+		}
+		float scale = Math.max(len(m, 0), Math.max(len(m, 4), len(m, 8)));
+		if (!(scale > 1e-6F)) {
+			return;
+		}
+		for (int k = 0; k < 2; k++) {
+			if (k == 0) {
+				MaleSurface.glutePeak(body.muscle, PEAK);
+			} else {
+				MaleSurface.upperBackPeak(body.muscle, PEAK);
+			}
+			float ly = PEAK[1], peak = PEAK[2];
+			float cz = 2 * body.depth(ly) - 0.5F;
+			for (int side = -1; side <= 1; side += 2) {
+				float lx = side * PEAK[0] * body.width(ly);
+				col.addSphere(m[12] + m[0] * lx + m[4] * ly + m[8] * cz, m[13] + m[1] * lx + m[5] * ly + m[9] * cz,
+					m[14] + m[2] * lx + m[6] * ly + m[10] * cz, (peak + 0.5F) * scale);
+			}
+		}
+	}
+
+	private static float len(float[] m, int o) {
+		return (float) Math.sqrt(m[o] * m[o] + m[o + 1] * m[o + 1] + m[o + 2] * m[o + 2]);
+	}
 	private static final Matrix4f SCRATCH = new Matrix4f();
 }

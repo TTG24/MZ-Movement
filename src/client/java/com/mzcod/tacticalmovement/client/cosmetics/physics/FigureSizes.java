@@ -24,6 +24,8 @@ public final class FigureSizes {
 	}
 
 	private static final Map<UUID, Size> CHOSEN = new ConcurrentHashMap<>();
+	/** Each player's male Muscles slider (0..1), as the server sent it; missing = DEFAULT_SIZE. */
+	private static final Map<UUID, Float> MUSCLE = new ConcurrentHashMap<>();
 	/** The local player's command override, or null to use the chosen / default size. */
 	private static volatile Size localOverride;
 	/** Whether figures are drawn on OTHER players at all (a client option; the local player's own is unaffected). */
@@ -61,16 +63,51 @@ public final class FigureSizes {
 	public static void clearChosen(UUID player) {
 		if (player != null) {
 			CHOSEN.remove(player);
+			MUSCLE.remove(player);
 		}
 	}
 
 	/** Forget every chosen size (left the server). */
 	public static void clearAll() {
 		CHOSEN.clear();
+		MUSCLE.clear();
+	}
+
+	/** This player's male Muscles (0..1): what they chose, else DEFAULT_SIZE. */
+	public static float muscle(UUID player) {
+		Float m = player == null ? null : MUSCLE.get(player);
+		return m != null ? m : DEFAULT_SIZE;
+	}
+
+	/** A Muscles value the server sent (or the dressing room's slider, live): clamped to 0..1, NaN = the default. */
+	public static void setMuscle(UUID player, float muscle) {
+		if (player != null) {
+			MUSCLE.put(player, clamp(muscle));
+		}
 	}
 
 	public static void setLocalOverride(Size size) {
 		localOverride = size;
+		if (size != null) {
+			localMale = null;
+		}
+	}
+
+	/** The local player's /tacticaledbg male override: null = none, a negative value = off (the plain body), else the
+	 * muscle (0..1) to draw them male with, whatever their skin or pick. */
+	private static volatile Float localMale;
+
+	/** Sets the local male override (see localMale; null clears it). Setting one clears the figure override and the other
+	 * way round (setLocalOverride), so the last command given wins. */
+	public static void setLocalMale(Float muscle) {
+		localMale = muscle == null ? null : !Float.isFinite(muscle) ? DEFAULT_SIZE : muscle < 0 ? -1F : Math.min(1, muscle);
+		if (muscle != null) {
+			localOverride = null;
+		}
+	}
+
+	public static Float localMale() {
+		return localMale;
 	}
 
 	public static Size localOverride() {

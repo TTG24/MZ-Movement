@@ -70,7 +70,7 @@ rm -f run/screenshots/fs_*.png
 	echo '#wait 20'
 	echo '#shot fs_sneak_front'
 	echo '#key shift off'
-} > run/devcmds.txt
+} > run/devcmds.tmp && mv run/devcmds.tmp run/devcmds.txt  # one rename: the client must never read it half-written
 for i in $(seq 1 300); do [ ! -f run/devcmds.txt ] && [ -f run/screenshots/fs_sneak_front.png ] && break; sleep 1; done
 grep -iE "exception" "$LOG" | grep -v Realms | tail -3
 

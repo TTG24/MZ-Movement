@@ -176,10 +176,16 @@ public abstract class PlayerModelMixin {
 	private void tacticalMovement$customPose(AvatarRenderState state, CallbackInfo ci) {
 		// Female figure players: a ready stance at idle (weight 0 in any other stance, motion or custom pose)
 		com.mzcod.tacticalmovement.client.animation.FigureIdleStance.apply(state, (PlayerModel) (Object) this);
+		// Male figure players: a masculine ready stance and idles (FigureKind gates them: only one of the two runs per player)
+		com.mzcod.tacticalmovement.client.animation.MaleIdleStance.apply(state, (PlayerModel) (Object) this);
 		// Female figure players: a feminine walk / sprint (weight 0 in any other stance)
 		com.mzcod.tacticalmovement.client.animation.FigureLocomotion.apply(state, (PlayerModel) (Object) this);
+		// Male figure players: a masculine walk / sprint, jump and landing (weight 0 in any other stance)
+		com.mzcod.tacticalmovement.client.animation.MaleLocomotion.apply(state, (PlayerModel) (Object) this);
 		// Female figure players: feminine sneak, tactical crouch and prone (weights from those stances' own blends)
 		com.mzcod.tacticalmovement.client.animation.FigureCrouchProne.apply(state, (PlayerModel) (Object) this);
+		// Male figure players: masculine sneak, tactical crouch and prone (same blends; no-op for everyone else)
+		com.mzcod.tacticalmovement.client.animation.MaleCrouchProne.apply(state, (PlayerModel) (Object) this);
 		com.mzcod.tacticalmovement.client.animation.CustomPoses.applyModel(state.id, (PlayerModel) (Object) this);
 		// Holding a MinecraftZombies gun: both arms on it, animated (GunAnim)
 		if (com.mzcod.tacticalmovement.client.animation.GunAnim.posed(state)) {

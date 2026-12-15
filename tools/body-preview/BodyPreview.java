@@ -1,6 +1,7 @@
 import com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend;
+import com.mzcod.tacticalmovement.client.cosmetics.physics.MaleSurface;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.PartMesh;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper;
 
@@ -77,8 +78,14 @@ public class BodyPreview {
 	}
 
 	static int seamTolerance(String pose) {
-		return pose.equals("crouchwalk") ? 120 : SEAM_TOLERANCE;
+		int t = pose.equals("crouchwalk") ? 120 : SEAM_TOLERANCE;
+		return MALE != null ? Math.round(t * MALE_SEAM_FACTOR) : t;
 	}
+
+	/** The male body's seams may show this many times the figure's: its hips have no full seat over the back of the join
+	 * (the figure's seat at size 1 is what hides her leg join's crease; at her size 0.5 she shows 400+ inside pixels too), so
+	 * a stride or sprint shows a sliver of the crease between the legs from above (pants cover it in game). */
+	static final float MALE_SEAM_FACTOR = 2.25F;
 	/** The inside of the shirt's open hem (reported, not a seam). */
 	static final int ID_INSIDE_HEM = 14;
 	/** Bright magenta, so the worst view's PNG shows where the inside is instead of hiding it in the skin colour. */
@@ -127,6 +134,13 @@ public class BodyPreview {
 		String out = args.length > 0 ? args[0] : "body-preview-out";
 		boolean human = args.length <= 1 || !args[1].equals("0");
 		SIZE = args.length > 2 ? Float.parseFloat(args[2]) : 1;
+		// a fourth argument "male=<muscle 0..1>": the male body (BodyProfile.Male, MaleSurface) with 4-wide arms instead
+		if (args.length > 3 && args[3].startsWith("male=")) {
+			MALE = BodyProfile.Male.of(Float.parseFloat(args[3].substring(5)));
+			ARM_W = 4;
+		}
+		// -Darmw=3|4 overrides the arms' width (the figure on a wide skin's pick, the male body on a slim one)
+		ARM_W = Integer.getInteger("armw", (int) ARM_W);
 		float size = SIZE;
 		new File(out).mkdirs();
 		PartMesh mesh = new PartMesh(8, 4, 12, 0.25F);
@@ -134,13 +148,13 @@ public class BodyPreview {
 		// torso and the legs keep coinciding at every layer offset
 		mesh.seal(false, true);
 		long t0 = System.nanoTime();
-		mesh.build(BodyProfile.torso(human), new PartMesh.Heights() {
+		mesh.build(MALE != null ? MALE.torso() : BodyProfile.torso(human), new PartMesh.Heights() {
 			public float front(float s, float row) {
-				return FigureSurface.bust(s, row, size, 0, 0, 1);
+				return MALE != null ? MaleSurface.chest(s, row, MALE.muscle) : FigureSurface.bust(s, row, size, 0, 0, 1);
 			}
 
 			public float back(float s, float row) {
-				return FigureSurface.seat(s, row, size, 0, 0, 1);
+				return MALE != null ? MaleSurface.back(s, row, MALE.muscle) : FigureSurface.seat(s, row, size, 0, 0, 1);
 			}
 		});
 		System.out.printf("mesh: %d points in %.2f ms%n", mesh.rows() * mesh.ringSize(), (System.nanoTime() - t0) / 1e6);
@@ -236,17 +250,18 @@ public class BodyPreview {
 	 */
 	static int[] posedBody(String out, PartMesh torsoMesh, boolean human, Pose p) throws Exception {
 		PartMesh headMesh = new PartMesh(8, 8, 8, 0.5F);
-		headMesh.build(BodyProfile.head(human), null);
+		headMesh.build(BodyProfile.head(human), null); // the male body's head is the same
 		// one arm and one leg PER SIDE: the corners facing the other limb are sharp where it joins, so the two sides are not
 		// mirror images of one mesh but two builds of the same shape
-		PartMesh armR = new PartMesh(3, 4, 12, 0.5F), armL = new PartMesh(3, 4, 12, 0.5F); // the slim arm BodyRig draws (ARM3_MESH)
-		armR.build(BodyProfile.arm(human, true), null);
-		armL.build(BodyProfile.arm(human, false), null);
+		// the slim arm BodyRig draws (ARM3_MESH); the male body's wide (4) arm with its biceps and triceps
+		PartMesh armR = new PartMesh(ARM_W, 4, 12, 0.5F), armL = new PartMesh(ARM_W, 4, 12, 0.5F);
+		armR.build(MALE != null ? MALE.arm(true) : BodyProfile.arm(human, true), armHeights());
+		armL.build(MALE != null ? MALE.arm(false) : BodyProfile.arm(human, false), armHeights());
 		PartMesh legR = new PartMesh(4, 4, 12, 0.25F), legL = new PartMesh(4, 4, 12, 0.25F); // the SAME grid as the torso's
 		legR.seal(true, false);
 		legL.seal(true, false);
-		legR.build(BodyProfile.leg(human, true), legHeights(true));
-		legL.build(BodyProfile.leg(human, false), legHeights(false));
+		legR.build(MALE != null ? MALE.leg(true) : BodyProfile.leg(human, true), legHeights(true));
+		legL.build(MALE != null ? MALE.leg(false) : BodyProfile.leg(human, false), legHeights(false));
 		Rig j = solve(p);
 		Body b = new Body(torsoMesh, headMesh, armR, armL, legR, legL, j, human);
 		SectionMapper mapper = new SectionMapper();
@@ -492,13 +507,57 @@ public class BodyPreview {
 	static PartMesh.Heights legHeights(boolean right) {
 		return new PartMesh.Heights() {
 			public float front(float s, float row) {
-				return 0;
+				return MALE != null ? MaleSurface.legFront(s, row, MALE.muscle) : 0;
 			}
 
 			public float back(float s, float row) {
-				return FigureSurface.seatOnLeg(s, row, right, SIZE, 0, 0, 1);
+				return MALE != null ? MaleSurface.legBack(s, row, right, MALE.muscle) : FigureSurface.seatOnLeg(s, row, right, SIZE, 0, 0, 1);
 			}
 		};
+	}
+
+	/** The arms' heights: the male body's biceps and triceps, none on the female figure. */
+	static PartMesh.Heights armHeights() {
+		if (MALE == null) {
+			return null;
+		}
+		return new PartMesh.Heights() {
+			public float front(float s, float row) {
+				return MaleSurface.armFront(s, row, MALE.muscle);
+			}
+
+			public float back(float s, float row) {
+				return MaleSurface.armBack(s, row, MALE.muscle);
+			}
+		};
+	}
+
+	/** The male body (null: the female figure, as before) and the arms' width (3: the figure's slim arm; 4: the male's). */
+	static BodyProfile.Male MALE;
+	static float ARM_W = 3;
+
+	static float pw(float row, boolean human) {
+		return MALE != null ? MALE.width(row) : BodyProfile.width(row, human);
+	}
+
+	static float pd(float row, boolean human) {
+		return MALE != null ? MALE.depth(row) : BodyProfile.depth(row, human);
+	}
+
+	static float phip(boolean human) {
+		return MALE != null ? MALE.hipWidth() : BodyProfile.hipWidth(human);
+	}
+
+	static float plw(float row, boolean human) {
+		return MALE != null ? MALE.legWidth(row) : BodyProfile.legWidth(row, human);
+	}
+
+	static float pld(float row, boolean human) {
+		return MALE != null ? MALE.legDepth(row) : BodyProfile.legDepth(row, human);
+	}
+
+	static float paw(float row, boolean human) {
+		return MALE != null ? MALE.armWidth(row) : BodyProfile.armWidth(row, human);
 	}
 
 	/**
@@ -810,7 +869,7 @@ public class BodyPreview {
 		j.mF = avg(f, j.cF);
 		j.mR = j.mF.cross(j.mU).normalize();
 		// the slim arm (3 px): the shoulder (4 + armWidth / 2) pixels to the side of the chest, as BodyRig.solve places it
-		double armOff = (4 + 3 / 2.0) / 16.0;
+		double armOff = (4 + ARM_W / 2.0) / 16.0;
 		j.shoulderR = j.neck.add(j.cR.scale(armOff)).subtract(j.cU.scale(0.06));
 		j.shoulderL = j.neck.subtract(j.cR.scale(armOff)).subtract(j.cU.scale(0.06));
 		j.elbowPoleR = j.cF.scale(-1).add(j.cR.scale(0.3));
@@ -1047,7 +1106,7 @@ public class BodyPreview {
 	 * hipWidth pixels to the side of the pelvis, so the two legs' tops tile the torso's bottom -- with the pelvis's own right /
 	 * up / front axes, and the leg's own (unjoined) sections. LimbBlend.set copies both, so the shared scratch is safe. */
 	static void setBlend(float[] frame, LimbBlend blend, Rig j, Section[] leg, boolean right, boolean human) {
-		V socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * LEG_SOCKET * BodyProfile.hipWidth(human) / 16.0));
+		V socket = j.pelvis.add(j.pR.scale((right ? 1 : -1) * LEG_SOCKET * phip(human) / 16.0));
 		frame[0] = (float) socket.x;
 		frame[1] = (float) socket.y;
 		frame[2] = (float) socket.z;
@@ -1061,7 +1120,11 @@ public class BodyPreview {
 		frame[10] = (float) j.pF.y;
 		frame[11] = (float) j.pF.z;
 		pack(leg, SECTION_FLOATS);
-		blend.set(frame, SECTION_FLOATS, leg.length, 2 * BodyProfile.legDepth(0, human));
+		if (MALE != null) {
+			// the male body's legs (BodyRig.meshLeg's MALE_BLEND)
+			blend.legZones(LimbBlend.FRONT_START, LimbBlend.MALE_FRONT_END, LimbBlend.MALE_BACK_START, LimbBlend.MALE_BACK_END);
+		}
+		blend.set(frame, SECTION_FLOATS, leg.length, 2 * pld(0, human));
 	}
 
 	/** BodyRig.torso's human-mode sections: a section every row, centres top -> mid -> pelvis, frames chest -> mid -> pelvis,
@@ -1075,7 +1138,7 @@ public class BodyPreview {
 			V r = (upper ? j.cR.lerp(j.mR, t) : j.mR.lerp(j.pR, t)).normalize();
 			V u = (upper ? j.cU.lerp(j.mU, t) : j.mU.lerp(j.pU, t)).normalize();
 			V f = (upper ? j.cF.lerp(j.mF, t) : j.mF.lerp(j.pF, t)).normalize();
-			s[row] = new Section(c, r.scale(BodyProfile.width(row, human)), u, f.scale(BodyProfile.depth(row, human)), row);
+			s[row] = new Section(c, r.scale(pw(row, human)), u, f.scale(pd(row, human)), row);
 		}
 		return s;
 	}
@@ -1092,7 +1155,7 @@ public class BodyPreview {
 	/** An arm's LimbBlend as BodyRig.meshArm sets it: the chest frame at the shoulder socket ((4 + 1.5) px to the side of the
 	 * torso's top, the slim arm), the arm's own sections. */
 	static void setArmBlend(float[] frame, LimbBlend blend, Rig j, Section[] arm, boolean right) {
-		V socket = j.neck.add(j.cR.scale((right ? 1 : -1) * (4 + 3 / 2.0) / 16.0));
+		V socket = j.neck.add(j.cR.scale((right ? 1 : -1) * (4 + ARM_W / 2.0) / 16.0));
 		frame[0] = (float) socket.x;
 		frame[1] = (float) socket.y;
 		frame[2] = (float) socket.z;
@@ -1222,8 +1285,8 @@ public class BodyPreview {
 		Section[] out = new Section[s.length];
 		for (int i = 0; i < s.length; i++) {
 			Section x = s[i];
-			float w = leg ? BodyProfile.legWidth(x.row, human) : BodyProfile.armWidth(x.row, human);
-			float d = leg ? BodyProfile.legDepth(x.row, human) : BodyProfile.armWidth(x.row, human);
+			float w = leg ? plw(x.row, human) : paw(x.row, human);
+			float d = leg ? pld(x.row, human) : paw(x.row, human);
 			out[i] = new Section(x.c, x.r.scale(w), x.u, x.f.scale(d), x.row);
 		}
 		return out;
@@ -1252,17 +1315,17 @@ public class BodyPreview {
 		// head 8 x 8 x 8 above the shoulders
 		box(r, 0, 4, 0, 4, 4, 4, LIMB_RGB);
 		// legs: tops under the hips at the same sockets the posed body uses, shaped by the profile (12 px long, sampled every 2 px)
-		float hip = BodyProfile.hipWidth(human);
+		float hip = phip(human);
 		for (int side = -1; side <= 1; side += 2) {
 			float cx = side * LEG_SOCKET * hip;
 			for (int row = 0; row < 12; row += 2) {
-				float w0 = 2 * BodyProfile.legWidth(row, human), d0 = 2 * BodyProfile.legDepth(row, human);
+				float w0 = 2 * plw(row, human), d0 = 2 * pld(row, human);
 				box(r, cx, -12 - row - 1, 0, w0, 1, d0, dressed ? PANTS_RGB : LIMB_RGB);
 			}
 			// arms (slim, 3 px) hanging at the sides
 			for (int row = 0; row < 12; row += 2) {
-				float w = 1.5F * BodyProfile.armWidth(row, human);
-				box(r, side * (4 * BodyProfile.width(0, human) + 1.5F), -row - 1, 0, w, 1, 2 * BodyProfile.armWidth(row, human),
+				float w = ARM_W / 2 * paw(row, human);
+				box(r, side * (4 * pw(0, human) + ARM_W / 2), -row - 1, 0, w, 1, 2 * paw(row, human),
 					dressed && row < 6 ? SHIRT_RGB : LIMB_RGB);
 			}
 		}

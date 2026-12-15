@@ -607,7 +607,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 					.then(ClientCommands.literal("default").executes(ctx -> {
 						com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setLocalOverride(null);
 						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
-						send(ctx, "your figure: default (your dressing-room choice, else your skin: slim = 0.5 / 0.5, wide = none)");
+						send(ctx, "your figure: default (your dressing-room choice, else your skin: slim = 0.5 / 0.5, wide = the male body)");
 						return 1;
 					}))
 					.then(ClientCommands.argument("bust", FloatArgumentType.floatArg(0.0F, 1.0F))
@@ -618,6 +618,28 @@ public final class TacticalMovementClient implements ClientModInitializer {
 							send(ctx, "your figure: bust " + b + ", hips " + h + " (override, any skin; /tacticaledbg figure default to undo)");
 							return 1;
 						}))))
+				// /tacticaledbg male <muscle 0-1> | off | default: overrides YOUR OWN body for this session as the male body with that
+				// muscle (any skin), or the plain body (off); default = by your dressing-room choice, else your skin (wide = male)
+				.then(ClientCommands.literal("male")
+					.then(ClientCommands.literal("off").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setLocalMale(-1F);
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "your male body: off (override; /tacticaledbg male default to go back to the default)");
+						return 1;
+					}))
+					.then(ClientCommands.literal("default").executes(ctx -> {
+						com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setLocalMale(null);
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "your body: default (your dressing-room choice, else your skin: slim = female figure, wide = male)");
+						return 1;
+					}))
+					.then(ClientCommands.argument("muscle", FloatArgumentType.floatArg(0.0F, 1.0F)).executes(ctx -> {
+						float m = FloatArgumentType.getFloat(ctx, "muscle");
+						com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSizes.setLocalMale(m);
+						com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentPhysics.clear();
+						send(ctx, "your male body: muscle " + m + " (override, any skin; /tacticaledbg male default to undo)");
+						return 1;
+					})))
 				// /tacticaledbg pose <sit|sitopen|sitlean|back|stomach|kneel|kneel1 [left|right]> | off: a held pose on the ground
 				// (local player; moving, jumping or another stance ends it)
 				.then(com.mzcod.tacticalmovement.client.animation.FigurePoses.command())

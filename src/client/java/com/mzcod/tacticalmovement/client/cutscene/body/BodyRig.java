@@ -225,11 +225,13 @@ public final class BodyRig {
 		p.hideLegL = !show[5];
 		// a figure player's own skin gets the soft skin shading (Out.vertex)
 		softSkin = meshShape != null;
+		maleSkin = softSkin && male() != null;
 		try {
 			draw(new Out(pose, vc, Vec3.ZERO, light, overlay, color), j, p,
 				new Look(show[6], show[7], show[8], show[9], show[10], show[11], false));
 		} finally {
 			softSkin = false;
+			maleSkin = false;
 		}
 	}
 
@@ -370,29 +372,65 @@ public final class BodyRig {
 
 	/** The torso's width at row (share of its 8 pixels): BodyProfile's, in human mode. */
 	public static float waistWidth(float row) {
-		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.width(row, humanBody);
+		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male m = male();
+		return m != null ? m.width(row) : com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.width(row, humanBody);
 	}
+
+	/**
+	 * The male body's proportions for this draw, or null: set while a male player's body is drawn (meshShape is their
+	 * Figure.Shape) or their first-person arm (fpMale), and only with the human profile on (/tacticaledbg human off gives
+	 * every body the plain box proportions).
+	 */
+	static com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male male() {
+		if (!humanBody) {
+			return null;
+		}
+		if (meshShape instanceof com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape f && f.male()) {
+			return f.maleBody();
+		}
+		return fpMale;
+	}
+
+	/** The male body's arm heights (biceps, triceps) for this draw, or null (see male()). */
+	private static PartMesh.Heights maleArm() {
+		if (!humanBody) {
+			return null;
+		}
+		if (meshShape instanceof com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape f && f.male()) {
+			return f.arm;
+		}
+		return fpMale != null ? fpArm : null;
+	}
+
+	/** The local male player's body and arm heights while their first-person arm is drawn (drawFirstPersonArm). */
+	private static com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male fpMale;
+	private static PartMesh.Heights fpArm;
 
 	/** The torso's depth at row (share of its 4 pixels). */
 	public static float waistDepth(float row) {
-		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.depth(row, humanBody);
+		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male m = male();
+		return m != null ? m.depth(row) : com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.depth(row, humanBody);
 	}
 
 	/** How much wider the hips are than the box, which the legs' tops match. */
 	public static float hipWidth() {
-		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.hipWidth(humanBody);
+		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male m = male();
+		return m != null ? m.hipWidth() : com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.hipWidth(humanBody);
 	}
 
 	private static float legWidth(float row) {
-		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.legWidth(row, humanBody);
+		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male m = male();
+		return m != null ? m.legWidth(row) : com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.legWidth(row, humanBody);
 	}
 
 	private static float legDepth(float row) {
-		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.legDepth(row, humanBody);
+		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male m = male();
+		return m != null ? m.legDepth(row) : com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.legDepth(row, humanBody);
 	}
 
 	private static float armWidth(float row) {
-		return com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.armWidth(row, humanBody);
+		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male m = male();
+		return m != null ? m.armWidth(row) : com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.armWidth(row, humanBody);
 	}
 
 	/**
@@ -415,15 +453,29 @@ public final class BodyRig {
 		private final java.util.function.Supplier<PartMesh> make;
 		/** The part's profile, plain [0] and human [1]. */
 		final PartMesh.Profile[] profiles;
+		/** The part's profile on the male body (null: the human one, as the head's). */
+		private final java.util.function.Function<com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male, PartMesh.Profile> maleProfile;
 		private final Built shared;
 		private final java.util.Map<PartMesh.Heights, Built> perHeights = new java.util.WeakHashMap<>();
 		/** At most this many meshes kept per part and level (each figure player drawn at that level has one). */
 		private static final int MAX_KEPT = 48;
 
 		Slot(java.util.function.Supplier<PartMesh> make, PartMesh.Profile plain, PartMesh.Profile human) {
+			this(make, plain, human, null);
+		}
+
+		Slot(java.util.function.Supplier<PartMesh> make, PartMesh.Profile plain, PartMesh.Profile human,
+			java.util.function.Function<com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male, PartMesh.Profile> maleProfile) {
 			this.make = make;
 			this.profiles = new PartMesh.Profile[] {plain, human};
+			this.maleProfile = maleProfile;
 			this.shared = new Built(make.get());
+		}
+
+		/** The profile to build with this draw: the male body's (cached per muscle, no allocation), else plain or human. */
+		private PartMesh.Profile profile() {
+			com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male m = maleProfile == null ? null : male();
+			return m != null ? maleProfile.apply(m) : profiles[humanBody ? 1 : 0];
 		}
 
 		PartMesh get(PartMesh.Heights h) {
@@ -439,10 +491,11 @@ public final class BodyRig {
 				}
 			}
 			int v = h == null ? 0 : h.version();
-			if (!b.built || b.human != humanBody || b.version != v) {
-				b.mesh.build(profiles[humanBody ? 1 : 0], h);
+			PartMesh.Profile p = profile();
+			if (!b.built || b.profile != p || b.version != v) {
+				b.mesh.build(p, h);
 				b.built = true;
-				b.human = humanBody;
+				b.profile = p;
 				b.version = v;
 			}
 			return b.mesh;
@@ -452,7 +505,9 @@ public final class BodyRig {
 	/** One built mesh of a Slot (it must not hold its heights: they are the weak key). */
 	private static final class Built {
 		final PartMesh mesh;
-		boolean built, human;
+		boolean built;
+		/** The profile it was built from (plain, human or a male body's): a different one this draw rebuilds it. */
+		PartMesh.Profile profile;
 		int version;
 
 		Built(PartMesh mesh) {
@@ -484,7 +539,7 @@ public final class BodyRig {
 	}
 
 	private static final Slot[] TORSO = levels(l -> new Slot(() -> sealed(new PartMesh(8, 4, 12, BODY_STEP[l], BODY_ROWS[l]), false, true), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(false),
-		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(true)));
+		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(true), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male::torso));
 	private static final Slot[] HEAD = levels(l -> new Slot(() -> new PartMesh(8, 8, 8, LIMB_STEP[l]), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(false),
 		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(true)));
 	private static final Slot[] ARM4_R = levels(l -> arm(4, true, l)), ARM4_L = levels(l -> arm(4, false, l)), ARM3_R = levels(l -> arm(3, true, l)),
@@ -495,12 +550,13 @@ public final class BodyRig {
 	private static final Slot[] LEG_LM = levels(l -> leg(true, l));
 
 	private static Slot arm(float w, boolean right, int level) {
-		return new Slot(() -> new PartMesh(w, 4, 12, LIMB_STEP[level]), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(false, right), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(true, right));
+		return new Slot(() -> new PartMesh(w, 4, 12, LIMB_STEP[level]), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(false, right), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.arm(true, right),
+			m -> m.arm(right));
 	}
 
 	private static Slot leg(boolean right, int level) {
 		return new Slot(() -> sealed(new PartMesh(4, 4, 12, BODY_STEP[level], BODY_ROWS[level]), true, false), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(false, right),
-			com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(true, right));
+			com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.leg(true, right), m -> m.leg(right));
 	}
 
 	/** The legs' heights: the figure's seat carried on down the thighs when the torso has the figure's, else none. */
@@ -542,8 +598,10 @@ public final class BodyRig {
 		BODY_FRAME[3] = (float) pf[0].x; BODY_FRAME[4] = (float) pf[0].y; BODY_FRAME[5] = (float) pf[0].z;
 		BODY_FRAME[6] = (float) pf[1].x; BODY_FRAME[7] = (float) pf[1].y; BODY_FRAME[8] = (float) pf[1].z;
 		BODY_FRAME[9] = (float) pf[2].x; BODY_FRAME[10] = (float) pf[2].y; BODY_FRAME[11] = (float) pf[2].z;
-		BLEND.set(BODY_FRAME, sectionFloats(leg), leg.length, 2 * legDepth(0));
-		blend = BLEND;
+		// the male body's hips blend over its own zones (LimbBlend.MALE_*: no full seat to keep the back of the hip round)
+		com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend lb = male() != null ? MALE_BLEND : BLEND;
+		lb.set(BODY_FRAME, sectionFloats(leg), leg.length, 2 * legDepth(0));
+		blend = lb;
 		try {
 			emitPlaced(o, mesh, offset, capTop, true, u0, v0, 4, mirror);
 		} finally {
@@ -552,6 +610,8 @@ public final class BodyRig {
 	}
 
 	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend BLEND = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend();
+	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend MALE_BLEND = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend().legZones(com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.FRONT_START, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.MALE_FRONT_END,
+		com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.MALE_BACK_START, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.MALE_BACK_END);
 	private static final float[] THIGH_R = new float[3], THIGH_L = new float[3];
 
 	/**
@@ -590,7 +650,8 @@ public final class BodyRig {
 		boolean mirror) {
 		boolean meshRight = mirror ? !right : right;
 		Slot slot = (aw < 4 ? (meshRight ? ARM3_R : ARM3_L) : (meshRight ? ARM4_R : ARM4_L))[detail];
-		PartMesh mesh = slot.get(null);
+		// the male body's arms carry its biceps and triceps (its own heights: one mesh per male player)
+		PartMesh mesh = slot.get(maleArm());
 		if (!joinLimbs || j.cR == null) {
 			emitMapped(o, s, mesh, offset, true, true, u0, v0, tw, mirror);
 			return;
@@ -621,11 +682,23 @@ public final class BodyRig {
 	 */
 	public static void drawFirstPersonArm(PoseStack.Pose pose, VertexConsumer vc, Vec3 shoulder, Vec3 elbow, Vec3 hand, Vec3 front, float aw,
 		boolean right, float offset, float u0, float v0, float tw, boolean mirror, int light, float textureHeight, boolean human) {
+		drawFirstPersonArm(pose, vc, shoulder, elbow, hand, front, aw, right, offset, u0, v0, tw, mirror, light, textureHeight, human, null);
+	}
+
+	/** The same for a player with this figure (the male body's arm: its proportions and muscle; null or the female figure:
+	 * the figure's arm). */
+	public static void drawFirstPersonArm(PoseStack.Pose pose, VertexConsumer vc, Vec3 shoulder, Vec3 elbow, Vec3 hand, Vec3 front, float aw,
+		boolean right, float offset, float u0, float v0, float tw, boolean mirror, int light, float textureHeight, boolean human,
+		com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape figure) {
 		boolean was = humanBody;
 		int wasDetail = detail;
 		humanBody = human;
 		detail = HIGH; // the first-person arm fills the screen
 		softSkin = human && textureHeight == 64;
+		boolean isMale = figure != null && figure.male();
+		fpMale = isMale ? figure.maleBody() : null;
+		fpArm = isMale ? figure.arm : null;
+		maleSkin = isMale;
 		try {
 			meshArm(new Out(pose, vc, Vec3.ZERO, light, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF, textureHeight), FP_JOINTS,
 				shapeLimb(limb(shoulder, elbow, hand, front), false), right, aw, offset, u0, v0, tw, mirror);
@@ -633,6 +706,9 @@ public final class BodyRig {
 			humanBody = was;
 			detail = wasDetail;
 			softSkin = false;
+			fpMale = null;
+			fpArm = null;
+			maleSkin = false;
 		}
 	}
 
@@ -890,8 +966,9 @@ public final class BodyRig {
 				float lit = 0.6F * (Math.max(0, nx * LIGHT0[0] + ny * LIGHT0[1] + nz * LIGHT0[2])
 					+ Math.max(0, nx * LIGHT1[0] + ny * LIGHT1[1] + nz * LIGHT1[2])) + 0.4F;
 				float shade = 1 - Math.min(1, lit);
-				c = warm(color, shade);
-				float wx = nx + SKIN_WRAP * LIGHT_UP[0], wy = ny + SKIN_WRAP * LIGHT_UP[1], wz = nz + SKIN_WRAP * LIGHT_UP[2];
+				c = maleSkin ? warmMale(color, shade) : warm(color, shade);
+				float wrap = maleSkin ? MALE_SKIN_WRAP : SKIN_WRAP;
+				float wx = nx + wrap * LIGHT_UP[0], wy = ny + wrap * LIGHT_UP[1], wz = nz + wrap * LIGHT_UP[2];
 				float wl = (float) Math.sqrt(wx * wx + wy * wy + wz * wz);
 				if (wl > 1e-6F) {
 					nx = wx / wl;
@@ -934,6 +1011,24 @@ public final class BodyRig {
 	private static float[] unit3(float x, float y, float z) {
 		float l = (float) Math.sqrt(x * x + y * y + z * z);
 		return new float[] {x / l, y / l, z / l};
+	}
+
+	/**
+	 * The male body's soft skin (maleSkin, on with softSkin for a male player): less warm and a touch more contrast than the
+	 * figure's, so the muscle's planes read: the light wraps less far (MALE_SKIN_WRAP), the shadowed side is tinted less
+	 * (MALE_WARM_G / _B) and darkened a little (MALE_SHADE) instead.
+	 */
+	static boolean maleSkin;
+	public static final float MALE_SKIN_WRAP = 0.22F, MALE_WARM_G = 0.07F, MALE_WARM_B = 0.13F, MALE_SHADE = 0.1F;
+
+	/** warm() for the male body: a lighter warm tint, and the shadowed side a little darker overall. */
+	private static int warmMale(int argb, float shade) {
+		int a = argb >>> 24, r = argb >> 16 & 0xFF, g = argb >> 8 & 0xFF, b = argb & 0xFF;
+		float k = 1 - MALE_SHADE * shade;
+		r = Math.round(r * k);
+		g = Math.round(g * k * (1 - MALE_WARM_G * shade));
+		b = Math.round(b * k * (1 - MALE_WARM_B * shade));
+		return a << 24 | r << 16 | g << 8 | b;
 	}
 
 	/** The colour (ARGB) warmed by `shade` 0..1: green and blue dimmed a little more than red where the skin is in shadow. */

@@ -1,5 +1,6 @@
 import com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface;
+import com.mzcod.tacticalmovement.client.cosmetics.physics.MaleSurface;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.PartMesh;
 
 import java.util.ArrayList;
@@ -45,7 +46,10 @@ public class PartMeshCheck {
 		testPerCornerRounding();
 		testSharpCornerPush();
 		testSealOffsetsHorizontally();
-		testTorsoLegJoin();
+		testTorsoLegJoin(null);
+		for (float m : new float[] {0, 0.5F, 1}) {
+			testTorsoLegJoin(BodyProfile.Male.of(m));
+		}
 		System.out.println(failures == 0 ? "PartMeshCheck: ALL PASS" : "PartMeshCheck: " + failures + " FAILURES");
 		if (failures > 0) {
 			System.exit(1);
@@ -618,26 +622,29 @@ public class PartMeshCheck {
 	 * 0, 0.25 and 0.5, every point of each leg's top ring that is not strictly on its inner face coincides (within 2e-3 px)
 	 * with a point of the torso's bottom ring, and every torso bottom-ring point coincides with a point of one of the legs'
 	 * top rings. */
-	private static void testTorsoLegJoin() {
-		float hip = BodyProfile.hipWidth(true);
+	/** male: the same for the male body at that muscle (BodyProfile.Male, MaleSurface's chest, back and legs), or null for the
+	 * female figure at size 1. */
+	private static void testTorsoLegJoin(BodyProfile.Male male) {
+		float hip = male != null ? male.hipWidth() : BodyProfile.hipWidth(true);
+		String who = male != null ? " (male, muscle " + male.muscle + ")" : "";
 		PartMesh torso = new PartMesh(8, 4, 12, 0.25F);
-		torso.build(BodyProfile.torso(true), new PartMesh.Heights() {
+		torso.build(male != null ? male.torso() : BodyProfile.torso(true), new PartMesh.Heights() {
 			@Override
 			public float front(float s, float row) {
-				return FigureSurface.bust(s, row, 1, 0, 0, 1);
+				return male != null ? MaleSurface.chest(s, row, male.muscle) : FigureSurface.bust(s, row, 1, 0, 0, 1);
 			}
 
 			@Override
 			public float back(float s, float row) {
-				return FigureSurface.seat(s, row, 1, 0, 0, 1);
+				return male != null ? MaleSurface.back(s, row, male.muscle) : FigureSurface.seat(s, row, 1, 0, 0, 1);
 			}
 		});
 		torso.seal(false, true);
 		PartMesh rightLeg = new PartMesh(4, 4, 12, 0.25F);
-		rightLeg.build(BodyProfile.leg(true, true), legHeights(true));
+		rightLeg.build(male != null ? male.leg(true) : BodyProfile.leg(true, true), legHeights(true, male));
 		rightLeg.seal(true, false);
 		PartMesh leftLeg = new PartMesh(4, 4, 12, 0.25F);
-		leftLeg.build(BodyProfile.leg(true, false), legHeights(false));
+		leftLeg.build(male != null ? male.leg(false) : BodyProfile.leg(true, false), legHeights(false, male));
 		leftLeg.seal(true, false);
 		int tring = torso.ringSize(), lring = rightLeg.ringSize();
 		Collector tc = new Collector(), rc = new Collector(), lc = new Collector();
@@ -670,24 +677,24 @@ public class PartMeshCheck {
 			for (float[] p : bottom) {
 				worstTR = Math.max(worstTR, Math.min(nearestGap(p, topR), nearestGap(p, topL)));
 			}
-			System.out.printf("(j) join at offset %.2f: leg -> torso worst %.8f (right) / %.8f (left), torso -> legs worst %.8f%n", off, worstRT, worstLT, worstTR);
-			check(worstRT < 2e-3F, "(j) offset " + off + ": the right leg's top ring meets the torso's bottom ring (worst " + worstRT + ")");
-			check(worstLT < 2e-3F, "(j) offset " + off + ": the left leg's top ring meets the torso's bottom ring (worst " + worstLT + ")");
-			check(worstTR < 2e-3F, "(j) offset " + off + ": every torso bottom-ring point is met by a leg's top ring (worst " + worstTR + ")");
+			System.out.printf("(j) join%s at offset %.2f: leg -> torso worst %.8f (right) / %.8f (left), torso -> legs worst %.8f%n", who, off, worstRT, worstLT, worstTR);
+			check(worstRT < 2e-3F, "(j)" + who + " offset " + off + ": the right leg's top ring meets the torso's bottom ring (worst " + worstRT + ")");
+			check(worstLT < 2e-3F, "(j)" + who + " offset " + off + ": the left leg's top ring meets the torso's bottom ring (worst " + worstLT + ")");
+			check(worstTR < 2e-3F, "(j)" + who + " offset " + off + ": every torso bottom-ring point is met by a leg's top ring (worst " + worstTR + ")");
 		}
 	}
 
 	/** The legs' heights: nothing on the front, the seat carried on down the back (seatOnLeg). */
-	private static PartMesh.Heights legHeights(boolean right) {
+	private static PartMesh.Heights legHeights(boolean right, BodyProfile.Male male) {
 		return new PartMesh.Heights() {
 			@Override
 			public float front(float s, float row) {
-				return 0;
+				return male != null ? MaleSurface.legFront(s, row, male.muscle) : 0;
 			}
 
 			@Override
 			public float back(float s, float row) {
-				return FigureSurface.seatOnLeg(s, row, right, 1, 0, 0, 1);
+				return male != null ? MaleSurface.legBack(s, row, right, male.muscle) : FigureSurface.seatOnLeg(s, row, right, 1, 0, 0, 1);
 			}
 		};
 	}

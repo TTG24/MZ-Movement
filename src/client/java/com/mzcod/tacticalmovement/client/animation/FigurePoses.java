@@ -33,6 +33,10 @@ import org.joml.Vector3f;
  * Model space: y down, -z forward. Part angles below are the model's own (xRot negative = forward / raise; a right arm or
  * leg goes out on +zRot; a shin's +xRot bends the knee; a forearm's -xRot bends the elbow). Poses are written for the
  * right side; the mirrored variant swaps the sides.
+ *
+ * Male figure players (FigureKind MALE) take the same names from MALE_POSES: male variants of each pose (wider knees,
+ * forearms on the knees, hands behind the head, ...). The table is picked per frame from the player's body, so a pose
+ * started before a body change follows it; everyone else (female figure, plain body) keeps POSES.
  */
 public final class FigurePoses {
 	// ---- tuning ----
@@ -60,6 +64,8 @@ public final class FigurePoses {
 	}
 
 	public static final Map<String, Shape> POSES = new LinkedHashMap<>();
+	/** The male figure's variants of the same names (fitted offline with the same floor and contact rules as POSES). */
+	public static final Map<String, Shape> MALE_POSES = new LinkedHashMap<>();
 
 	static {
 		// Sitting, knees up, feet in front, hands resting on the shins
@@ -90,19 +96,51 @@ public final class FigurePoses {
 		POSES.put("kneel1", new Shape(-0.08F, 0.0F, 1.0F, new float[][] {
 			{ 0.1F, 0, 0 }, { -0.05F, 0, 0.08F }, { -0.2F, 0, 0 }, { -0.3F, 0, 0.2F }, { -0.7F, 0, 0 },
 			{ 0.18F, 0, 0.03F }, { 1.25F, 0, 0 }, { -1.5F, 0, -0.05F }, { 1.5F, 0, 0 } }));
+
+		// ---- male variants ----
+		// Sitting, knees up and apart, leaning in a little with the forearms resting on the knees, hands hanging past them
+		MALE_POSES.put("sit", new Shape(-0.2F, 0.0F, 1.0F, new float[][] {
+			{ -0.15F, 0, 0 }, { -0.95F, 0, -0.14F }, { -0.5F, 0, 0 }, { -0.95F, 0, 0.14F }, { -0.5F, 0, 0 },
+			{ -2.47F, 0.45F, 0 }, { 1.44F, 0, 0 }, { -2.47F, -0.45F, 0 }, { 1.44F, 0, 0 } }));
+		// Relaxed wide sit: leaning back on the right hand, the right leg out, the left knee up with the forearm over it
+		MALE_POSES.put("sitopen", new Shape(0.35F, 0.0F, 1.0F, new float[][] {
+			{ 0.2F, 0.25F, 0 }, { 0.7F, 0, 0.25F }, { -0.1F, 0, 0 }, { -0.7F, 0, 0 }, { -0.9F, 0, 0 },
+			{ -1.45F, 0.5F, 0 }, { 0.35F, 0, 0 }, { -2.2F, -0.45F, 0 }, { 1.75F, 0, 0 } }));
+		// Leaning back on both hands (set wide), the right knee up, the left leg out and turned out, head level
+		MALE_POSES.put("sitlean", new Shape(0.55F, 0.0F, 0.9F, new float[][] {
+			{ 0.3F, 0, 0 }, { 1.0F, 0, 0.3F }, { 0, 0, 0 }, { 1.0F, 0, -0.3F }, { 0, 0, 0 },
+			{ -1.85F, 0.3F, 0 }, { 1.55F, 0, 0 }, { -1.2F, -0.35F, 0 }, { 0.18F, 0, 0 } }));
+		// On the back, hands laced behind the head (elbows out on the floor, the head resting on the hands), one knee up
+		// (overhead a right arm opens on -zRot)
+		MALE_POSES.put("back", new Shape(Mth.HALF_PI, -4.5F, 0.6F, new float[][] {
+			{ 0.3F, 0, 0 }, { -3.0F, 0, -0.7F }, { 0, 0, -1.9F }, { -3.0F, 0, 0.7F }, { 0, 0, 1.9F },
+			{ -0.65F, 0.12F, 0.06F }, { 1.0F, 0, 0 }, { 0, 0, -0.12F }, { 0.05F, 0, 0 } }));
+		// On the stomach, elbows wide on the floor, the forearms folded in under the chin, legs straight
+		MALE_POSES.put("stomach", new Shape(-Mth.HALF_PI + 0.2F, 0.0F, 0.6F, new float[][] {
+			{ -1.2F, 0, 0 }, { -1.38F, 0.7F, 1.18F }, { -1.66F, 0, 0.15F }, { -1.4F, -0.71F, -1.11F }, { -1.78F, 0.07F, -0.2F },
+			{ 0.2F, 0, 0.1F }, { 0.12F, 0, 0 }, { 0.2F, 0, -0.1F }, { 0.12F, 0, 0 } }));
+		// Kneeling on both knees (set apart), sitting back on the heels, back straight, fists on the thighs, elbows out
+		MALE_POSES.put("kneel", new Shape(0.0F, 0.0F, 1.0F, new float[][] {
+			{ 0.05F, 0, 0 }, { 0.05F, -0.08F, 0.24F }, { -0.82F, -0.44F, -0.5F }, { 0.05F, 0.08F, -0.24F }, { -0.82F, 0.44F, 0.5F },
+			{ -1.0F, 0.28F, 0.14F }, { 2.57F, 0, 0 }, { -1.0F, -0.28F, -0.14F }, { 2.57F, 0, 0 } }));
+		// Taking a knee (the right one down; mirrored for the left): leaning in, the left forearm over the raised knee,
+		// the right arm hanging, head up
+		MALE_POSES.put("kneel1", new Shape(-0.32F, 0.0F, 1.0F, new float[][] {
+			{ -0.2F, 0, 0 }, { -0.25F, 0, 0.1F }, { -0.3F, 0, 0 }, { -0.79F, -0.33F, 0.44F }, { -0.37F, -0.36F, 0.81F },
+			{ 0.1F, 0, 0.06F }, { 1.35F, 0, 0 }, { -1.85F, -0.15F, -0.06F }, { 1.72F, 0, 0 } }));
 	}
 
-	/** A player's pose: which, mirrored, its blend weight, where it started, whether it is ending. */
+	/** A player's pose: which (by name: the body picks the table), mirrored, its blend weight, where it started, whether it is ending. */
 	private static final class Entry {
-		final Shape shape;
+		final String name;
 		final boolean mirror;
 		float w;
 		long last;
 		boolean anchored, ending;
 		double x, y, z;
 
-		Entry(Shape shape, boolean mirror) {
-			this.shape = shape;
+		Entry(String name, boolean mirror) {
+			this.name = name;
 			this.mirror = mirror;
 		}
 	}
@@ -114,12 +152,11 @@ public final class FigurePoses {
 
 	/** Puts a player (entity id) into a pose; mirror = the left-side variant. False if there is no such pose. */
 	public static boolean start(int id, String name, boolean mirror) {
-		Shape s = POSES.get(name);
-		if (s == null) {
+		if (!POSES.containsKey(name)) {
 			return false;
 		}
 		Entry old = ACTIVE.get(id);
-		Entry e = new Entry(s, mirror);
+		Entry e = new Entry(name, mirror);
 		if (old != null) {
 			e.w = 0.0F; // a new pose blends in from the current one's look (the model is posed from scratch each frame)
 		}
@@ -194,7 +231,7 @@ public final class FigurePoses {
 	}
 
 	private static void pose(AvatarRenderState state, PlayerModel m, Entry e, float w) {
-		Shape s = e.shape;
+		Shape s = shapeFor(state, e.name);
 		float[][] p = s.parts;
 		boolean mir = e.mirror;
 		ModelPart foreR = m.rightArm.getChild("right_forearm"), foreL = m.leftArm.getChild("left_forearm");
@@ -223,6 +260,17 @@ public final class FigurePoses {
 		root.z = 12.0F * Mth.sin(t);
 		float low = lowest(m, root, foreR, foreL, shinR, shinL);
 		root.y += ground + sink - low;
+	}
+
+	/** The pose for this player's body: the male variant for male figure players (when there is one), else the base pose. */
+	private static Shape shapeFor(AvatarRenderState state, String name) {
+		if (com.mzcod.tacticalmovement.client.cosmetics.physics.FigureKind.of(state).male()) {
+			Shape male = MALE_POSES.get(name);
+			if (male != null) {
+				return male;
+			}
+		}
+		return POSES.get(name);
 	}
 
 	/** Blends a limb and its lower part from the current animation to the pose's angles (mirrored: y and z turned). */

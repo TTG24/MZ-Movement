@@ -1,6 +1,7 @@
 import com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend;
+import com.mzcod.tacticalmovement.client.cosmetics.physics.MaleSurface;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.PartMesh;
 import com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper;
 
@@ -8,7 +9,8 @@ import com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper;
  * What one figure player costs a frame on the CPU, offline: the meshes rebuilt (the bounce changes the torso's and legs'
  * heights every frame) and every layer of a dressed player mapped onto a walking pose (torso skin/jacket/pants/shirt, legs
  * skin/overlay/pants through LimbBlend, arms skin/sleeve/shirt sleeve through LimbBlend, head/hat). Prints ms per player.
- *   javac -d OUT <PartMesh, SectionMapper, LimbBlend, BodyProfile, FigureSurface, this> && java -cp OUT FigureCostBench
+ *   javac -d OUT <PartMesh, SectionMapper, LimbBlend, BodyProfile, MaleSurface, FigureSurface, this> && java -cp OUT FigureCostBench
+ *   [level=0|1|2] [male | male=<muscle>]
  */
 public final class FigureCostBench {
 	static float sink;
@@ -17,16 +19,23 @@ public final class FigureCostBench {
 	public static void main(String[] args) {
 		// detail level as BodyRig's: 0 high, 1 medium, 2 low (argument "level=N"); "old" = the per-corner emit at the old grid
 		int level = 0;
+		// "male" (or "male=<muscle>"): the male body instead (BodyProfile.Male, MaleSurface): no bounce, so its meshes are built
+		// once (BodyRig rebuilds them only when the muscle changes), its wide 4 px arms carry the biceps / triceps heights
+		BodyProfile.Male male = null;
 		for (String a : args) {
 			if (a.startsWith("level=")) {
 				level = Integer.parseInt(a.substring(6));
+			} else if (a.startsWith("male")) {
+				male = BodyProfile.Male.of(a.startsWith("male=") ? Float.parseFloat(a.substring(5)) : 0.5F);
 			}
 		}
+		final BodyProfile.Male mb = male;
 		float[] bodyStep = {0.25F, 0.5F, 1F}, bodyRows = {0.5F, 1F, 1F}, limbStep = {0.5F, 1F, 1F};
 		boolean oldGrid = args.length > 0 && args[0].equals("old");
 		float bs = oldGrid ? 0.25F : bodyStep[level], br = oldGrid ? 0.25F : bodyRows[level], ls = oldGrid ? 0.5F : limbStep[level];
 		PartMesh torso = new PartMesh(8, 4, 12, bs, br), legR = new PartMesh(4, 4, 12, bs, br), legL = new PartMesh(4, 4, 12, bs, br);
-		PartMesh arm = new PartMesh(3, 4, 12, ls), head = new PartMesh(8, 8, 8, ls);
+		float aw = male != null ? 4 : 3;
+		PartMesh arm = new PartMesh(aw, 4, 12, ls), head = new PartMesh(8, 8, 8, ls);
 		torso.seal(false, true);
 		legR.seal(true, false);
 		legL.seal(true, false);
@@ -55,13 +64,37 @@ public final class FigureCostBench {
 		boolean placed = args.length == 0 || !args[0].equals("old");
 		int frames = Integer.getInteger("frames", 400);
 		// one profile object per part, as BodyRig's slots hold them (a rebuild for the same profile reuses its cross-section)
-		PartMesh.Profile torsoP = BodyProfile.torso(true), legRP = BodyProfile.leg(true, true), legLP = BodyProfile.leg(true, false);
+		PartMesh.Profile torsoP = male != null ? male.torso() : BodyProfile.torso(true), legRP = male != null ? male.leg(true) : BodyProfile.leg(true, true),
+			legLP = male != null ? male.leg(false) : BodyProfile.leg(true, false);
+		PartMesh.Heights maleTorso = male == null ? null : new PartMesh.Heights() {
+			public float front(float s, float row) {
+				return MaleSurface.chest(s, row, mb.muscle);
+			}
+
+			public float back(float s, float row) {
+				return MaleSurface.back(s, row, mb.muscle);
+			}
+		}, maleArm = male == null ? null : new PartMesh.Heights() {
+			public float front(float s, float row) {
+				return MaleSurface.armFront(s, row, mb.muscle);
+			}
+
+			public float back(float s, float row) {
+				return MaleSurface.armBack(s, row, mb.muscle);
+			}
+		};
 		long[] t = new long[4];
 		for (int f = -100; f < frames; f++) {
 			float bounce = f * 0.01F;
 			long a = System.nanoTime();
-			// builds (every frame: the bounce bumps the heights' version)
-			torso.build(torsoP, new PartMesh.Heights() {
+			// builds (every frame: the bounce bumps the heights' version; the male body's once)
+			if (male != null) {
+				if (f == -100) {
+					torso.build(torsoP, maleTorso);
+					legR.build(legRP, maleLeg(true, male.muscle));
+					legL.build(legLP, maleLeg(false, male.muscle));
+				}
+			} else torso.build(torsoP, new PartMesh.Heights() {
 				public float front(float s, float row) {
 					return FigureSurface.bust(s, row, 0.5F, 0, bounce % 0.1F, 1);
 				}
@@ -70,10 +103,12 @@ public final class FigureCostBench {
 					return FigureSurface.seat(s, row, 0.5F, 0, 0, 1);
 				}
 			});
-			legR.build(legRP, heights(true));
-			legL.build(legLP, heights(false));
+			if (male == null) {
+				legR.build(legRP, heights(true));
+				legL.build(legLP, heights(false));
+			}
 			if (f == -100) {
-				arm.build(BodyProfile.arm(true, true), null);
+				arm.build(male != null ? male.arm(true) : BodyProfile.arm(true, true), maleArm);
 				head.build(BodyProfile.head(true), null);
 			}
 			long b = System.nanoTime();
@@ -96,7 +131,7 @@ public final class FigureCostBench {
 			for (int a2 = 0; a2 < 2; a2++) {
 				armBlend.set(body, armS, 5, 2);
 				for (float off : new float[] {0, 0.25F, 0.5F}) {
-					if (placed) arm.emitPlaced(off, true, true, 40, 16, 3, pArm, drop); else arm.emit(off, true, true, 40, 16, 3, viaArm);
+					if (placed) arm.emitPlaced(off, true, true, 40, 16, aw, pArm, drop); else arm.emit(off, true, true, 40, 16, aw, viaArm);
 				}
 			}
 			long d = System.nanoTime();
@@ -108,7 +143,19 @@ public final class FigureCostBench {
 		}
 		System.out.printf("%d vertices per frame; ", verts / (frames + 100));
 		System.out.printf("per figure player per frame: builds %.3f ms, torso+head layers %.3f ms, limb layers %.3f ms, total %.3f ms (%s)%n",
-			t[0] / 1e6 / frames, t[1] / 1e6 / frames, t[2] / 1e6 / frames, (t[0] + t[1] + t[2]) / 1e6 / frames, sink > 0 ? "ok" : "ok");
+			t[0] / 1e6 / frames, t[1] / 1e6 / frames, t[2] / 1e6 / frames, (t[0] + t[1] + t[2]) / 1e6 / frames, male != null ? "male, muscle " + male.muscle : "female figure");
+	}
+
+	static PartMesh.Heights maleLeg(boolean right, float m) {
+		return new PartMesh.Heights() {
+			public float front(float s, float row) {
+				return MaleSurface.legFront(s, row, m);
+			}
+
+			public float back(float s, float row) {
+				return MaleSurface.legBack(s, row, right, m);
+			}
+		};
 	}
 
 	static PartMesh.Heights heights(boolean right) {

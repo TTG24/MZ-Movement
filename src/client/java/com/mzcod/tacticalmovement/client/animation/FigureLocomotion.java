@@ -231,7 +231,12 @@ public final class FigureLocomotion {
 	public static final float FIGURE_SPRINT_KNEE = 0.35F;
 
 	public static float kneeScale(net.minecraft.client.renderer.entity.state.AvatarRenderState state, float sprint) {
-		if (!com.mzcod.tacticalmovement.client.cosmetics.physics.FigureKind.of(state).female()) {
+		com.mzcod.tacticalmovement.client.cosmetics.physics.FigureKind kind = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureKind.of(state);
+		if (MaleLocomotion.on(state)) {
+			// the male figure keeps its own (larger) share: a powerful stride, but no heels flicking up to the seat
+			return MaleLocomotion.kneeScale(sprint);
+		}
+		if (!kind.female()) {
 			return 1.0F;
 		}
 		return 1.0F - (1.0F - FIGURE_SPRINT_KNEE) * net.minecraft.util.Mth.clamp(sprint, 0.0F, 1.0F) - 0.15F * (1.0F - net.minecraft.util.Mth.clamp(sprint, 0.0F, 1.0F));

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Every self-check of the cloth and body model (pure Java, no game): solvers, wind, garments, colliders, the female figure
-# shape, its bounce, and the torso mesh preview (0 inner-layer pixels may show through the shirt from 36 angles).
+# shape, its bounce, the male body, and the torso mesh preview (0 inner-layer pixels may show through the shirt from 36 angles).
 # Run from anywhere: bash tools/run-checks.sh   (needs a JDK 25: Corretto 25 or Prism's java-runtime-epsilon)
 cd "$(dirname "$0")/.." || exit 1
 P=src/client/java/com/mzcod/tacticalmovement/client/cosmetics/physics
@@ -23,10 +23,16 @@ run surface FigureSurfaceCheck $P/FigureSurface.java $T/FigureSurfaceCheck.java
 run jig FigureJiggleCheck $P/FigureJiggle.java $T/FigureJiggleCheck.java
 run figcol FigureCollidersCheck $P/FigureShape.java $P/FigureSurface.java $P/ClothColliders.java $T/stub-colliders/ClothSim.java $P/FigureColliders.java $T/FigureCollidersCheck.java
 TAILN=400 run idle IdleJumpCheck $P/ClothSim.java $P/ClothWind.java $P/SkinCloth.java $T/IdleJumpCheck.java
-run partmesh PartMeshCheck $P/PartMesh.java $P/BodyProfile.java $P/FigureSurface.java $T/PartMeshCheck.java
+run partmesh PartMeshCheck $P/PartMesh.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java $T/PartMeshCheck.java
 run mapper SectionMapperCheck $P/SectionMapper.java $T/SectionMapperCheck.java
-run limbblend LimbBlendCheck $P/LimbBlend.java $P/SectionMapper.java $P/PartMesh.java $P/BodyProfile.java $P/FigureSurface.java $T/LimbBlendCheck.java
-run figcloth FigureClothCheck $P/PartMesh.java $P/SectionMapper.java $P/BodyProfile.java $P/FigureSurface.java $P/GarmentFit.java $P/SkinCloth.java $P/FigureCloth.java $T/stub-skincloth/ClothSim.java $T/FigureClothCheck.java
+run limbblend LimbBlendCheck $P/LimbBlend.java $P/SectionMapper.java $P/PartMesh.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java $T/LimbBlendCheck.java
+run figcloth FigureClothCheck $P/PartMesh.java $P/SectionMapper.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java $P/GarmentFit.java $P/SkinCloth.java $P/FigureCloth.java $T/stub-skincloth/ClothSim.java $T/FigureClothCheck.java
 echo "===== BodyPreview (torso: 0 px through the shirt; posed body: 0 holes, 0 pokes, seams within tolerance, thighs full)"
 rm -rf "$OUT/preview"; mkdir -p "$OUT/preview"
-"$JAVAC" -nowarn -d "$OUT/preview" $P/PartMesh.java $P/SectionMapper.java $P/LimbBlend.java $P/BodyProfile.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | grep -E "^(clipping|pose|posed|SEAM|THIN)"
+"$JAVAC" -nowarn -d "$OUT/preview" $P/PartMesh.java $P/SectionMapper.java $P/LimbBlend.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | grep -E "^(clipping|pose|posed|SEAM|THIN)"
+# the male body (BodyProfile.Male, MaleSurface) over the same poses at muscle 0, 0.5 and 1, its wide (4 px) arms; its seams
+# may show MALE_SEAM_FACTOR times the figure's (no full seat over the back of the hips)
+for M in 0 0.5 1; do
+	echo "===== BodyPreview male, muscle $M"
+	"$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-male-$M" 1 1 male=$M | grep -E "^(clipping|posed|SEAM|THIN|pose (standing|walking|crouch |sprint))"
+done

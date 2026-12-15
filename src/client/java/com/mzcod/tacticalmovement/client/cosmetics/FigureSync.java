@@ -34,14 +34,17 @@ public final class FigureSync {
 		return ClientPlayNetworking.canSend(FigureSizePayload.TYPE);
 	}
 
-	/** Tells the server the local player's chosen size (0 / 0: off). Does nothing when it would not understand. */
-	public static void send(float bust, float hips) {
+	/** Tells the server the local player's chosen body: the figure sizes (0 / 0: Male) and the male Muscles slider (sent
+	 * with either pick, so switching back and forth keeps it). Does nothing when it would not understand. An older plugin
+	 * ignores "muscle". */
+	public static void send(float bust, float hips, float muscle) {
 		if (!supported()) {
 			return;
 		}
 		JsonObject o = new JsonObject();
 		o.addProperty("bust", round(bust));
 		o.addProperty("hips", round(hips));
+		o.addProperty("muscle", round(muscle));
 		ClientPlayNetworking.send(new FigureSizePayload(o.toString()));
 	}
 
@@ -59,6 +62,8 @@ public final class FigureSync {
 					var pair = e.getValue().getAsJsonArray();
 					if (id != null && pair.size() >= 2) {
 						FigureSizes.setChosen(id, pair.get(0).getAsFloat(), pair.get(1).getAsFloat());
+						// (an older plugin sends no muscle: the middle)
+						FigureSizes.setMuscle(id, pair.size() >= 3 ? pair.get(2).getAsFloat() : FigureSizes.DEFAULT_SIZE);
 					}
 				}
 			}

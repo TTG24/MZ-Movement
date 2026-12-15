@@ -81,7 +81,7 @@ rm -f run/screenshots/hs_*.png
 	done
 	echo '#orbit off'
 	echo '/item replace entity @s armor.legs with minecraft:air'
-} > run/devcmds.txt
+} > run/devcmds.tmp && mv run/devcmds.tmp run/devcmds.txt  # one rename: the client must never read it half-written
 last=run/screenshots/hs_pants_sneak_back.png
 for i in $(seq 1 300); do [ -f "$last" ] && break; sleep 1; done
 sleep 2

@@ -100,6 +100,11 @@ public final class BodyProfile {
 		if (!human) {
 			return base;
 		}
+		return domed(base, right);
+	}
+
+	/** A joined arm profile with the figure's rounded shoulder (armDome) on top. */
+	private static PartMesh.Profile domed(PartMesh.Profile base, boolean right) {
 		return new PartMesh.Profile() {
 			public float width(float row) {
 				return base.width(row);
@@ -171,7 +176,12 @@ public final class BodyProfile {
 		if (!human) {
 			return joined(leg(false), right, 0);
 		}
-		PartMesh.Profile base = leg(true);
+		return rounded(leg(true), right);
+	}
+
+	/** A leg profile whose top tiles the torso's bottom half (outer corners LEG_CORNER, inner ones sharp), rounding out to
+	 * LEG_ROUND over the first JOIN_CORNER_ROWS rows. */
+	private static PartMesh.Profile rounded(PartMesh.Profile base, boolean right) {
 		return new PartMesh.Profile() {
 			public float width(float row) {
 				return base.width(row);
@@ -266,6 +276,136 @@ public final class BodyProfile {
 			}
 		};
 	}
+
+	/**
+	 * The male body's proportions at one muscle value (0..1): on the same pixel boxes as every skin (8 x 12 x 4 torso, 4 or 3
+	 * wide arms, 4 x 12 x 4 legs), so skins map as they always did. Against the female profile: the chest full to the box's
+	 * width and a touch deeper, a V-taper to a waist narrower than the chest but not pinched, hips narrower than hers (still
+	 * the legs' tops: hipWidth), straighter thighs, slightly thicker arms with a deltoid at the top and a forearm; corners a
+	 * little rounder at the shoulders. Muscle widens the chest, arms, thighs and calves and trims the waist; the muscles
+	 * themselves are heights (MaleSurface). Immutable and cached per hundredth of muscle (of), so its profile objects are the
+	 * same while the muscle is (PartMesh reuses a profile's cross-section by identity).
+	 */
+	public static final class Male {
+		/** The hips' width share: the torso's bottom row and the legs' tops. */
+		public static final float HIP = 0.97F, HIP_DEPTH = 1.0F;
+		private static final Male[] CACHE = new Male[101];
+
+		public final float muscle;
+		private final float[] widthRows, depthRows, legWidthRows, legDepthRows, armRows;
+		private final PartMesh.Profile torso, armR, armL, legR, legL;
+
+		/** The male body at muscle m (clamped to 0..1, NaN = 0.5), rounded to a hundredth; one shared instance each. */
+		public static Male of(float m) {
+			int i = Math.round(MaleSurface.clamp(m) * 100);
+			Male c = CACHE[i];
+			if (c == null) {
+				c = new Male(i / 100F);
+				CACHE[i] = c;
+			}
+			return c;
+		}
+
+		private Male(float m) {
+			muscle = m;
+			widthRows = new float[] {0, 1.0F, 3.5F, 1.0F, 8.5F, 0.93F - 0.04F * m, 12, HIP};
+			depthRows = new float[] {0, 1.0F, 4, 1.0F + 0.03F * m, 8.5F, 0.95F - 0.02F * m, 12, HIP_DEPTH};
+			legWidthRows = new float[] {0, HIP, 6, 0.9F + 0.02F * m, 8, 0.95F + 0.04F * m, 12, 0.84F};
+			legDepthRows = new float[] {0, HIP_DEPTH, 6, 0.9F, 8, 0.98F + 0.03F * m, 12, 0.86F};
+			armRows = new float[] {0, 1.0F, 6, 0.9F + 0.03F * m, 8, 0.95F + 0.05F * m, 12, 0.86F};
+			Male self = this;
+			torso = new PartMesh.Profile() {
+				public float width(float row) {
+					return self.width(row);
+				}
+
+				public float depth(float row) {
+					return self.depth(row);
+				}
+
+				public float corner(float row) {
+					// the shoulders' vertical edges a little rounder than the waist's
+					return CORNER;
+				}
+			};
+			PartMesh.Profile arm = new PartMesh.Profile() {
+				public float width(float row) {
+					return self.armWidth(row);
+				}
+
+				public float depth(float row) {
+					return self.armWidth(row);
+				}
+
+				public float corner(float row) {
+					return ARM_CORNER;
+				}
+			};
+			armR = domed(joined(arm, true, ARM_CORNER), true);
+			armL = domed(joined(arm, false, ARM_CORNER), false);
+			PartMesh.Profile leg = new PartMesh.Profile() {
+				public float width(float row) {
+					return self.legWidth(row);
+				}
+
+				public float depth(float row) {
+					return self.legDepth(row);
+				}
+
+				public float corner(float row) {
+					return LEG_CORNER;
+				}
+			};
+			legR = rounded(leg, true);
+			legL = rounded(leg, false);
+		}
+
+		/** The torso's width at row (share of its 8 pixels). */
+		public float width(float row) {
+			return profile(row, widthRows);
+		}
+
+		/** The torso's depth at row (share of its 4 pixels). */
+		public float depth(float row) {
+			return profile(row, depthRows);
+		}
+
+		public float hipWidth() {
+			return HIP;
+		}
+
+		public float legWidth(float row) {
+			return profile(row, legWidthRows);
+		}
+
+		public float legDepth(float row) {
+			return profile(row, legDepthRows);
+		}
+
+		/** An arm's width and depth at row (shares). */
+		public float armWidth(float row) {
+			return profile(row, armRows);
+		}
+
+		public PartMesh.Profile torso() {
+			return torso;
+		}
+
+		/** The head is the figure's (human) head. */
+		public PartMesh.Profile head() {
+			return HUMAN_HEAD;
+		}
+
+		public PartMesh.Profile arm(boolean right) {
+			return right ? armR : armL;
+		}
+
+		public PartMesh.Profile leg(boolean right) {
+			return right ? legR : legL;
+		}
+	}
+
+	private static final PartMesh.Profile HUMAN_HEAD = head(true);
 
 	private static PartMesh.Profile constant(float corner) {
 		return new PartMesh.Profile() {
