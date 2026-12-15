@@ -380,6 +380,17 @@ public final class Figure {
 			return FigureSurface.seat(s, row, hips, 0, 0, jiggle.lift(FigureJiggle.Part.SEAT));
 		}
 
+		/** The male body's chest and stomach grooves, for the skin's soft crease shading (BodyRig). */
+		@Override
+		public boolean creases() {
+			return male;
+		}
+
+		@Override
+		public float crease(float s, float row, boolean front) {
+			return male && front ? MaleSurface.chestCrease(s, row, maleBody.muscle) : 0;
+		}
+
 		@Override
 		public boolean shifts() {
 			return !male;

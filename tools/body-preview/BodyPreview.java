@@ -143,7 +143,8 @@ public class BodyPreview {
 		ARM_W = Integer.getInteger("armw", (int) ARM_W);
 		float size = SIZE;
 		new File(out).mkdirs();
-		PartMesh mesh = new PartMesh(8, 4, 12, 0.25F);
+		// -Dtorsorows=0.5: the torso's rows as the game's finest level draws them (BodyRig.BODY_ROWS), to see what survives it
+		PartMesh mesh = new PartMesh(8, 4, 12, 0.25F, Float.parseFloat(System.getProperty("torsorows", "0.25")));
 		// the torso's bottom row is a seam onto the legs' tops: its layers stand straight out horizontally there, so the
 		// torso and the legs keep coinciding at every layer offset
 		mesh.seal(false, true);
@@ -155,6 +156,14 @@ public class BodyPreview {
 
 			public float back(float s, float row) {
 				return MALE != null ? MaleSurface.back(s, row, MALE.muscle) : FigureSurface.seat(s, row, size, 0, 0, 1);
+			}
+
+			public boolean creases() {
+				return MALE != null;
+			}
+
+			public float crease(float s, float row, boolean front) {
+				return MALE != null && front ? MaleSurface.chestCrease(s, row, MALE.muscle) : 0;
 			}
 		});
 		System.out.printf("mesh: %d points in %.2f ms%n", mesh.rows() * mesh.ringSize(), (System.nanoTime() - t0) / 1e6);
@@ -1294,16 +1303,38 @@ public class BodyPreview {
 	/** World: x right, y up (= -row), z toward the back; pixels. */
 	static void drawLayer(MeshRaster r, PartMesh mesh, float offset, int rgb, int id) {
 		List<float[]> quad = new ArrayList<>();
+		int[] q = {0};
+		int ring = mesh.ringSize(), sides = ring * (mesh.rows() - 1);
 		mesh.emit(offset, true, true, 16, 16, 8, (x, row, z, nx, ny, nz, u, v) -> {
 			quad.add(new float[] {x, -row, z, nx, -ny, nz});
 			if (quad.size() == 4) {
 				float[] a = quad.get(0), b = quad.get(1), c = quad.get(2), d = quad.get(3);
+				int col = rgb;
+				// the skin's crease shading (BodyRig.creaseMale), the quad's four corners averaged
+				if (id == ID_SKIN && q[0] < sides) {
+					int rr = q[0] / ring, k = q[0] % ring, k1 = (k + 1) % ring;
+					float cr = (mesh.crease(rr * ring + k) + mesh.crease(rr * ring + k1) + mesh.crease((rr + 1) * ring + k)
+						+ mesh.crease((rr + 1) * ring + k1)) / 4;
+					col = creased(rgb, cr);
+				}
+				q[0]++;
 				r.quad(new float[] {a[0], a[1], a[2]}, new float[] {b[0], b[1], b[2]}, new float[] {c[0], c[1], c[2]},
 					new float[] {d[0], d[1], d[2]}, new float[] {a[3], a[4], a[5]}, new float[] {b[3], b[4], b[5]},
-					new float[] {c[3], c[4], c[5]}, new float[] {d[3], d[4], d[5]}, rgb, id);
+					new float[] {c[3], c[4], c[5]}, new float[] {d[3], d[4], d[5]}, col, id);
 				quad.clear();
 			}
 		});
+	}
+
+	/** BodyRig.creaseMale's darkening and warm tint (its MALE_CREASE 0.2, _G 0.06, _B 0.12), for the preview's skin. */
+	static int creased(int rgb, float amount) {
+		if (!(amount > 0)) {
+			return rgb;
+		}
+		float k = 1 - 0.2F * amount;
+		int r = Math.round((rgb >> 16 & 0xFF) * k), g = Math.round((rgb >> 8 & 0xFF) * k * (1 - 0.06F * amount)),
+			b = Math.round((rgb & 0xFF) * k * (1 - 0.12F * amount));
+		return r << 16 | g << 8 | b;
 	}
 
 	static void drawBody(MeshRaster r, PartMesh mesh, boolean human, boolean dressed) {

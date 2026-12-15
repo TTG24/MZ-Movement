@@ -806,6 +806,11 @@ public final class BodyRig {
 		public int color() {
 			return color;
 		}
+
+		@Override
+		public int crease(int c, float amount) {
+			return softSkin && maleSkin && o.textureHeight == 64 ? creaseMale(c, amount) : c;
+		}
 	}
 
 	private static final ViewPlacer VIEW = new ViewPlacer();
@@ -1020,6 +1025,23 @@ public final class BodyRig {
 	 */
 	static boolean maleSkin;
 	public static final float MALE_SKIN_WRAP = 0.22F, MALE_WARM_G = 0.07F, MALE_WARM_B = 0.13F, MALE_SHADE = 0.1F;
+
+	/**
+	 * The male body's creases (PartMesh.Heights.crease: the chest's and stomach's grooves, the crease under the chest, the V
+	 * lines): Minecraft's two lights come from above, front and back, so a groove running down the body barely shades and a
+	 * small one across it is softened away by the smoothed normals. The skin in a crease is darkened a little (MALE_CREASE at
+	 * a full crease) and warmed (MALE_CREASE_G / _B), as the light reaching into a fold would be; clothing is untouched.
+	 */
+	public static final float MALE_CREASE = 0.2F, MALE_CREASE_G = 0.06F, MALE_CREASE_B = 0.12F;
+
+	private static int creaseMale(int argb, float amount) {
+		int a = argb >>> 24, r = argb >> 16 & 0xFF, g = argb >> 8 & 0xFF, b = argb & 0xFF;
+		float k = 1 - MALE_CREASE * amount;
+		r = Math.round(r * k);
+		g = Math.round(g * k * (1 - MALE_CREASE_G * amount));
+		b = Math.round(b * k * (1 - MALE_CREASE_B * amount));
+		return a << 24 | r << 16 | g << 8 | b;
+	}
 
 	/** warm() for the male body: a lighter warm tint, and the shadowed side a little darker overall. */
 	private static int warmMale(int argb, float shade) {
