@@ -135,18 +135,18 @@ public final class ZombiePreview {
 	static void mouthSheet(String root, String out, Tex gore, Tex eyes) throws Exception {
 		List<BufferedImage> cells = new ArrayList<>();
 		List<String> labels = new ArrayList<>();
-		for (String model : new String[] {"zombie", "denizen", "screamer"}) {
+		for (String model : new String[] {"zombie", "denizen", "screamer", "giant", "soldier"}) {
 			BbModel m = BbModel.read(new FileReader(root + "/" + MODELS + "mz_" + model + ".bbmodel", StandardCharsets.UTF_8));
 			Tex skin = Tex.load(root + "/" + TEX + (model.equals("zombie") ? "zombie_6" : "zombie_" + model) + ".png");
 			Matrix4f[] bones = pose(m, new String[] {"", "", "0"});
 			float top = model.equals("denizen") ? 30 : 28;
-			for (float jaw : new float[] {-10, 0, 14, 34}) {
+			for (float jaw : new float[] {0, 34}) {
 				ZombieBody.Frame f = new ZombieBody.Frame();
 				ZombieBody.Look look = new ZombieBody.Look();
 				look.detail = ZombieBody.HIGH;
 				look.jaw = jaw;
 				new ZombieBody().build(m, bones, look, f);
-				for (float yaw : new float[] {180, 215}) {
+				for (float yaw : new float[] {180, 270, 0}) {
 					Raster r = new Raster(240, 240, 18, top);
 					r.view(yaw, 8);
 					r.mesh(f, skin, gore);
@@ -156,7 +156,7 @@ public final class ZombiePreview {
 				}
 			}
 		}
-		sheet(cells, labels, 4, out + "/mouth.png");
+		sheet(cells, labels, 6, out + "/mouth.png");
 	}
 
 	/** Every look standing, with its female weight (the table, and what femaleScore would guess from its pixels). */

@@ -46,6 +46,18 @@ public final class ZombieBody {
 	private static final float[] BODY_STEP = {0.5F, 1F, 2F}, ROWS = {1F, 1F, 2F}, LIMB_STEP = {0.5F, 1F, 2F}, HEAD_STEP = {0.5F, 1F, 2F};
 	/** The hat layer stands this far out (texture pixels), as Minecraft's own. */
 	public static final float HAT_OFFSET = 0.5F;
+	/** How the lower head follows the jaw by depth (head texture px, -4 the face .. +4 the back of the head): fully on the
+	 * jaw in front of JAW_FULL_Z, fully on the skull behind JAW_FIXED_Z (the nape and the back of the neck never move), a
+	 * smooth hinge between, about where the ear is. Without it the whole lower head swung, out behind the neck. */
+	static final float JAW_FULL_Z = -0.5F, JAW_FIXED_Z = 2.5F;
+
+	/** 0..1: how much a point of the lower head at depth z follows the jaw (see JAW_FULL_Z). */
+	static float jawWeight(float z) {
+		float t = (z - JAW_FULL_Z) / (JAW_FIXED_Z - JAW_FULL_Z);
+		t = t < 0 ? 0 : t > 1 ? 1 : t;
+		return 1 - t * t * (3 - 2 * t);
+	}
+
 	/** The mouth line: the face's row where the skull ends and the jaw begins (zombie_body.py cuts the jaw box there). */
 	public static final float MOUTH_ROW = 5.5F;
 	/** Floats per vertex in a Frame: x, y, z (model pixels), nx, ny, nz, u, v (texture pixels), wound atlas u, v (NaN: none). */
@@ -505,7 +517,13 @@ public final class ZombieBody {
 	private static final float ARM_FREE = LimbBlend.ARM_END, LEG_FREE = Math.max(LimbBlend.BACK_END, LimbBlend.SETTLE_ROWS);
 	private final float[] sec = new float[13 * 8], body = new float[12];
 	private final Vector3f va = new Vector3f(), vb = new Vector3f();
-	private final Matrix4f jawM = new Matrix4f();
+	private final Matrix4f jawM = new Matrix4f(), jawRel = new Matrix4f();
+	/** Where the jaw hinges, as a real one does at the ear: this far behind the head's centre (head texture px) and above
+	 * the mouth line. The models' own jaw pivot is at the back corner of the jaw box (zombie_body.py), and opening about
+	 * it swung the chin down and back under the head and the jaw's back out behind the neck. */
+	static final float EAR_Z = 0.8F, EAR_UP = 0.6F;
+	/** The jaw's opening is kept within this (radians about the ear: negative opens). */
+	static final float JAW_MIN = -1.15F, JAW_MAX = 0.1F;
 	private final Place placer = new Place();
 	private final Sink sink = new Sink();
 
@@ -652,7 +670,13 @@ public final class ZombieBody {
 					// dropped further about its hinge (negative X drops the front, as the model's animations do)
 					jawM.translate(0, d.hingeY, d.hingeZ).rotateX((float) Math.toRadians(-look.jaw)).translate(0, -d.hingeY, -d.hingeZ);
 				}
-				placer.rigid(jawM, d, MOUTH_ROW, JAW);
+				// how far open that is against the skull (the animation's and the mouth's together), hinged again at the ear
+				jawRel.set(head).invert().mul(jawM);
+				float open = (float) Math.atan2(jawRel.m12(), jawRel.m11());
+				open = Math.max(JAW_MIN, Math.min(JAW_MAX, open));
+				float earY = d.hingeY + EAR_UP * d.hsy, earZ = d.headZ + EAR_Z * d.hsz;
+				jawM.set(head).translate(0, earY, earZ).rotateX(open).translate(0, -earY, -earZ);
+				placer.jaw(jawM, head, d, JAW);
 				// (the bottom cap's texture is the head's underside, at v 0..8: see Sink.capShift)
 				sink.capFrom = (ms.jaw.rows() - 1) * ms.jaw.ringSize() * 4;
 				sink.capShift = -MOUTH_ROW;
@@ -778,7 +802,7 @@ public final class ZombieBody {
 		placer.rigid(head, d, 0, SKULL);
 		placer.shade = false;
 		fan(sk, lastRow, ring0, cx, MOUTH_ROW - 0.15F, cz, 1, 12, 0, out);
-		placer.rigid(jaw, d, MOUTH_ROW, JAW);
+		placer.jaw(jaw, head, d, JAW);
 		placer.shade = false;
 		fan(jw, 0, ringJ, cx, 0.15F, cz, -1, 0, 0, out);
 		// the cheeks: from the skull's ring down to the jaw's, all round but the front
@@ -796,7 +820,7 @@ public final class ZombieBody {
 			int ca = placer.color();
 			placer.place(bx, MOUTH_ROW, bz, sk.nx(b), 0, sk.nz(b), ring2);
 			int cb = placer.color();
-			placer.rigid(jaw, d, MOUTH_ROW, CHEEK);
+			placer.jaw(jaw, head, d, CHEEK);
 			placer.place(jw.x(k1), 0, jw.z(k1), jw.nx(k1), 0, jw.nz(k1), ctr);
 			int cc = placer.color();
 			placer.place(jw.x(k), 0, jw.z(k), jw.nx(k), 0, jw.nz(k), tmp6);
@@ -817,7 +841,7 @@ public final class ZombieBody {
 			placer.shade = false;
 			placer.place(ax * in, MOUTH_ROW, az * in, -sk.nx(a), 0, -sk.nz(a), ring);
 			placer.place(bx * in, MOUTH_ROW, bz * in, -sk.nx(b), 0, -sk.nz(b), ring2);
-			placer.rigid(jaw, d, MOUTH_ROW, CHEEK);
+			placer.jaw(jaw, head, d, CHEEK);
 			placer.shade = false;
 			placer.place(jw.x(k1) * in, 0, jw.z(k1) * in, -jw.nx(k1), 0, -jw.nz(k1), ctr);
 			placer.place(jw.x(k) * in, 0, jw.z(k) * in, -jw.nx(k), 0, -jw.nz(k), tmp6);
@@ -845,7 +869,7 @@ public final class ZombieBody {
 				continue;
 			}
 			float w = 0.5F + (h % 3) * 0.12F, len = 0.3F + (h % 4) * 0.1F;
-			placer.rigid(jaw, d, MOUTH_ROW, JAW);
+			placer.jaw(jaw, head, d, JAW);
 			tooth(out, x, w, 0.05F - len, 0.05F, zf + 0.15F);
 		}
 		placer.shade = true;
@@ -911,6 +935,9 @@ public final class ZombieBody {
 		SectionMapper mapper;
 		LimbBlend blend;
 		Matrix4f rigid;
+		/** The jaw skinned to the skull: with this set, a point's place blends from the skull (rigidHead, at the back of the
+		 * head) to the jaw (rigid, at the front) by its depth, so only the front of the lower head opens (jawWeight). */
+		Matrix4f rigidHead;
 		float sx0, sx1, sz0, sz1, sRows;
 		float rsx, rsy, rsz, rTop, rZ, rRow0;
 		private int color;
@@ -946,6 +973,7 @@ public final class ZombieBody {
 		void rigid(Matrix4f m, Dims d, float row0, int part) {
 			this.mode = RIGID;
 			this.rigid = m;
+			this.rigidHead = null;
 			this.rsx = d.hsx;
 			this.rsy = d.hsy;
 			this.rsz = d.hsz;
@@ -957,12 +985,30 @@ public final class ZombieBody {
 			this.shade = true;
 		}
 
+		/** The jaw placed by depth between the skull (head) and the jaw bone (jaw): see rigidHead. */
+		void jaw(Matrix4f jaw, Matrix4f head, Dims d, int part) {
+			rigid(jaw, d, MOUTH_ROW, part);
+			this.rigidHead = head;
+		}
+
+		private final Vector3f p2 = new Vector3f(), q2 = new Vector3f();
+
 		@Override
 		public void place(float x, float row, float z, float nx, float ny, float nz, float[] out) {
 			float lx = mirror ? -x : x, lnx = mirror ? -nx : nx;
 			if (mode == RIGID) {
-				rigid.transformPosition(lx * rsx, rTop - (row + rRow0) * rsy, rZ + z * rsz, p);
+				float mx = lx * rsx, my = rTop - (row + rRow0) * rsy, mz = rZ + z * rsz;
+				rigid.transformPosition(mx, my, mz, p);
 				rigid.transformDirection(lnx / rsx, -ny / rsy, nz / rsz, q);
+				if (rigidHead != null) {
+					float w = jawWeight(z);
+					if (w < 1) {
+						rigidHead.transformPosition(mx, my, mz, p2);
+						rigidHead.transformDirection(lnx / rsx, -ny / rsy, nz / rsz, q2);
+						p2.lerp(p, w, p);
+						q2.lerp(q, w, q);
+					}
+				}
 				out[0] = p.x;
 				out[1] = p.y;
 				out[2] = p.z;
