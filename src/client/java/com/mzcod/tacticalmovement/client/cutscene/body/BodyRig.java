@@ -226,12 +226,14 @@ public final class BodyRig {
 		// a figure player's own skin gets the soft skin shading (Out.vertex)
 		softSkin = meshShape != null;
 		maleSkin = softSkin && male() != null;
+		uprightNormals = true;
 		try {
 			draw(new Out(pose, vc, Vec3.ZERO, light, overlay, color), j, p,
 				new Look(show[6], show[7], show[8], show[9], show[10], show[11], false));
 		} finally {
 			softSkin = false;
 			maleSkin = false;
+			uprightNormals = false;
 		}
 	}
 
@@ -242,6 +244,16 @@ public final class BodyRig {
 	 * piece's own distance out (Piece.torso / limbs), so nothing of the rounded body, its bust or seat can poke through.
 	 */
 	public static void drawClothing(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean[] show,
+		com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece piece, int light, int overlay, int color) {
+		uprightNormals = true;
+		try {
+			drawPiece(pose, vc, j, show, piece, light, overlay, color);
+		} finally {
+			uprightNormals = false;
+		}
+	}
+
+	private static void drawPiece(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean[] show,
 		com.mzcod.tacticalmovement.client.cosmetics.ClothingModel.Piece piece, int light, int overlay, int color) {
 		Out o = new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32);
 		float inf = piece.inflate;
@@ -853,21 +865,36 @@ public final class BodyRig {
 	 * (its hem hangs over the pants), pants closed under the torso. */
 	public static void drawMeshLayer(PoseStack.Pose pose, VertexConsumer vc, Joints j, float offset, boolean bottomCap, int light,
 		int overlay, int color) {
-		meshTorso(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, offset, bottomCap, 16);
+		uprightNormals = true;
+		try {
+			meshTorso(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, offset, bottomCap, 16);
+		} finally {
+			uprightNormals = false;
+		}
 	}
 
 	/** One pants leg as a layer of the leg's mesh into a clothing buffer (64 x 32, the armour layout: the left leg is the right
 	 * one mirrored), for GarmentPhysics on the figure: it follows the seat down the thigh exactly, over the skin. */
 	public static void drawMeshLeg(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean right, float offset, int light, int overlay,
 		int color) {
-		meshLeg(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, right, offset, !joinLimbs, 0, 16, !right);
+		uprightNormals = true;
+		try {
+			meshLeg(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, right, offset, !joinLimbs, 0, 16, !right);
+		} finally {
+			uprightNormals = false;
+		}
 	}
 
 	/** One shirt sleeve as a layer of the arm's mesh into a clothing buffer (64 x 32, the armour layout: the left arm wears the
 	 * right one's texture mirrored), for GarmentPhysics on the figure: it follows the joined, rounded arm exactly. */
 	public static void drawMeshSleeve(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean right, float offset, int light, int overlay,
 		int color) {
-		meshArm(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, armSections(j, right), right, j.armWidth, offset, 40, 16, 4, !right);
+		uprightNormals = true;
+		try {
+			meshArm(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, armSections(j, right), right, j.armWidth, offset, 40, 16, 4, !right);
+		} finally {
+			uprightNormals = false;
+		}
 	}
 
 	/** A limb's sections with their width and depth scaled by row (human mode), so the boxes and the clothing take its shape. */
@@ -965,6 +992,12 @@ public final class BodyRig {
 			out[1] = pos.y;
 			out[2] = pos.z;
 			int c = color;
+			// the normal as the game lights it (turned over in y on the third-person mesh body: upright), so the soft skin
+			// below works in the lights' own frame (up +y)
+			Vector3f nor = pose.transformNormal(nx, ny, nz, SCRATCH_NOR);
+			nx = nor.x;
+			ny = uprightNormals ? -nor.y : nor.y;
+			nz = nor.z;
 			if (softSkin && textureHeight == 64) {
 				// soft skin: light wraps further round the body (the normal leans a little toward the light), and the side
 				// turned from it is warmer rather than just darker, as light through skin is
@@ -981,10 +1014,9 @@ public final class BodyRig {
 					nz = wz / wl;
 				}
 			}
-			Vector3f nor = pose.transformNormal(nx, ny, nz, SCRATCH_NOR);
-			out[3] = nor.x;
-			out[4] = nor.y;
-			out[5] = nor.z;
+			out[3] = nx;
+			out[4] = ny;
+			out[5] = nz;
 			return c;
 		}
 
@@ -1064,6 +1096,14 @@ public final class BodyRig {
 	/** Scratch for Out.vertex (drawing is single-threaded). */
 	private static final Vector3f SCRATCH_POS = new Vector3f(), SCRATCH_NOR = new Vector3f();
 	private static final float[] VIEW_IN = new float[6], VIEW_OUT = new float[6];
+	/**
+	 * Whether the mesh normals are turned over in y after the pose (on while a player's mesh body or its clothing is drawn in
+	 * third person: drawPlayer, drawClothing, and GarmentPhysics' drawMeshLayer / drawMeshLeg / drawMeshSleeve; not the
+	 * first-person arm, drawn in the hand's own space). Measured in game (2026-12): without it the third-person mesh body was lit
+	 * upside down, every surface facing up shaded as if it faced down and the other way round (the tops of the figure's
+	 * shapes darkened and their undersides lit, the hands' undersides bright), so any shape on the body read inverted.
+	 */
+	static boolean uprightNormals;
 
 	/** A cross-section of a box: its centre, its frame, and how far down the box (pixels) it is. */
 	private record Section(Vec3 c, Vec3 r, Vec3 u, Vec3 f, float row) {
