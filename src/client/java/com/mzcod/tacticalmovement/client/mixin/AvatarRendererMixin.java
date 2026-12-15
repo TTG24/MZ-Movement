@@ -49,6 +49,8 @@ public abstract class AvatarRendererMixin {
 	@Inject(method = "setupRotations", at = @At("TAIL"))
 	private void tacticalMovement$customPose(AvatarRenderState state, PoseStack poseStack, float bodyRot, float entityScale, CallbackInfo ci) {
 		com.mzcod.tacticalmovement.client.animation.CustomPoses.applyRotation(state.id, poseStack);
+		// Held poses: the own body drawn in first person slides in and out behind the view with the pose
+		com.mzcod.tacticalmovement.client.animation.FigurePoses.firstPersonSlide(state, poseStack);
 	}
 
 	// NOTE: We intentionally do NOT restore swimAmount after setupRotations. Keeping it at 0

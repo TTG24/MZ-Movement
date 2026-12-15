@@ -85,6 +85,7 @@ public abstract class AvatarRenderStateMixin {
 			state.headEquipment = net.minecraft.world.item.ItemStack.EMPTY;
 			state.headItem.clear();
 			state.wornHeadType = null;
+			state.shadowPieces.clear(); // no shadow of your own in first person (as always): nothing to pop as the pose ends
 		}
 	}
 

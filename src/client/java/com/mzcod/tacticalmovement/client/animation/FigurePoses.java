@@ -75,6 +75,8 @@ public final class FigurePoses {
 	 * (toward the face: looking down along the body, the chest is not right against the view). */
 	public static float eye = 3.7F;
 	public static float eyeForward = 3.0F;
+	/** The own body drawn in first person slides this far back (blocks) as the pose lets go (see firstPersonSlide). */
+	public static float slideBack = 0.8F;
 
 	/** Part order in a pose's angle table. */
 	private static final int HEAD = 0, RARM = 1, RFORE = 2, LARM = 3, LFORE = 4, RLEG = 5, RSHIN = 6, LLEG = 7, LSHIN = 8;
@@ -552,6 +554,21 @@ public final class FigurePoses {
 		// model space (y down, -z forward) to the entity's frame as the renderer draws it: flipped x / y, turned by 180 - bodyRot
 		Vector3f v = new Vector3f(-EYE.x * k, -EYE.y * k, EYE.z * k).rotateY((180.0F - bodyRot) * Mth.DEG_TO_RAD);
 		return new Vec3(v.x, v.y, v.z);
+	}
+
+	/**
+	 * The own body drawn in first person (the render state carries HIDE_HEAD): as the pose comes in it slides forward
+	 * into place under the eye, and as it lets go it slides back behind the view, rather than vanishing in a frame right
+	 * under the eye (looking down) when it stops being drawn. Called after the body's turn (setupRotations): -z is ahead.
+	 */
+	public static void firstPersonSlide(AvatarRenderState state, com.mojang.blaze3d.vertex.PoseStack poseStack) {
+		if (!Boolean.TRUE.equals(state.getData(HIDE_HEAD))) {
+			return;
+		}
+		float k = 1.0F - firstPersonWeight();
+		if (k > 0.0F) {
+			poseStack.translate(0.0F, 0.0F, slideBack * k * k);
+		}
 	}
 
 	/** /tacticaledbg pose &lt;name&gt; [left|right] | off: the local player (others see nothing: local debug). */
