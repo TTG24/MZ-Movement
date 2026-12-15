@@ -63,12 +63,19 @@ public class BodyPreview {
 	 * a visible ID_INSIDE pixel is a seam or an open end you are looking into. Its own id (not a colour flag) so the z-buffer
 	 * still decides it: a part's far side is back-facing from outside too, and must not count while it is hidden. */
 	static final int ID_INSIDE = 13;
-	/** Connected inside pixels a pose may show over its 32 views before it counts as a seam. */
-	static final int SEAM_TOLERANCE = 15;
+	/** Connected inside pixels a pose may show over its 32 views before it counts as a seam (the front of the hip creases
+	 * into the body over one row, LimbBlend.FRONT_END, and a few pixels of that crease show edge-on). */
+	static final int SEAM_TOLERANCE = 40;
+	/** The thinnest a thigh may get seen from the side, over standing ("thick"): the hip's blend must not pinch it. */
+	static final float THICK_MIN = 0.85F;
 
 	/** A pose's seam tolerance: crouchwalk's own stroke (TacticalCrouchDebug: the shin's counter-swing) bends the knee the wrong
 	 * way at one end, so the front of that knee is the inside of its bend and creases; that is the game's animation, not the
 	 * body, so that pose may show more. */
+	static boolean thickChecked(String pose) {
+		return !pose.equals("crouchwalk"); // its stroke bends a knee the wrong way, which the thigh's line measures too
+	}
+
 	static int seamTolerance(String pose) {
 		return pose.equals("crouchwalk") ? 120 : SEAM_TOLERANCE;
 	}
@@ -84,10 +91,10 @@ public class BodyPreview {
 	 * 2 * (nFront + nSide), back face from nFront + nSide): the torso (8 x 4) has its back face at k 48..80 with the seat's
 	 * centre line at k 64, a leg (4 x 4) its back face at k 32..48 with its centre at k 40. Rows are 0.25 px, so mesh row
 	 * r * 0.25 is grid row r (i = r * ringSize + k). */
-	static final int T_BACK0 = 48, T_BACK1 = 80, T_BACKC = 64, L_BACK0 = 32, L_BACK1 = 48, L_BACKC = 40;
+	static final int T_BACK0 = 48, T_BACK1 = 80, T_BACKC = 64, L_BACK0 = 32, L_BACK1 = 48, L_BACKC = 40, L_FRONTC = 8;
 	/** The hip metrics of the pose posedBody measured last (read by main for the final line), and the standing pose's raw
 	 * stretch and seat that the two ratios divide by -- standing runs first, so they are set before any use. */
-	static float mStretch = 1, mSeat = 1, mTurn = 0, stretchRef = -1, seatRef = -1;
+	static float mStretch = 1, mSeat = 1, mTurn = 0, mThick = 1, stretchRef = -1, seatRef = -1;
 	/** The figure's size (the third command-line argument, 0..1), shared by the torso's and the legs' heights. */
 	static float SIZE = 1;
 	/** The posed body's contact-sheet views: 8 yaws round, and four pitches -- two near level, one looking UP from below
@@ -187,6 +194,10 @@ public class BodyPreview {
 			totalHoles += res[0];
 			totalPokes += res[1];
 			totalInside += res[2];
+			if (thickChecked(p.name()) && mThick < THICK_MIN) {
+				worstPoseInside = Math.max(worstPoseInside, 1);
+				System.out.printf("THIN: pose %s thigh %.2f of standing (at least %.2f)%n", p.name(), mThick, THICK_MIN);
+			}
 			if (res[2] > seamTolerance(p.name())) {
 				worstPoseInside = Math.max(worstPoseInside, res[2]);
 				System.out.println("SEAM: pose " + p.name() + " " + res[2] + " inside pixels (tolerance " + seamTolerance(p.name()) + ")");
@@ -244,14 +255,17 @@ public class BodyPreview {
 		pack(b.torsoS, SECTION_FLOATS);
 		mapper.set(SECTION_FLOATS, b.torsoS.length);
 		float stretch = Math.max(stretchLine(b.blendR, b.legR), stretchLine(b.blendL, b.legL));
+		float thick = Math.min(thickness(b.blendR, b.legR), thickness(b.blendL, b.legL));
 		float seat = seatBehind(b, mapper, j);
 		float turn = Math.max(seatTurn(b, mapper, true), seatTurn(b, mapper, false));
 		if (p.name().equals("standing")) {
 			// the standing pose is the baseline the stretch and seat ratios divide by
 			stretchRef = stretch;
+			thickRef = thick;
 			seatRef = seat;
 		}
 		mStretch = stretchRef > 1e-9F ? stretch / stretchRef : 1F;
+		mThick = thickRef > 1e-9F ? thick / thickRef : 1F;
 		mSeat = seatRef > 1e-9F ? seat / seatRef : 1F;
 		mTurn = turn;
 
@@ -319,8 +333,8 @@ public class BodyPreview {
 			sb.append(String.format(", %s %d", COVER_NAMES[limb], pokeTotal[limb]));
 		}
 		int inside = insideBare + insideDressed;
-		System.out.printf("pose %-11s holes %5d  pokes %5d  inside %5d  stretch %.3f  seat %.3f  flat %6.1f deg  (bare %5d, dressed %5d%s)%n",
-			p.name(), holes, pokes, inside, mStretch, mSeat, mTurn, insideBare, insideDressed, sb.toString());
+		System.out.printf("pose %-11s holes %5d  pokes %5d  inside %5d  stretch %.3f  seat %.3f  flat %6.1f deg  thick %.2f  (bare %5d, dressed %5d%s)%n",
+			p.name(), holes, pokes, inside, mStretch, mSeat, mTurn, mThick, insideBare, insideDressed, sb.toString());
 		if (worstHoles > 0) {
 			System.out.println("    worst hole view: body_" + p.name() + "_holes_worst.png");
 		}
@@ -353,6 +367,45 @@ public class BodyPreview {
 			pz = MAPPED[2];
 		}
 		return len;
+	}
+
+	/** "Thick": how full a thigh stays, seen from the side. For each point of its front centre line (rows 1..7), the
+	 * nearest distance to its back centre line (rows 0..10), mapped through the leg's LimbBlend at offset 0; the smallest
+	 * of those, in blocks. The pose line prints it over the standing pose's (1.0 = as full as standing; a thigh pinched by
+	 * the hip's blend shows well under 1). */
+	static float thickRef = 1;
+
+	static float thickness(LimbBlend blend, PartMesh leg) {
+		int ring = leg.ringSize();
+		float[][] back = new float[41][3];
+		for (int r = 0; r <= 40; r++) {
+			int i = r * ring + L_BACKC;
+			blend.map(leg.x(i), leg.row(i), leg.z(i), leg.nx(i), leg.ny(i), leg.nz(i), MAPPED);
+			back[r][0] = MAPPED[0];
+			back[r][1] = MAPPED[1];
+			back[r][2] = MAPPED[2];
+		}
+		float least = Float.MAX_VALUE;
+		for (int r = 4; r <= 28; r++) {
+			int i = r * ring + L_FRONTC;
+			blend.map(leg.x(i), leg.row(i), leg.z(i), leg.nx(i), leg.ny(i), leg.nz(i), MAPPED);
+			float near = Float.MAX_VALUE;
+			for (int q = 0; q < 40; q++) {
+				near = Math.min(near, segment(MAPPED, back[q], back[q + 1]));
+			}
+			least = Math.min(least, near);
+		}
+		return least;
+	}
+
+	/** Distance from p to the segment a..b. */
+	static float segment(float[] p, float[] a, float[] b) {
+		float abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+		float apx = p[0] - a[0], apy = p[1] - a[1], apz = p[2] - a[2];
+		float l2 = abx * abx + aby * aby + abz * abz;
+		float t = l2 > 0 ? Math.max(0, Math.min(1, (apx * abx + apy * aby + apz * abz) / l2)) : 0;
+		float dx = apx - abx * t, dy = apy - aby * t, dz = apz - abz * t;
+		return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
 	}
 
 	/** How far a just-mapped point (MAPPED) is behind the plane through the pelvis centre whose normal is the pelvis's back

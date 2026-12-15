@@ -23,7 +23,7 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
 public final class LimbBlend {
 	/** The rows (pixels down the leg) over which a point goes from the pelvis to the leg: at the front, and at the back (the
 	 * seat). In between (the sides) they ease across by depth. */
-	public static final float FRONT_START = 0F, FRONT_END = 5F, BACK_START = 1F, BACK_END = 3.5F;
+	public static final float FRONT_START = 0F, FRONT_END = 1F, BACK_START = 1F, BACK_END = 3F;
 
 	/** Past this much forward bend at the hips (both legs on average, degrees), the pelvis turns under with the thighs, by
 	 * this share of the excess, up to TILT_MAX degrees (a squat rounds the lower back: the hip itself never bends 140 degrees,

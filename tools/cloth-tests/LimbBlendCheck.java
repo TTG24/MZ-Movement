@@ -514,7 +514,7 @@ public class LimbBlendCheck {
 				}
 				prev = cur;
 			}
-			float mid = w.weight(3, 0); // mid-depth: partway across, not 0 and not 1
+			float mid = w.weight(1.25F, 0); // mid-depth, inside both zones: partway across, not 0 and not 1
 			if (!(mid > 0 && mid < 1)) {
 				ok = false;
 			}
