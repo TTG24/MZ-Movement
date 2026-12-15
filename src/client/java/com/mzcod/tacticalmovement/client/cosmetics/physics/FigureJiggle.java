@@ -19,10 +19,12 @@ public final class FigureJiggle {
 	private static final float BUST_FREQ = 3.5f; // Hz, soft and bouncy: a few visible rebounds after a jump
 	private static final float BUST_DAMP = 0.35f;
 	private static final float SEAT_FREQ = 4.5f; // Hz, a touch stiffer so the seat settles sooner
-	private static final float SEAT_DAMP = 0.45f;
+	private static final float SEAT_DAMP = 0.40f; // a touch softer than it was (0.45): one more small rebound after a landing
 
 	/** Spring acceleration (px/s^2) given per (block/s^2) of torso acceleration along that axis. */
 	private static final float DRIVE = 8.0f;
+	/** The seat's share of that drive on top (jumps and landings move it a bit more than the bust). */
+	private static final float SEAT_DRIVE_GAIN = 1.3f;
 	/** Per-axis clamp on the measured acceleration (blocks/s^2): one freak frame cannot wind the spring up. */
 	private static final float ACC_CLAMP = 250.0f;
 	/** Time constant of the acceleration smoothing, seconds: frame-time noise must not shake the parts. */
@@ -43,8 +45,8 @@ public final class FigureJiggle {
 	 * bust dx +-0.08 px; the response falls off away from that rate, like a real walk bob would.
 	 */
 	private static final float BUST_FOOT_A = 263.0f;
-	private static final float SEAT_FOOT_A = 305.0f;
-	private static final float SEAT_SWAY_A = 186.0f;
+	private static final float SEAT_FOOT_A = 410.0f; // was 305: a bit more bounce at each footfall
+	private static final float SEAT_SWAY_A = 232.0f; // was 186: a bit more side to side
 	private static final float BUST_SWAY_A = 33.0f;
 	/** A frame's phase jump beyond this counts as this much: a pause, resume or wrapped counter must not spike. */
 	private static final float MAX_DPHI = 2.0f;
@@ -184,8 +186,8 @@ public final class FigureJiggle {
 			float driveX = -aR;
 			float bustDriveY = driveY;
 			float bustDriveX = driveX;
-			float seatDriveY = driveY;
-			float seatDriveX = driveX;
+			float seatDriveY = driveY * SEAT_DRIVE_GAIN;
+			float seatDriveX = driveX * SEAT_DRIVE_GAIN;
 
 			if (strideOn) {
 				// Phase at the middle of this substep. The leg swing sine both is the sway (it alternates sign

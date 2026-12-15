@@ -204,6 +204,9 @@ public final class PartMesh {
 	 * null = plain box; heights null = none. NaN profile values are clamped (width/depth to [0.2, 3], each corner to [0,
 	 * half]), so nothing can come out NaN.
 	 */
+	/** The most a corner can round, as a share of the part's thinner half-size at that row. */
+	public static final float CORNER_CAP = 0.95F;
+
 	public void build(Profile profile, Heights heights) {
 		this.shaped = profile != null;
 		arcLengths();
@@ -213,7 +216,10 @@ public final class PartMesh {
 			float width = profile == null ? 1F : fixShare(profile.width(row));
 			float depth = profile == null ? 1F : fixShare(profile.depth(row));
 			float hw = hw0 * width, hd = hd0 * depth;
-			float cap = Math.min(hw, hd) * 0.5F; // one corner can never round past half the thinner half-size
+			// a corner rounds over the outer stretch of each face it joins, so it can take up to the thinner half-size before it
+			// meets the next corner along that face (a little less, so every face keeps a sliver of flat and no two ring points
+			// land together); half of that, as before, kept a 4-pixel leg a slab with softened edges
+			float cap = Math.min(hw, hd) * CORNER_CAP;
 			for (int q = 0; q < 4; q++) {
 				rc[q] = profile == null ? 0F : clampCorner(profile.corner(row, (q & 1) != 0, (q & 2) != 0), cap);
 			}

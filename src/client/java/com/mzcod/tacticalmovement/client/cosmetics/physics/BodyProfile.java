@@ -99,10 +99,38 @@ public final class BodyProfile {
 		return joined(arm(human), right, human ? ARM_CORNER : 0);
 	}
 
-	/** One side's leg: rounded, but the corners toward the other leg sharp at the top, so the two legs' tops tile the
-	 * torso's bottom exactly. */
+	/** How round a leg is below its top (pixels of corner rounding: about three quarters of a round thigh / calf). */
+	public static final float LEG_ROUND = 1.4F;
+
+	/**
+	 * One side's leg. At its top exactly the torso's bottom half (outer corners LEG_CORNER as the torso's, the corners toward
+	 * the other leg sharp), so the two legs' tops tile the torso's bottom; over the first JOIN_CORNER_ROWS rows every corner
+	 * rounds out to LEG_ROUND, so the thigh, knee and calf are round rather than a slab with softened edges.
+	 */
 	public static PartMesh.Profile leg(boolean human, boolean right) {
-		return joined(leg(human), right, human ? LEG_CORNER : 0);
+		if (!human) {
+			return joined(leg(false), right, 0);
+		}
+		PartMesh.Profile base = leg(true);
+		return new PartMesh.Profile() {
+			public float width(float row) {
+				return base.width(row);
+			}
+
+			public float depth(float row) {
+				return base.depth(row);
+			}
+
+			public float corner(float row) {
+				return LEG_CORNER + (LEG_ROUND - LEG_CORNER) * smooth(row / JOIN_CORNER_ROWS);
+			}
+
+			@Override
+			public float corner(float row, boolean cornerRight, boolean back) {
+				boolean inner = right != cornerRight;
+				return (inner ? 0 : LEG_CORNER) + (LEG_ROUND - (inner ? 0 : LEG_CORNER)) * smooth(row / JOIN_CORNER_ROWS);
+			}
+		};
 	}
 
 	private static PartMesh.Profile joined(PartMesh.Profile base, boolean right, float full) {
