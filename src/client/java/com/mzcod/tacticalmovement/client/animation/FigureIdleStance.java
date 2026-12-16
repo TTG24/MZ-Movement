@@ -142,6 +142,7 @@ public final class FigureIdleStance {
 		s[6] = ease(s[6], freeL ? 1.0 : 0.0, armRate * frameDt);
 		schedule(state, t, s, freeR, freeL);
 		fade(s);
+		com.mzcod.tacticalmovement.client.debug.IdleTrace.note(kind, prog, env, w, (float) s[7]);
 
 		float side = rightMain ? 1.0F : -1.0F;
 		float relax = 0.0F;
@@ -556,14 +557,9 @@ public final class FigureIdleStance {
 		arm.z = body.z - rx * sb + rz * cb;
 	}
 
-	/** World time in seconds (the server's clock, the same on every client), or -1 off-world. */
+	/** World time in seconds (the server's clock, the same on every client, smooth: see WorldClock), or -1 off-world. */
 	private static double worldSeconds(AvatarRenderState state) {
-		Minecraft mc = Minecraft.getInstance();
-		if (mc.level == null) {
-			return -1.0;
-		}
-		float frac = state.ageInTicks - Mth.floor(state.ageInTicks);
-		return (mc.level.getGameTime() + frac) / 20.0;
+		return WorldClock.seconds();
 	}
 
 	private static float envelope(float f, float in, float out) {
