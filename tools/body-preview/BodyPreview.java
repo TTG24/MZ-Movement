@@ -74,7 +74,10 @@ public class BodyPreview {
 	 * way at one end, so the front of that knee is the inside of its bend and creases; that is the game's animation, not the
 	 * body, so that pose may show more. */
 	static boolean thickChecked(String pose) {
-		return !pose.equals("crouchwalk"); // its stroke bends a knee the wrong way, which the thigh's line measures too
+		// crouchwalk: its stroke bends a knee the wrong way, which the thigh's line measures too; deepbend: its 130-degree knee
+		// folds the back of the thigh in against the calf, which the metric (the front's distance to the back line down to row
+		// 10) reads as a thin thigh, though the hip is not pinched
+		return !pose.equals("crouchwalk") && !pose.equals("deepbend");
 	}
 
 	static int seamTolerance(String pose) {
@@ -120,15 +123,19 @@ public class BodyPreview {
 	 * a stride (the legs +-40 apart front to back, so the leg join is wide open and its seam is on show); a side split (the legs
 	 * out +-25 sideways); the mod's tactical crouch and the crouch walk -- solveCrouch builds those two from the game's own
 	 * model channels (TacticalCrouchDebug.reset() and its walking stroke), not from these angles, which their entries carry
-	 * as 0; a sprint (the legs +-50, the arms +-45 opposite, the torso leaned forward 10); and a lunge (one leg 60 forward
-	 * with the knee bent 60, the other 35 back). */
+	 * as 0; a sprint (the legs +-50, the arms +-45 opposite, the torso leaned forward 10); a lunge (one leg 60 forward
+	 * with the knee bent 60, the other 35 back); and two deep bends past 90 degrees at the knees and elbows, where a limb's
+	 * lower half used to turn 180 degrees about its bone and crack the joint open (BodyRig.limb): a squat (thighs 70 forward,
+	 * knees 130, elbows 130 and 140) and a kneel (one thigh 90 forward, knees 90 and 100, elbows 90 and 60). */
 	static final Pose[] POSES = {new Pose("standing", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 		new Pose("walking", 0, 30, -30, 0, 0, -25, 25, 0, 0, 0, 0), new Pose("raised", 0, 0, 0, 0, 0, 90, 0, 90, 0, 0, 0),
 		new Pose("sneaking", 30, 15, 15, 40, 40, 0, 0, 0, 0, 0, 0),
 		new Pose("stride", 0, 40, -40, 0, 0, 0, 0, 0, 0, 0, 0), new Pose("split", 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 25),
 		new Pose("crouch", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), new Pose("crouchwalk", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 		new Pose("sprint", 10, 50, -50, 0, 0, -45, 45, 0, 0, 0, 0),
-		new Pose("lunge", 0, 60, -35, 60, 0, 0, 0, 0, 0, 0, 0)};
+		new Pose("lunge", 0, 60, -35, 60, 0, 0, 0, 0, 0, 0, 0),
+		new Pose("deepbend", 20, 70, 70, 130, 130, 30, -20, 130, 140, 0, 0),
+		new Pose("kneel", 0, 90, -10, 90, 100, 60, 0, 90, 60, 0, 0)};
 
 	public static void main(String[] args) throws Exception {
 		String out = args.length > 0 ? args[0] : "body-preview-out";
@@ -212,7 +219,11 @@ public class BodyPreview {
 		int totalHoles = 0, totalPokes = 0, totalInside = 0, worstPoseInside = 0;
 		float maxStretch = 0, minSeat = Float.MAX_VALUE, maxSeat = 0, maxTurn = 0;
 		t0 = System.nanoTime();
+		String only = System.getProperty("poses");
 		for (Pose p : POSES) {
+			if (only != null && !java.util.Arrays.asList(only.split(",")).contains(p.name())) {
+				continue;
+			}
 			int[] res = posedBody(out, mesh, human, p);
 			totalHoles += res[0];
 			totalPokes += res[1];
@@ -293,7 +304,7 @@ public class BodyPreview {
 		mSeat = seatRef > 1e-9F ? seat / seatRef : 1F;
 		mTurn = turn;
 
-		final int W = 240, H = 360;
+		final int W = Integer.getInteger("pv.w", 240), H = Integer.getInteger("pv.h", 360);
 		MeshRaster bare = new MeshRaster(W, H, 0x8FB8F0), dressed = new MeshRaster(W, H, 0x8FB8F0), cover = new MeshRaster(W, H, 0);
 		int holes = 0, pokes = 0, insideBare = 0, insideDressed = 0;
 		int worstHoles = 0, worstInside = 0;
@@ -623,12 +634,15 @@ public class BodyPreview {
 
 	/** Points a raster round the body at (yaw, pitch) and remembers where its eye is, for the inside test. */
 	static void cameraAt(MeshRaster r, float yaw, float pitch) {
-		r.camera(0, 0.25F, 0, 4.6F, yaw, pitch, 30);
+		// -Dpv.tx/ty/tz/dist: a close-up (a knee, an elbow) instead of the whole body
+		float tx = Float.parseFloat(System.getProperty("pv.tx", "0")), ty = Float.parseFloat(System.getProperty("pv.ty", "0.25"));
+		float tz = Float.parseFloat(System.getProperty("pv.tz", "0")), dist = Float.parseFloat(System.getProperty("pv.dist", "4.6"));
+		r.camera(tx, ty, tz, dist, yaw, pitch, 30);
 		float p = (float) Math.toRadians(Math.max(-89.9F, Math.min(89.9F, pitch))), y = (float) Math.toRadians(yaw);
 		float cp = (float) Math.cos(p);
-		EYE[0] = 4.6F * (float) Math.sin(y) * cp;
-		EYE[1] = 0.25F + 4.6F * (float) Math.sin(p);
-		EYE[2] = 4.6F * (float) Math.cos(y) * cp;
+		EYE[0] = tx + dist * (float) Math.sin(y) * cp;
+		EYE[1] = ty + dist * (float) Math.sin(p);
+		EYE[2] = tz + dist * (float) Math.cos(y) * cp;
 	}
 
 	/** Sections into SectionMapper's float layout (13 floats each: centre, right, up, front, row); f must hold s.length * 13. */
@@ -1272,15 +1286,23 @@ public class BodyPreview {
 	/** BodyRig.limb: a limb from a (top) through the joint b to c -- straight along each bone, and a section at the joint
 	 * halfway between the two bones' directions, so it bends smoothly instead of folding. */
 	static Section[] limb(V a, V b, V c, V frontHint) {
+		// as BodyRig.limb: the lower bone's frame is the upper one's turned by the joint's bend (BodyRig.bend)
 		V u1 = a.subtract(b).normalize(), u2 = b.subtract(c).normalize();
 		V f1 = frontHint.subtract(u1.scale(frontHint.dot(u1)));
-		V f2 = frontHint.subtract(u2.scale(frontHint.dot(u2)));
 		f1 = f1.lengthSqr() < 1.0E-8 ? perp(u1) : f1.normalize();
+		V r1 = f1.cross(u1).normalize();
+		V axis = u1.cross(u2);
+		double sin = Math.sqrt(axis.lengthSqr()), cos = u1.dot(u2);
+		axis = sin < 1.0E-6 ? r1 : axis.scale(1 / sin);
+		double turn = Math.atan2(sin, cos);
+		V f2 = rot(f1, axis, turn);
+		f2 = f2.subtract(u2.scale(f2.dot(u2)));
 		f2 = f2.lengthSqr() < 1.0E-8 ? perp(u2) : f2.normalize();
-		V r1 = f1.cross(u1).normalize(), r2 = f2.cross(u2).normalize();
-		V um = avg(u1, u2), fm = avg(f1, f2);
-		fm = fm.subtract(um.scale(fm.dot(um))).normalize();
-		V rm = fm.cross(um).normalize();
+		V um = rot(u1, axis, turn / 2).normalize();
+		V fm = rot(f1, axis, turn / 2);
+		fm = fm.subtract(um.scale(fm.dot(um)));
+		fm = fm.lengthSqr() < 1.0E-8 ? perp(um) : fm.normalize();
+		V r2 = f2.cross(u2).normalize(), rm = fm.cross(um).normalize();
 		return new Section[] {new Section(a, r1, u1, f1, 0), new Section(a.lerp(b, 4 / 6.0), r1, u1, f1, 4),
 			new Section(b, rm, um, fm, 6), new Section(b.lerp(c, 2 / 6.0), r2, u2, f2, 8), new Section(c, r2, u2, f2, 12)};
 	}

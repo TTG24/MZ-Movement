@@ -30,7 +30,11 @@ run figcloth FigureClothCheck $P/PartMesh.java $P/SectionMapper.java $P/BodyProf
 run npc FakePlayerRuleCheck src/client/java/com/mzcod/tacticalmovement/client/npc/FakePlayerRule.java $T/FakePlayerRuleCheck.java
 echo "===== BodyPreview (torso: 0 px through the shirt; posed body: 0 holes, 0 pokes, seams within tolerance, thighs full)"
 rm -rf "$OUT/preview"; mkdir -p "$OUT/preview"
-"$JAVAC" -nowarn -d "$OUT/preview" $P/PartMesh.java $P/SectionMapper.java $P/LimbBlend.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | grep -E "^(clipping|pose|posed|SEAM|THIN)"
+"$JAVAC" -nowarn -d "$OUT/preview" $P/PartMesh.java $P/SectionMapper.java $P/LimbBlend.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java tools/body-preview/JointZoom.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | grep -E "^(clipping|pose|posed|SEAM|THIN)"
+# a knee and an elbow bent 0..160 degrees close up (mesh, its layer, the plain body's box): the lower limb's frame must follow
+# the bend (no 180-degree flip past 90) and the joint show no crack; sheets in build/checks/joint-zoom
+echo "===== JointZoom (knee and elbow close-ups)"
+"$JAVA" -cp "$OUT/preview" JointZoom "$OUT/joint-zoom" | grep -E "^joint"
 # the male body (BodyProfile.Male, MaleSurface) over the same poses at muscle 0, 0.5 and 1, its wide (4 px) arms; its seams
 # may show MALE_SEAM_FACTOR times the figure's (no full seat over the back of the hips)
 for M in 0 0.5 1; do

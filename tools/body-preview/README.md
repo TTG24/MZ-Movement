@@ -42,6 +42,13 @@ widths) land point for point on the torso's sealed bottom ring in every layer (P
 cap under them as a safety net. The seat runs from the lower torso over the top of the thighs (FigureSurface.seatOnLeg),
 so it is one surface across the join. Arms: BodyRig.join tilts the arm's top with part of a forward/back swing
 (ARM_TILT) and bends it on an arc, so a raised arm's shoulder creases instead of folding over itself.
+Knees and elbows: BodyRig.limb gives a limb five sections (rows 0, 4, 6 at the joint, 8, 12). The lower bone's frame is the
+upper one's turned by the joint's bend (BodyRig.bend), the joint's section by half of it. Never make it from the front hint
+projected onto the lower bone: past 90 degrees that points the other way, the lower limb turns 180 degrees about its bone and
+the joint twists through itself (a crack across the outside of the knee or elbow on the mesh body, a pinched X on the box
+body). `JointZoom` (run by run-checks.sh) checks that frame from 0 to 180 degrees and shoots a knee and an elbow bent 0..160
+close up, mesh and box (`build/checks/joint-zoom/joint_*.png`); the preview's `deepbend` and `kneel` poses cover it on the
+whole body.
 3. When it looks right offline: `bash tools/figure-shots.sh --close` — builds the mod, runs the dev client as Alex, shoots
    bare/dressed from front and back (below, level, above), walking and sneaking; sheets in `build/figure-shots/`.
 

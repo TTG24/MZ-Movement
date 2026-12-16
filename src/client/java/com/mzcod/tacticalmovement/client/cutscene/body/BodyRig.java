@@ -1337,20 +1337,46 @@ public final class BodyRig {
 
 	/**
 	 * A limb from a (top) through the joint b to c: straight along each bone, and around the joint a section halfway
-	 * between the two bones' directions, so it bends smoothly instead of folding.
+	 * between the two bones' directions, so it bends smoothly instead of folding. The upper bone's front is the hint made
+	 * square to it; the lower bone's frame is the upper one's turned by the joint's own bend (the shortest turn from the
+	 * upper bone's direction to the lower's), the joint's section by half of it. (The lower front used to be the hint made
+	 * square to the lower bone: past a 90-degree knee or elbow that points the other way, so the lower limb's frame turned
+	 * 180 degrees about its bone and the joint twisted through itself -- a crack across the outside of the bend.)
 	 */
 	private static Section[] limb(Vec3 a, Vec3 b, Vec3 c, Vec3 frontHint) {
 		Vec3 u1 = a.subtract(b).normalize(), u2 = b.subtract(c).normalize();
 		Vec3 f1 = frontHint.subtract(u1.scale(frontHint.dot(u1)));
-		Vec3 f2 = frontHint.subtract(u2.scale(frontHint.dot(u2)));
 		f1 = f1.lengthSqr() < 1.0E-8 ? perp(u1) : f1.normalize();
-		f2 = f2.lengthSqr() < 1.0E-8 ? perp(u2) : f2.normalize();
-		Vec3 r1 = f1.cross(u1).normalize(), r2 = f2.cross(u2).normalize();
-		Vec3 um = avg(u1, u2), fm = avg(f1, f2);
-		fm = fm.subtract(um.scale(fm.dot(um))).normalize();
-		Vec3 rm = fm.cross(um).normalize();
+		Vec3 r1 = f1.cross(u1).normalize();
+		Vec3[] lower = bend(u1, f1, r1, u2);
+		Vec3 f2 = lower[0], um = lower[1], fm = lower[2];
+		Vec3 r2 = f2.cross(u2).normalize(), rm = fm.cross(um).normalize();
 		return new Section[] {new Section(a, r1, u1, f1, 0), new Section(a.lerp(b, 4 / 6.0), r1, u1, f1, 4), new Section(b, rm, um, fm, 6),
 			new Section(b.lerp(c, 2 / 6.0), r2, u2, f2, 8), new Section(c, r2, u2, f2, 12)};
+	}
+
+	/**
+	 * The joint's turn from the upper bone (up u1, front f1, right r1) to the lower bone (up u2): {the lower bone's front,
+	 * the joint section's up and front (half the turn)}. The turn is about u1 x u2 (a knee or elbow's hinge); fully folded
+	 * back (u2 = -u1) it is about the upper bone's right, the way knees and elbows bend.
+	 */
+	static Vec3[] bend(Vec3 u1, Vec3 f1, Vec3 r1, Vec3 u2) {
+		Vec3 axis = u1.cross(u2);
+		double sin = Math.sqrt(axis.lengthSqr()), cos = u1.dot(u2);
+		if (sin < 1.0E-6) {
+			axis = r1;
+		} else {
+			axis = axis.scale(1 / sin);
+		}
+		double turn = Math.atan2(sin, cos);
+		Vec3 f2 = rot(f1, axis, turn);
+		f2 = f2.subtract(u2.scale(f2.dot(u2)));
+		f2 = f2.lengthSqr() < 1.0E-8 ? perp(u2) : f2.normalize();
+		Vec3 um = rot(u1, axis, turn / 2).normalize();
+		Vec3 fm = rot(f1, axis, turn / 2);
+		fm = fm.subtract(um.scale(fm.dot(um)));
+		fm = fm.lengthSqr() < 1.0E-8 ? perp(um) : fm.normalize();
+		return new Vec3[] {f2, um, fm};
 	}
 
 	private static Vec3 perp(Vec3 u) {

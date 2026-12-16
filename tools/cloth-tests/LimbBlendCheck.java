@@ -122,11 +122,17 @@ public class LimbBlendCheck {
 	 * at a. Pure-Java copies (double[] instead of Vec3) so this check stays out of net.minecraft; the maths is the same. */
 	private static float[] legSections(double[] a, double[] b, double[] c, double[] hint) {
 		double[] u1 = unit(sub(a, b)), u2 = unit(sub(b, c));
-		double[] f1 = frontOf(hint, u1), f2 = frontOf(hint, u2);
-		double[] r1 = unit(cross(f1, u1)), r2 = unit(cross(f2, u2));
-		double[] um = avg(u1, u2);
-		double[] fm0 = avg(f1, f2);
-		double[] fm = unit(sub(fm0, mul(um, dot(fm0, um))));
+		double[] f1 = frontOf(hint, u1);
+		double[] r1 = unit(cross(f1, u1));
+		// BodyRig.bend: the shin's frame is the thigh's turned by the knee's own bend, the knee's section by half of it
+		double[] axis = cross(u1, u2);
+		double sin = Math.sqrt(dot(axis, axis)), cos = dot(u1, u2);
+		axis = sin < 1.0E-6 ? r1 : mul(axis, 1 / sin);
+		double turn = Math.atan2(sin, cos);
+		double[] f2 = frontOf(rot(f1, axis, turn), u2);
+		double[] r2 = unit(cross(f2, u2));
+		double[] um = unit(rot(u1, axis, turn / 2));
+		double[] fm = frontOf(rot(f1, axis, turn / 2), um);
 		double[] rm = unit(cross(fm, um));
 		Sec[] s = {
 			new Sec(a, r1, u1, f1, 0), new Sec(add(a, mul(sub(b, a), 4 / 6.0)), r1, u1, f1, 4), new Sec(b, rm, um, fm, 6),
