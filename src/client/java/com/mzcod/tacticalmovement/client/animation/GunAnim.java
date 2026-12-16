@@ -528,6 +528,9 @@ public final class GunAnim {
 
 	/** Whether the gun pose applies: standing or crouched (prone, swimming, gliding and the downed pose keep their own arms). */
 	public static boolean posed(AvatarRenderState state) {
+		if (com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {
+			return false; // a plugin's NPC holds it the plain Minecraft way
+		}
 		var stance = ((TacticalRenderStateAccess) state).tacticalMovement$getStance();
 		return stance != com.mzcod.tacticalmovement.movement.MovementStance.PRONE && !state.isFallFlying && !state.isVisuallySwimming
 			&& style(state.mainArm == net.minecraft.world.entity.HumanoidArm.LEFT ? state.leftHandItemStack : state.rightHandItemStack) != null;

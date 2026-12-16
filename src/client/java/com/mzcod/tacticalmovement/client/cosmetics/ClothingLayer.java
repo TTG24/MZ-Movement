@@ -42,8 +42,8 @@ public final class ClothingLayer extends RenderLayer<AvatarRenderState, PlayerMo
 
 	@Override
 	public void submit(PoseStack poseStack, SubmitNodeCollector collector, int light, AvatarRenderState state, float yRot, float xRot) {
-		if (state.isSpectator) {
-			return;
+		if (state.isSpectator || com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {
+			return; // (a plugin's NPC: its items are drawn as Minecraft draws them)
 		}
 		// shoes over pants, a shirt over the belt
 		piece(poseStack, collector, light, state, state.legsEquipment, EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS, ClothingModel.Piece.PANTS, 1);

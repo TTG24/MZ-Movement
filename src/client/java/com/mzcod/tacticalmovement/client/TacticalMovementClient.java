@@ -596,6 +596,8 @@ public final class TacticalMovementClient implements ClientModInitializer {
 					})))
 				.then(screenFxCommand())
 				.then(com.mzcod.tacticalmovement.client.zombie.ZombieFigureCommand.build())
+				// /tacticaledbg npc [test|spawn|clear]: which players count as a plugin's NPC (drawn plain), the rule's cases, a test NPC
+				.then(com.mzcod.tacticalmovement.client.npc.FakePlayers.command())
 				// /tacticaledbg figure <bust 0-1> <hips 0-1> | off | default: overrides YOUR OWN female figure for this session (by
 				// default players have it by their dressing-room choice, else by skin: slim = 0.5 / 0.5, wide = none)
 				.then(ClientCommands.literal("figure")

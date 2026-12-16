@@ -23,9 +23,12 @@ public abstract class AvatarRenderStateMixin {
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private <T extends Avatar & ClientAvatarEntity> void tacticalMovement$captureState(T entity, AvatarRenderState state, float partialTicks, CallbackInfo ci) {
 		TacticalRenderStateAccess access = (TacticalRenderStateAccess) state;
+		// A server plugin's NPC (FancyNpcs, Citizens): drawn the plain Minecraft way, every layer asks FakePlayers.is(state)
+		boolean npc = com.mzcod.tacticalmovement.client.npc.FakePlayers.isNpc(entity);
+		state.setData(com.mzcod.tacticalmovement.client.npc.FakePlayers.NPC, npc);
 		// The sword stance and slash only need the held item, so they apply to every avatar, players and
 		// non-player avatars alike (e.g. vanilla Mannequins, which mirror plugins use for reflections).
-		access.tacticalMovement$setHoldingSword(entity.getMainHandItem().is(com.mzcod.tacticalmovement.TacticalItems.MELEE));
+		access.tacticalMovement$setHoldingSword(!npc && entity.getMainHandItem().is(com.mzcod.tacticalmovement.TacticalItems.MELEE));
 
 		// Tag this render state as the LOCAL player's model so the model mixin can gate
 		// local-camera effects (the prone head pitch tracking) to the local player only --
@@ -36,7 +39,13 @@ public abstract class AvatarRenderStateMixin {
 		double dx = entity.getDeltaMovement().x;
 		double dz = entity.getDeltaMovement().z;
 		float horizontal = (float) Math.sqrt(dx * dx + dz * dz);
-		if (entity instanceof MovementStateAccess movement) {
+		if (npc) {
+			access.tacticalMovement$setStance(MovementStance.STANDING);
+			access.tacticalMovement$setProneBlend(0.0F);
+			access.tacticalMovement$setProneMove(0.0F);
+			access.tacticalMovement$setCrouchBlend(0.0F);
+			access.tacticalMovement$setCrouchMove(0.0F);
+		} else if (entity instanceof MovementStateAccess movement) {
 			access.tacticalMovement$setStance(movement.tacticalMovement$getStance());
 			access.tacticalMovement$setProneBlend(movement.tacticalMovement$getProneBlend());
 			// Prone crawl is slow; map a small horizontal speed to the 0..1 stroke weight.

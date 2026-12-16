@@ -33,7 +33,7 @@ public abstract class PlayerLimbAnimMixin {
 		if (foreL != null && foreL.hasChild("left_forearm_sleeve")) {
 			foreL.getChild("left_forearm_sleeve").visible = m.leftSleeve.visible;
 		}
-		if (!(state instanceof TacticalRenderStateAccess t) || foreR == null || foreL == null || shinR == null || shinL == null) {
+		if (!(state instanceof TacticalRenderStateAccess t) || com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state) || foreR == null || foreL == null || shinR == null || shinL == null) {
 			return;
 		}
 		// The dressing room's figure holds its own stance

@@ -56,6 +56,9 @@ public final class PlayerRig {
 			|| !m.leftLeg.hasChild("left_shin")) {
 			return false;
 		}
+		if (m instanceof SlimAccess posed && com.mzcod.tacticalmovement.client.npc.FakePlayers.is(posed.tacticalMovement$posedFor())) {
+			return false; // a plugin's NPC: the plain Minecraft body
+		}
 		ModelPart root = m.root();
 		boolean slim = m instanceof SlimAccess a && a.tacticalMovement$slim();
 		float aw = slim ? 3 : 4;

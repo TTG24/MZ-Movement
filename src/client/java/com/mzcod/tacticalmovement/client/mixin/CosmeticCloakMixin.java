@@ -18,7 +18,8 @@ public abstract class CosmeticCloakMixin {
 		at = @At("HEAD"), cancellable = true)
 	private void tacticalMovement$cloak(PoseStack poseStack, SubmitNodeCollector collector, int light, HumanoidRenderState state, float yRot,
 		float xRot, CallbackInfo ci) {
-		if (state instanceof AvatarRenderState && Clothing.asset(state.chestEquipment) != null) {
+		if (state instanceof AvatarRenderState avatar && !com.mzcod.tacticalmovement.client.npc.FakePlayers.is(avatar)
+			&& Clothing.asset(state.chestEquipment) != null) {
 			ci.cancel();
 		}
 	}

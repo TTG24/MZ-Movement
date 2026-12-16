@@ -77,7 +77,9 @@ public abstract class ItemInHandLayerMixin {
 		int lightCoords,
 		CallbackInfo ci
 	) {
-		if (state.entityType == EntityTypes.PLAYER && itemStack.is(com.mzcod.tacticalmovement.TacticalItems.MELEE)) {
+		if (state.entityType == EntityTypes.PLAYER && itemStack.is(com.mzcod.tacticalmovement.TacticalItems.MELEE)
+			&& !(state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar
+				&& com.mzcod.tacticalmovement.client.npc.FakePlayers.is(avatar))) {
 			poseStack.rotateDegrees(Axis.ZP, 180.0F);
 			// Live-tunable sword hold offset (move the handle onto the arm). Applied AFTER the
 			// reverse-grip flip + swing so it sits in the sword's local frame. All-zero = vanilla.

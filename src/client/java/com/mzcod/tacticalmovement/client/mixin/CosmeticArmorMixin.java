@@ -35,7 +35,7 @@ public abstract class CosmeticArmorMixin {
 	@Inject(method = "renderArmorPiece", at = @At("HEAD"), cancellable = true)
 	private void tacticalMovement$cosmetic(PoseStack poseStack, SubmitNodeCollector collector, ItemStack stack, EquipmentSlot slot, int light,
 		HumanoidRenderState state, CallbackInfo ci) {
-		if (!(state instanceof AvatarRenderState avatar)) {
+		if (!(state instanceof AvatarRenderState avatar) || com.mzcod.tacticalmovement.client.npc.FakePlayers.is(avatar)) {
 			return;
 		}
 		if (Clothing.asset(stack) != null) {

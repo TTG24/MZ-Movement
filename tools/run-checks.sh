@@ -27,6 +27,7 @@ run partmesh PartMeshCheck $P/PartMesh.java $P/BodyProfile.java $P/MaleSurface.j
 run mapper SectionMapperCheck $P/SectionMapper.java $T/SectionMapperCheck.java
 run limbblend LimbBlendCheck $P/LimbBlend.java $P/SectionMapper.java $P/PartMesh.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java $T/LimbBlendCheck.java
 run figcloth FigureClothCheck $P/PartMesh.java $P/SectionMapper.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java $P/GarmentFit.java $P/SkinCloth.java $P/FigureCloth.java $T/stub-skincloth/ClothSim.java $T/FigureClothCheck.java
+run npc FakePlayerRuleCheck src/client/java/com/mzcod/tacticalmovement/client/npc/FakePlayerRule.java $T/FakePlayerRuleCheck.java
 echo "===== BodyPreview (torso: 0 px through the shirt; posed body: 0 holes, 0 pokes, seams within tolerance, thighs full)"
 rm -rf "$OUT/preview"; mkdir -p "$OUT/preview"
 "$JAVAC" -nowarn -d "$OUT/preview" $P/PartMesh.java $P/SectionMapper.java $P/LimbBlend.java $P/BodyProfile.java $P/MaleSurface.java $P/FigureSurface.java tools/body-preview/MeshRaster.java tools/body-preview/BodyPreview.java && "$JAVA" -cp "$OUT/preview" BodyPreview "$OUT/preview-out" 1 1 | grep -E "^(clipping|pose|posed|SEAM|THIN)"

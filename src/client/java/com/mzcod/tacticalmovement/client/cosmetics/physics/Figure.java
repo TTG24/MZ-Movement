@@ -108,8 +108,8 @@ public final class Figure {
 
 	/** This avatar's figure (sizeFor decides), or null when it has none. */
 	public static Shape of(AvatarRenderState state) {
-		if (state == null) {
-			return null;
+		if (state == null || com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {
+			return null; // (a plugin's NPC: the plain Minecraft body)
 		}
 		Minecraft mc = Minecraft.getInstance();
 		// the dressing room's character (FigurePose.ID) is the local player too: it shows their Body pick live

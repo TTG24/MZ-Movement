@@ -48,6 +48,11 @@ public abstract class PlayerModelMixin {
 	@Inject(method = "setupAnim", at = @At("TAIL"))
 	private void tacticalMovement$applyAnimation(AvatarRenderState state, CallbackInfo ci) {
 		PlayerModel self = (PlayerModel) (Object) this;
+		if (com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {
+			// A plugin's NPC: vanilla's animation only (and no pose cached for an earlier player re-written over it)
+			TacticalAnimations.reapplyEnabled = false;
+			return;
+		}
 		TacticalRenderStateAccess tacticalState = (TacticalRenderStateAccess) state;
 		MovementStance stance = tacticalState.tacticalMovement$getStance();
 		// Last stand reuses the prone pose, then raises the gun arm and bends a knee on top of it.
@@ -174,6 +179,9 @@ public abstract class PlayerModelMixin {
 	// Custom poses (/tdb) go last, over every other animation (declared after applyAnimation, so it runs after it)
 	@Inject(method = "setupAnim", at = @At("TAIL"))
 	private void tacticalMovement$customPose(AvatarRenderState state, CallbackInfo ci) {
+		if (com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {
+			return; // a plugin's NPC: none of the figure animations, poses or holds
+		}
 		// Female figure players: a ready stance at idle (weight 0 in any other stance, motion or custom pose)
 		com.mzcod.tacticalmovement.client.animation.FigureIdleStance.apply(state, (PlayerModel) (Object) this);
 		// Male figure players: a masculine ready stance and idles (FigureKind gates them: only one of the two runs per player)

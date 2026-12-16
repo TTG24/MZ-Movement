@@ -48,6 +48,9 @@ public abstract class AvatarRendererMixin {
 	// Custom poses (/tdb): whole-body tilt/lift, after the body turn
 	@Inject(method = "setupRotations", at = @At("TAIL"))
 	private void tacticalMovement$customPose(AvatarRenderState state, PoseStack poseStack, float bodyRot, float entityScale, CallbackInfo ci) {
+		if (com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {
+			return; // a plugin's NPC
+		}
 		com.mzcod.tacticalmovement.client.animation.CustomPoses.applyRotation(state.id, poseStack);
 		// Held poses: the own body drawn in first person slides in and out behind the view with the pose
 		com.mzcod.tacticalmovement.client.animation.FigurePoses.firstPersonSlide(state, poseStack);
