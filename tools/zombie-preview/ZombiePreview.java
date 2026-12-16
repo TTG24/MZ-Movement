@@ -26,8 +26,9 @@ import java.util.List;
  *   java -cp OUT:gson.jar:joml.jar com.mzcod.tacticalmovement.client.zombie.ZombiePreview outDir [repoRoot]
  * </pre>
  * tools/zombie-preview/run.sh does both. Sheets: zombie_&lt;kind&gt;.png (rows: animations; columns: three views of the
- * mesh body and the boxes), mouth.png (the jaw shut, slack, wide), looks.png (every look, the female ones marked), and
- * bench.txt.
+ * mesh body and the boxes), mouth.png (the jaw shut, slack, wide), looks.png (every look, the female ones marked),
+ * walks.png (every walk and sprint from the side through a step, mesh and boxes), legs.txt (the leg check: how far each
+ * knee and foot swings per stepping animation, mesh against boxes) and report.txt.
  */
 public final class ZombiePreview {
 	static final String MODELS = "src/main/resources/assets/tacticalmovement/models/";
@@ -91,6 +92,8 @@ public final class ZombiePreview {
 		bench(root, out, report);
 		benchParallel(BbModel.read(new FileReader(root + "/" + MODELS + "mz_zombie.bbmodel", StandardCharsets.UTF_8)), report);
 		boolean ok = check(root, report);
+		ok &= legCheck(root, out, report);
+		walkSheet(root, out, gore, eyes);
 		java.nio.file.Files.writeString(new File(out, "report.txt").toPath(), report.toString());
 		System.out.print(report);
 		if (!ok) {
@@ -300,6 +303,186 @@ public final class ZombiePreview {
 		report.append(String.format("check %s: %d builds, every vertex finite, furthest outside the boxes %.2f px (%s)%n", ok ? "OK" : "FAIL",
 			builds, worst, worstAt));
 		return ok;
+	}
+
+	/** A foot (the sole's centre) that swings less than this over a walk's or sprint's cycle (pixels, against the hips) reads
+	 * as a leg not walking (a full stride is 12..18; walk_9's dead leg was 1.7, walk_7's stiff one 4.7); a duck walk's or
+	 * crawl's short kicks less than LEG_MIN_SHORT. */
+	static final float LEG_MIN_SWING = 6, LEG_MIN_SHORT = 4;
+	/** In a walk or sprint the shorter leg's foot must swing at least this share of the other's (a limp or a dragged leg is
+	 * smaller, not still). */
+	static final float LEG_MIN_PAIR = 0.45F;
+	/** The mesh leg must keep at least this share of the boxes' swing (knee and foot). */
+	static final float LEG_MIN_SHARE = 0.75F;
+
+	/**
+	 * Leg motion per stepping animation (every walk, sprint, duck walk and crawl of every model): over one cycle, how far
+	 * each leg's knee and foot travel against the hips (the root bone's frame), in the boxes (the bones: the shin's pivot,
+	 * the foot's sole) and in the mesh body (the leg's own vertices at the knee's and the sole's rows, as drawn). Flags a
+	 * style whose mesh leg moves much less than its boxes, or whose foot (either) barely moves at all. Writes a table into
+	 * the report (and legs.txt); false on any flag.
+	 */
+	static boolean legCheck(String root, String out, StringBuilder report) throws Exception {
+		boolean ok = true;
+		StringBuilder t = new StringBuilder();
+		t.append("leg swing over one cycle (px against the hips; R = right leg, L = left): box knee / mesh knee, box foot / mesh foot\n");
+		for (String model : new String[] {"zombie", "denizen", "giant", "screamer", "soldier"}) {
+			BbModel m = BbModel.read(new FileReader(root + "/" + MODELS + "mz_" + model + ".bbmodel", StandardCharsets.UTF_8));
+			ZombieBody.Dims d = ZombieBody.dims(m);
+			ZombieBody body = new ZombieBody();
+			ZombieBody.Frame f = new ZombieBody.Frame();
+			for (String anim : new java.util.TreeSet<>(m.animations.keySet())) {
+				if (!(anim.startsWith("walk_") || anim.startsWith("sprint_") || anim.equals("duck_walk") || anim.startsWith("crawl_")
+					&& !anim.contains("idle") && !anim.contains("fall") && !anim.contains("death") && !anim.contains("burn")
+					&& !anim.contains("attack"))) {
+					continue;
+				}
+				BbModel.Animation a = m.animations.get(anim);
+				int steps = 36;
+				float[][][] pts = new float[8][steps][]; // per side: box knee, mesh knee, box foot, mesh foot
+				boolean legsOn = true;
+				for (int k = 0; k < steps; k++) {
+					Matrix4f[] bones = pose(m, new String[] {"", anim, String.valueOf(a.length * k / steps)});
+					ZombieBody.Look look = new ZombieBody.Look();
+					look.detail = ZombieBody.HIGH;
+					body.build(m, bones, look, f);
+					Matrix4f inv = new Matrix4f(bones[d.root]).invert();
+					for (int s = 0; s < 2; s++) {
+						if (ZombieBody.hidden(bones[d.shin[s]]) || ZombieBody.hidden(bones[d.foot[s]])) {
+							legsOn = false;
+							break;
+						}
+						BbModel.Bone shin = m.bones.get(d.shin[s]);
+						float cx = s == 0 ? d.legCx : -d.legCx;
+						Vector3f v = new Vector3f();
+						bones[d.shin[s]].transformPosition(shin.px, shin.py, shin.pz, v);
+						inv.transformPosition(v);
+						pts[s * 4][k] = new float[] {v.x, v.y, v.z};
+						bones[d.foot[s]].transformPosition(cx, 0, 0, v);
+						inv.transformPosition(v);
+						pts[s * 4 + 2][k] = new float[] {v.x, v.y, v.z};
+						pts[s * 4 + 1][k] = meshRow(f, body.legVerts[s * 2], body.legVerts[s * 2 + 1], 6, inv);
+						pts[s * 4 + 3][k] = meshRow(f, body.legVerts[s * 2], body.legVerts[s * 2 + 1], 12, inv);
+					}
+					if (!legsOn) {
+						break;
+					}
+				}
+				if (!legsOn) {
+					continue; // a crawler on thigh stumps: no knee or foot to swing
+				}
+				float[] r = new float[8];
+				for (int i = 0; i < 8; i++) {
+					r[i] = spread(pts[i]);
+				}
+				StringBuilder flags = new StringBuilder();
+				boolean stepping = anim.startsWith("walk_") || anim.startsWith("sprint_");
+				float min = stepping ? LEG_MIN_SWING : LEG_MIN_SHORT;
+				for (int s = 0; s < 2; s++) {
+					String side = s == 0 ? "R" : "L";
+					float bk = r[s * 4], mk = r[s * 4 + 1], bf = r[s * 4 + 2], mf = r[s * 4 + 3];
+					if (bf < min || mf < min) {
+						flags.append(" ").append(side).append(" foot still");
+					} else if (stepping && Math.min(bf, mf) < LEG_MIN_PAIR * Math.max(r[(1 - s) * 4 + 2], r[(1 - s) * 4 + 3])) {
+						flags.append(" ").append(side).append(" foot lags the other");
+					}
+					if (bk > 1 && mk < bk * LEG_MIN_SHARE || bf > 1 && mf < bf * LEG_MIN_SHARE) {
+						flags.append(" ").append(side).append(" mesh loses motion");
+					}
+				}
+				t.append(String.format("%-9s %-14s R %5.1f / %5.1f  %5.1f / %5.1f   L %5.1f / %5.1f  %5.1f / %5.1f%s%n", model, anim,
+					r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], flags.length() > 0 ? "   <<" + flags : ""));
+				if (flags.length() > 0) {
+					ok = false;
+				}
+			}
+		}
+		java.nio.file.Files.writeString(new File(out, "legs.txt").toPath(), t.toString());
+		report.append(t);
+		report.append("leg check ").append(ok ? "OK" : "FAIL: a leg barely moves (see legs.txt)").append('\n');
+		return ok;
+	}
+
+	/** The centre of a leg's skin vertices (vertex range from .. to) at one row of the leg (its texture v is 20 + row: the
+	 * leg's side faces start 4 below the top face, at v 16), in the frame inv takes them to. */
+	static float[] meshRow(ZombieBody.Frame f, int from, int to, float row, Matrix4f inv) {
+		float[] d = f.data[ZombieBody.SKIN];
+		double x = 0, y = 0, z = 0;
+		int n = 0;
+		for (int i = from; i < to; i++) {
+			int o = i * ZombieBody.STRIDE;
+			if (Math.abs(d[o + 7] - 20 - row) < 0.01F) {
+				x += d[o];
+				y += d[o + 1];
+				z += d[o + 2];
+				n++;
+			}
+		}
+		if (n == 0) {
+			return new float[] {Float.NaN, Float.NaN, Float.NaN};
+		}
+		Vector3f v = inv.transformPosition((float) (x / n), (float) (y / n), (float) (z / n), new Vector3f());
+		return new float[] {v.x, v.y, v.z};
+	}
+
+	/** The furthest apart two points of a path are (pixels); NaN in any point: 0. */
+	static float spread(float[][] p) {
+		float best = 0;
+		for (float[] a : p) {
+			for (float[] b : p) {
+				float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+				float dd = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+				if (!Float.isFinite(dd)) {
+					return 0;
+				}
+				best = Math.max(best, dd);
+			}
+		}
+		return best;
+	}
+
+	/** Every walk, sprint and the duck walk of the zombie model from the side, through the cycle: the mesh body in four
+	 * phases, then the boxes in the same four (walks.png). */
+	static void walkSheet(String root, String out, Tex gore, Tex eyes) throws Exception {
+		BbModel m = BbModel.read(new FileReader(root + "/" + MODELS + "mz_zombie.bbmodel", StandardCharsets.UTF_8));
+		Tex skin = Tex.load(root + "/" + TEX + "zombie_1.png");
+		List<BufferedImage> cells = new ArrayList<>();
+		List<String> labels = new ArrayList<>();
+		List<String> anims = new ArrayList<>();
+		for (int i = 1; i <= 11; i++) {
+			anims.add("walk_" + i);
+		}
+		for (int i = 1; i <= 11; i++) {
+			anims.add("sprint_" + i);
+		}
+		anims.add("duck_walk");
+		for (String anim : anims) {
+			BbModel.Animation a = m.animations.get(anim);
+			if (a == null) {
+				continue;
+			}
+			for (int mesh = 1; mesh >= 0; mesh--) {
+				for (int k = 0; k < 4; k++) {
+					Matrix4f[] bones = pose(m, new String[] {"", anim, String.valueOf(a.length * k / 8)});
+					Raster r = new Raster(150, 200, 6, 16);
+					r.view(270, 6);
+					if (mesh == 1) {
+						ZombieBody.Frame f = new ZombieBody.Frame();
+						ZombieBody.Look look = new ZombieBody.Look();
+						look.detail = ZombieBody.HIGH;
+						look.hatRows = ZombieLooks.hatRows(skin.argb, skin.w, skin.h);
+						new ZombieBody().build(m, bones, look, f);
+						r.mesh(f, skin, gore);
+						r.boxes(m, bones, skin, gore, eyes, true);
+					} else {
+						r.boxes(m, bones, skin, gore, eyes, false);
+					}
+					cells.add(r.image());
+					labels.add(anim + (mesh == 1 ? " mesh " : " boxes ") + k + "/8");
+				}
+			}
+		}
+		sheet(cells, labels, 8, out + "/walks.png");
 	}
 
 	/** The posed boxes' bounds (pixels): min x, y, z, max x, y, z. */

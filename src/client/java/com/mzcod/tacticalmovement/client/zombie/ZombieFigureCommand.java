@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
  *   zombiefig mouth 0..1|auto  every jaw held that far open (of its 34 degrees), or as it comes
  *   zombiefig kind screamer|giant|soldier|denizen|none|auto   every zombie drawn as that kind
  *   zombiefig look 1..16|auto  every ordinary zombie in that look
+ *   zombiefig walk 1..11|auto  every zombie walks / sprints / crawls in that style (wrapped to each count), or its own
  *   zombiefig female 0..1|auto every zombie's female figure weight (auto: by its look, ZombieLooks)
  *   zombiefig detail 0|1|2|auto  mesh detail (high, medium, low) for every zombie, or by distance
  *   zombiefig shade on|off     the creases and cold shadows (off: plain)
@@ -78,6 +79,15 @@ public final class ZombieFigureCommand {
 				.then(ClientCommands.argument("look", IntegerArgumentType.integer(1, 64)).executes(ctx -> {
 					ZombieModel.debugLook = IntegerArgumentType.getInteger(ctx, "look");
 					return say(ctx, "every ordinary zombie in look " + ZombieModel.debugLook);
+				})))
+			.then(ClientCommands.literal("walk")
+				.then(ClientCommands.literal("auto").executes(ctx -> {
+					ZombieModel.debugWalk = 0;
+					return say(ctx, "walk styles: their own");
+				}))
+				.then(ClientCommands.argument("style", IntegerArgumentType.integer(1, 11)).executes(ctx -> {
+					ZombieModel.debugWalk = IntegerArgumentType.getInteger(ctx, "style");
+					return say(ctx, "every zombie walks / sprints in style " + ZombieModel.debugWalk);
 				})))
 			.then(ClientCommands.literal("female")
 				.then(ClientCommands.literal("auto").executes(ctx -> {

@@ -548,6 +548,9 @@ public final class ZombieBody {
 
 	/** The last build's cost (vertices of both layers, nanoseconds). */
 	public int lastVertices;
+	/** The last build's legs on the skin layer: first and end vertex, right then left (empty when not drawn). The offline
+	 * leg check (tools/zombie-preview) reads them. */
+	final int[] legVerts = new int[4];
 
 	/**
 	 * Builds the zombie's body for these bone matrices (pixels, model space: ZombieModel's) into out. False when the model
@@ -624,8 +627,10 @@ public final class ZombieBody {
 
 		tp = lap(1, tp);
 		// ---- the legs: hip, knee, ankle from the leg's three bones; joined at the hip under the torso
+		java.util.Arrays.fill(legVerts, out.count[SKIN]);
 		for (int s = 0; s < 2 && bodyShown; s++) {
 			Matrix4f l = bones[d.leg[s]], sh = bones[d.shin[s]], ft = bones[d.foot[s]];
+			legVerts[s * 2] = legVerts[s * 2 + 1] = out.count[SKIN];
 			if (hidden(l)) {
 				continue;
 			}
@@ -652,6 +657,7 @@ public final class ZombieBody {
 			placer.blended(legBlend[s], LEG_FREE, d.tsx, d.lsx, d.tsz, d.lsz, 3, s == 1, LEG);
 			PartMesh mesh = stump ? (s == 0 ? ms.thighR : ms.thighL) : (s == 0 ? ms.legR : ms.legL);
 			emit(mesh, 0, false, true, 0, 16, 4, s == 1, SKIN, d.leg[s], d.shin[s], d.foot[s]);
+			legVerts[s * 2 + 1] = out.count[SKIN];
 		}
 
 		tp = lap(2, tp);
