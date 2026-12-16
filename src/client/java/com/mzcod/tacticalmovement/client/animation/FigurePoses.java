@@ -73,10 +73,17 @@ public final class FigurePoses {
 	/** The ground in model pixels (feet of a standing model) and how far contacts may sink into it (soft, no gap). */
 	public static float ground = 24.0F;
 	public static float sink = 0.25F;
-	/** The first-person eye: this far (model px) above the head's pivot (the normal eye height) and forward of its centre
-	 * (toward the face: looking down along the body, the chest is not right against the view). */
+	/**
+	 * The first-person eye in the posed head: this far (model px) above the head's pivot (the neck; the normal eye height)
+	 * and this far in front of the head's centre, just behind the face. It turns with the head (the pose's angles and the
+	 * look, about the neck), so bowing the head to look down carries the eye forward and down the way real eyes go: the chest
+	 * is then under the view, not the torso's cut top where the (hidden) neck would be.
+	 */
 	public static float eye = 3.7F;
 	public static float eyeForward = 3.0F;
+	/** The front edge of the torso's flat top (model px from its centre line, clothing over it included) that the
+	 * first-person eye keeps out of view (clearOfTorsoTop). */
+	public static float topFront = 2.6F;
 	/** The own body drawn in first person slides this far back (blocks) as the pose lets go (see firstPersonSlide). */
 	public static float slideBack = 0.8F;
 	/** How far above its rounded sole an upright foot's contact may stay (keeps the bent-shin poses on the capsule). */
@@ -435,7 +442,7 @@ public final class FigurePoses {
 	 * fades with w so w = 0 is exactly the normal animation (nothing jumps when the pose is let go).
 	 */
 	private static void pose(AvatarRenderState state, PlayerModel m, Shape s, boolean mir, float w) {
-		float lift = reference(m, s, mir, w, null);
+		float lift = reference(m, s, mir, w, 0.0F, 0.0F, null);
 		float yaw = Mth.clamp(state.yRot * Mth.DEG_TO_RAD, -headYaw, headYaw) * s.look;
 		float pitch = Mth.clamp(state.xRot * Mth.DEG_TO_RAD, -headPitch, headPitch) * s.look;
 		place(s, mir, w, yaw, pitch);
@@ -471,10 +478,12 @@ public final class FigurePoses {
 	/**
 	 * The pose's floor lift at weight w (model px, added to the root's y), from the model's rest pose under the pose:
 	 * (lift of the posed body) - (1 - w) * (lift of the rest pose), so it is the full lift at w = 1 and 0 at w = 0. With
-	 * eye set, also the posed eye's offset from the normal one (model px, the look left out). The parts are left as they
-	 * were (PARTS filled for this model).
+	 * eye set, also the posed eye's offset from the normal one (model px): the eye in the head turned by the pose and the
+	 * look (yaw, pitch: radians, as pose() gives the head), its forward part fading in with w (the normal first-person eye
+	 * is at the head's centre), so it is 0 at w = 0. The head does not count for the lift, so the look does not move it.
+	 * The parts are left as they were (PARTS filled for this model).
 	 */
-	private static float reference(PlayerModel m, Shape s, boolean mir, float w, Vector3f eyeOut) {
+	private static float reference(PlayerModel m, Shape s, boolean mir, float w, float yaw, float pitch, Vector3f eyeOut) {
 		for (int i = 0; i < PARTS.length; i++) {
 			ModelPart part = PARTS[i];
 			int k = i * 6;
@@ -487,14 +496,15 @@ public final class FigurePoses {
 			part.resetPose();
 		}
 		float restLow = lowest(m);
-		float restEyeX = PARTS[1].x, restEyeY = PARTS[1].y - eye, restEyeZ = PARTS[1].z - eyeForward;
-		place(s, mir, w, 0.0F, 0.0F);
+		float restEyeX = PARTS[1].x, restEyeY = PARTS[1].y - eye, restEyeZ = PARTS[1].z;
+		place(s, mir, w, yaw, pitch);
 		float lift = (ground + sink - lowest(m)) - (1.0F - w) * (ground + sink - restLow);
 		if (eyeOut != null) {
 			ModelPart root = PARTS[0];
 			ROOT.identity().translate(root.x, root.y + lift, root.z).rotateZYX(root.zRot, root.yRot, root.xRot);
 			local(PARTS[1], ROOT, PART);
-			PART.transformPosition(0.0F, -eye, -eyeForward, eyeOut);
+			PART.transformPosition(0.0F, -eye, -eyeForward * w, eyeOut);
+			clearOfTorsoTop(eyeOut, w);
 			eyeOut.sub(restEyeX, restEyeY, restEyeZ);
 		}
 		for (int i = 0; i < PARTS.length; i++) {
@@ -508,6 +518,32 @@ public final class FigurePoses {
 			part.zRot = SAVED[k + 5];
 		}
 		return lift;
+	}
+
+	/**
+	 * The torso's top (where the hidden neck joins it) is flat: a real person never sees it, the neck and the chin are in
+	 * the way. Upright, an eye that sits back over it (head tilted back or turned over the shoulder, the head pulled back)
+	 * would see it right under the view when looking down. So the eye (model space, ROOT set) is brought forward, level,
+	 * until the top's front edge stays below the bottom of the view even looking straight down (the vertical field of view);
+	 * the chest is then what is under the view. By how upright the torso is (sitting, kneeling, standing; partly lying on a
+	 * side; not on the back or front, where the view down the body is clear), faded with w.
+	 */
+	private static void clearOfTorsoTop(Vector3f e, float w) {
+		ROOT.transformDirection(0.0F, -1.0F, 0.0F, V);
+		float upright = smooth((-V.y - 0.3F) / 0.4F) * w;
+		if (upright <= 0.0F) {
+			return;
+		}
+		ROOT.transformPosition(0.0F, 0.0F, -topFront, V);
+		float below = V.y - e.y; // how far the top's front edge is under the eye (model y is down)
+		if (below <= 0.0F) {
+			return;
+		}
+		float half = 0.5F * Minecraft.getInstance().options.fov().get() * Mth.DEG_TO_RAD;
+		float z = V.z - below * (float) Math.tan(half); // the eye at least this far forward (-z) of it
+		if (e.z > z) {
+			e.z = Mth.lerp(upright, e.z, z);
+		}
 	}
 
 	/** The pose for this player's body: the male variant for male figure players (when there is one), else the base pose. */
@@ -618,16 +654,21 @@ public final class FigurePoses {
 	/**
 	 * How far the first-person camera moves from the normal eye to the posed head's eye (world blocks), or null. Worked out
 	 * from the pose on the model's rest pose (as the floor lift is), so it is ready before the frame is drawn and does not
-	 * bob with the animation under the pose; the body's yaw turns it into the world.
+	 * bob with the animation under the pose; the head takes the look as it is drawn (turned about the neck), so the eye
+	 * travels with it; the body's yaw turns it into the world.
 	 */
 	public static Vec3 eyeOffset(Player player, float partialTicks) {
 		Entry e = ACTIVE.get(player.getId());
 		if (e == null || e.w <= 0.0005F || e.model == null || e.shape == null || !parts(e.model)) {
 			return null;
 		}
-		reference(e.model, e.shape, e.mirror, e.w, EYE);
-		float k = 0.9375F * player.getScale() / 16.0F;
 		float bodyRot = Mth.rotLerp(partialTicks, player.yBodyRotO, player.yBodyRot);
+		// the look as the drawn head takes it (pose(): the render state's head yaw from the body, and pitch)
+		float headRot = Mth.rotLerp(partialTicks, player.yHeadRotO, player.yHeadRot);
+		float yaw = Mth.clamp(Mth.wrapDegrees(headRot - bodyRot) * Mth.DEG_TO_RAD, -headYaw, headYaw) * e.shape.look;
+		float pitch = Mth.clamp(player.getXRot(partialTicks) * Mth.DEG_TO_RAD, -headPitch, headPitch) * e.shape.look;
+		reference(e.model, e.shape, e.mirror, e.w, yaw, pitch, EYE);
+		float k = 0.9375F * player.getScale() / 16.0F;
 		// model space (y down, -z forward) to the entity's frame as the renderer draws it: flipped x / y, turned by 180 - bodyRot
 		Vector3f v = new Vector3f(-EYE.x * k, -EYE.y * k, EYE.z * k).rotateY((180.0F - bodyRot) * Mth.DEG_TO_RAD);
 		return new Vec3(v.x, v.y, v.z);
