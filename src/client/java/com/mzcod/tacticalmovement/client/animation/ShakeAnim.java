@@ -15,12 +15,12 @@ import net.minecraft.util.Mth;
 /**
  * Shake (/shake, 18+): the local player bends over at the hips and shakes it.
  *
- * The held pose is the "shake" pose of FigurePoses (a deep squat, the torso folded forward over the knees, the seat out
- * and up, the hands reaching down toward the knees, the head cranked up to look back), so it blends in and out and ends
- * on movement exactly like the debug poses do. This class layers the beat on top of it, once a frame from the model's
- * setupAnim (after FigurePoses.apply): the hips dominate — they bounce, the fold deepens and opens with them, a side
- * sway a quarter cycle off circles them and the seat thrusts back and forth — while the knees, shins, arms and head
- * follow a touch. The phase comes from the render state's (interpolated)
+ * The held pose is the "shake" pose of FigurePoses (a deep squat with the legs spread, the torso folded forward over the
+ * thighs, the seat out and up, the hands planted on the thighs, the head cranked up to look back), so it blends in and
+ * out and ends on movement exactly like the debug poses do. This class layers the beat on top of it, once a frame from
+ * the model's setupAnim (after FigurePoses.apply): the pelvis drives the whole beat — the seat pumps up and down and
+ * thrusts back and forth, the sway circles them — while the torso counter-rotates so the upper body stays planted and
+ * the knees simply absorb the drop. The phase comes from the render state's (interpolated)
  * age in ticks, so every draw of the player in a frame shows the same beat and it never stutters with the frame rate.
  *
  * Everything is scaled by the pose's blend weight, so the shake fades in and out with the pose instead of popping, and
@@ -32,22 +32,25 @@ public final class ShakeAnim {
 	// ---- tuning (radians / model pixels per beat; the beat itself is cyclesPerTick) ----
 	/** Beats per tick: 0.15 is about 3 shakes a second. */
 	public static float cyclesPerTick = 0.15F;
-	/** The hips' bounce (model px; the whole body rises and falls on the beat). */
-	public static float bounce = 2.0F;
-	/** How much deeper the torso folds and opens again with the beat (root xRot). */
-	public static float fold = 0.26F;
+	/** The pelvis' pump (model px; the seat drives the whole beat up and down). */
+	public static float bounce = 2.6F;
+	/** How much deeper the torso folds as the hips drop (root xRot; small, so the torso stays planted in space). */
+	public static float fold = 0.10F;
+	/** The torso's counter-rotation (root xRot; the head rides the bounce but the torso folds back down against it, so
+	 *  the seat does the moving and the upper body stays put — the head cancels to roughly a quarter of the seat's travel). */
+	public static float hold = 0.20F;
 	/** The sideways sway of the hips (root zRot), a quarter cycle off the bounce so the hips circle. */
-	public static float sway = 0.14F;
+	public static float sway = 0.16F;
 	/** The fore/aft thrust of the hips (model px; the seat pushes back (+z) as the hips drop and rides forward as they rise). */
-	public static float thrust = 0.7F;
+	public static float thrust = 1.4F;
 	/** Both thighs pump with the hips a touch (they swing further forward as the hips drop). */
-	public static float kneePump = 0.10F;
-	/** The shins bend a touch more as the hips drop and stretch as they rise (the knees absorb the beat). */
-	public static float shinPump = 0.14F;
-	/** The arms (reaching down toward the knees) press a touch harder on the beat. */
-	public static float armPump = 0.06F;
+	public static float kneePump = 0.06F;
+	/** The shins bend more as the hips drop and stretch as they rise (the knees are the squat's shock absorbers). */
+	public static float shinPump = 0.22F;
+	/** The arms (planted on the thighs) press a touch harder on the beat. */
+	public static float armPump = 0.02F;
 	/** The head cranks a touch more against the fold on the beat. */
-	public static float headBob = 0.04F;
+	public static float headBob = 0.0F;
 
 	private static final Set<Integer> ACTIVE = new HashSet<>();
 
@@ -87,15 +90,16 @@ public final class ShakeAnim {
 		float ph = state.ageInTicks * cyclesPerTick * (float) (Math.PI * 2);
 		float s = Mth.sin(ph); // + = the hips at the top of the bounce
 		float c = Mth.cos(ph); // the sway a quarter cycle off: the hips circle
-		// the hips dominate: bounce (model y is down: up is negative, so s < 0 = hips dropping = root.y increases),
-		// the fold deepens as they drop and opens as they rise, the sway circles them, and the thrust (s < 0 = hips
-		// dropping = seat pushed back = +z, and forward as they rise)
+		// the pelvis drives everything: the seat pumps up and down (model y is down: up is negative, so s < 0 = hips
+		// dropping = root.y increases), thrusts back and forth (s < 0 = hips dropping = seat pushed back = +z), sways in
+		// a circle, and the torso counter-rotates against the bounce (hold) so the upper body stays planted in space
+		// while the seat does the moving
 		root.y -= bounce * s * w;
-		root.xRot -= fold * s * w;
+		root.xRot += (hold - fold) * s * w;
 		root.zRot += sway * c * w;
 		root.z += thrust * -s * w;
-		// the limbs only follow the hips a touch: as they drop (s < 0) the thighs swing further forward (more negative),
-		// the shins bend a touch more (more positive) and the arms reach a touch further down toward the knees
+		// the limbs only absorb the beat: as they drop (s < 0) the thighs swing a touch further forward (more negative),
+		// the shins bend more (more positive — the knees take the drop) and the arms press a touch harder on the thighs
 		m.rightLeg.xRot += kneePump * s * w;
 		m.leftLeg.xRot += kneePump * s * w;
 		ModelPart shinR = m.rightLeg.getChild("right_shin");
@@ -106,8 +110,6 @@ public final class ShakeAnim {
 		if (shinL != null) {
 			shinL.xRot -= shinPump * s * w;
 		}
-		// the arms press a touch harder down toward the knees as the hips drop (more negative), and the head cranks
-		// a touch more up against the fold with the beat
 		m.rightArm.xRot += armPump * s * w;
 		m.leftArm.xRot += armPump * s * w;
 		m.head.xRot += headBob * s * w;

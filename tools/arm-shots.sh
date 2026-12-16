@@ -30,7 +30,7 @@ rm -f run/screenshots/arm_*.png
 	echo '/tacticaledbg figure default'
 	echo '/tp @s ~ ~ ~ 0 0'
 	echo '#camera back'
-	for p in shakeE shakeF shakeG shake; do
+	for p in shakeH shakeI shakeJ shake; do
 		echo "/tacticaledbg pose $p"
 		echo '#wait 25'
 		for v in "90 8 2.6 0.55 side" "135 8 2.6 0.55 quarter"; do
