@@ -45,7 +45,7 @@ public abstract class AvatarRendererMixin {
 		}
 	}
 
-	// Custom poses (/tdb): whole-body tilt/lift, after the body turn
+	// Custom poses (/tacticaledbg p|a): whole-body tilt/lift, after the body turn
 	@Inject(method = "setupRotations", at = @At("TAIL"))
 	private void tacticalMovement$customPose(AvatarRenderState state, PoseStack poseStack, float bodyRot, float entityScale, CallbackInfo ci) {
 		if (com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {

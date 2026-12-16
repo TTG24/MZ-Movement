@@ -171,7 +171,6 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		registerDebugCommands();
 		// Loose cloth of cosmetic shirts and pants (from the server's resource pack)
 		com.mzcod.tacticalmovement.client.cosmetics.physics.GarmentCloth.register();
-		registerPoseCommands();
 		com.mzcod.tacticalmovement.client.cosmetics.physics.FigureOptions.register();
 	}
 
@@ -887,8 +886,44 @@ public final class TacticalMovementClient implements ClientModInitializer {
 				.then(ClientCommands.literal("crawlspeed").then(ClientCommands.argument("value", FloatArgumentType.floatArg()).executes(TacticalMovementClient::cmdCrawlSpeed)))
 				.then(ClientCommands.literal("crawldump").executes(TacticalMovementClient::cmdCrawlDump))
 				.then(ClientCommands.literal("crawlset").then(ClientCommands.argument("part", StringArgumentType.word()).then(ClientCommands.argument("axis", IntegerArgumentType.integer(0, 2)).then(ClientCommands.argument("amp", FloatArgumentType.floatArg()).then(ClientCommands.argument("phase", FloatArgumentType.floatArg()).executes(TacticalMovementClient::cmdCrawlSet))))))
+				// ---- Custom poses (the old /tacticaldb /tdb, merged in here): the CustomPoses overlay on your own player ----
+				// p [name]: hold the pose; a [name]: play its animation; stop: cancel; tune [part <x> <y> <z>]: dump or live-edit
+				.then(ClientCommands.literal("p").executes(ctx -> poseCmd(ctx, "shock", false))
+					.then(ClientCommands.argument("name", StringArgumentType.word())
+						.executes(ctx -> poseCmd(ctx, StringArgumentType.getString(ctx, "name"), false))))
+				.then(ClientCommands.literal("a").executes(ctx -> poseCmd(ctx, "shock", true))
+					.then(ClientCommands.argument("name", StringArgumentType.word())
+						.executes(ctx -> poseCmd(ctx, StringArgumentType.getString(ctx, "name"), true))))
+				.then(ClientCommands.literal("stop").executes(ctx -> {
+					boolean was = com.mzcod.tacticalmovement.client.animation.CustomPoses.stop(ctx.getSource().getPlayer().getId());
+					poseMsg(ctx, was ? "Back to normal." : "No pose is on.");
+					return 1;
+				}))
+				.then(ClientCommands.literal("tune").executes(ctx -> {
+					var sb = new StringBuilder("shock pose:");
+					com.mzcod.tacticalmovement.client.animation.CustomPoses.SHOCK.forEach((k, v) ->
+						sb.append(' ').append(k).append('=').append(v[0]).append(',').append(v[1]).append(',').append(v[2]));
+					poseMsg(ctx, sb.toString());
+					return 1;
+				})
+					.then(ClientCommands.argument("part", StringArgumentType.word())
+						.then(ClientCommands.argument("x", FloatArgumentType.floatArg())
+							.then(ClientCommands.argument("y", FloatArgumentType.floatArg())
+								.then(ClientCommands.argument("z", FloatArgumentType.floatArg()).executes(ctx -> {
+									String part = StringArgumentType.getString(ctx, "part");
+									float[] v = com.mzcod.tacticalmovement.client.animation.CustomPoses.SHOCK.get(part);
+									if (v == null) {
+										poseMsg(ctx, "Parts: " + String.join(", ", com.mzcod.tacticalmovement.client.animation.CustomPoses.SHOCK.keySet()));
+										return 0;
+									}
+									v[0] = FloatArgumentType.getFloat(ctx, "x");
+									v[1] = FloatArgumentType.getFloat(ctx, "y");
+									v[2] = FloatArgumentType.getFloat(ctx, "z");
+									poseMsg(ctx, part + " = " + v[0] + ", " + v[1] + ", " + v[2]);
+									return 1;
+								}))))))
 				.executes(context -> {
-					send(context, "subcommands: on | off | prone | copy | reset | dump | headcam on|off | headpitch <f> | headoffset <deg> | swordamp <rad> | swordlift <rad> | standingswordamp <rad> | standingswordthrust <rad> | swordhold x y z xRot yRot zRot | pronespeed <rate> | getupspeed <rate> | crouch <amount> | getup <amount> | getuparm <rad> | getuparmin <rad> | getupleglift <rad> | getupbody <units> | anim on|off|idle|none | animspeed <v> | animdump | animset <part> <axis> <amp> <phase> | crawl preset|none | crawlspeed <v> | crawldump | crawlset <part> <axis> <amp> <phase> | set <part> x y z xRot yRot zRot");
+					send(context, "subcommands: on | off | prone | copy | reset | dump | headcam on|off | headpitch <f> | headoffset <deg> | swordamp <rad> | swordlift <rad> | standingswordamp <rad> | standingswordthrust <rad> | swordhold x y z xRot yRot zRot | pronespeed <rate> | getupspeed <rate> | crouch <amount> | getup <amount> | getuparm <rad> | getuparmin <rad> | getupleglift <rad> | getupbody <units> | anim on|off|idle|none | animspeed <v> | animdump | animset <part> <axis> <amp> <phase> | crawl preset|none | crawlspeed <v> | crawldump | crawlset <part> <axis> <amp> <phase> | set <part> x y z xRot yRot zRot | p [name] | a [name] | stop | tune [part <x> <y> <z>]");
 					return 1;
 				})
 		)
@@ -1254,61 +1289,17 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		return 1;
 	}
 
-	// ---- Custom poses: /tacticaldb (alias /tdb) p|a|stop|tune ----------------------------------------------------
-
-	private static void registerPoseCommands() {
-		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-			var root = dispatcher.register(ClientCommands.literal("tacticaldb")
-				.requires(source -> source.getPlayer() != null)
-				.then(ClientCommands.literal("p").executes(ctx -> poseCmd(ctx, "shock", false))
-					.then(ClientCommands.argument("name", StringArgumentType.word())
-						.executes(ctx -> poseCmd(ctx, StringArgumentType.getString(ctx, "name"), false))))
-				.then(ClientCommands.literal("a").executes(ctx -> poseCmd(ctx, "shock", true))
-					.then(ClientCommands.argument("name", StringArgumentType.word())
-						.executes(ctx -> poseCmd(ctx, StringArgumentType.getString(ctx, "name"), true))))
-				.then(ClientCommands.literal("stop").executes(ctx -> {
-					boolean was = com.mzcod.tacticalmovement.client.animation.CustomPoses.stop(ctx.getSource().getPlayer().getId());
-					poseMsg(ctx, was ? "Back to normal." : "No pose is on.");
-					return 1;
-				}))
-				.then(ClientCommands.literal("tune").executes(ctx -> {
-					var sb = new StringBuilder("shock pose:");
-					com.mzcod.tacticalmovement.client.animation.CustomPoses.SHOCK.forEach((k, v) ->
-						sb.append(' ').append(k).append('=').append(v[0]).append(',').append(v[1]).append(',').append(v[2]));
-					poseMsg(ctx, sb.toString());
-					return 1;
-				})
-					.then(ClientCommands.argument("part", StringArgumentType.word())
-						.then(ClientCommands.argument("x", FloatArgumentType.floatArg())
-							.then(ClientCommands.argument("y", FloatArgumentType.floatArg())
-								.then(ClientCommands.argument("z", FloatArgumentType.floatArg()).executes(ctx -> {
-									String part = StringArgumentType.getString(ctx, "part");
-									float[] v = com.mzcod.tacticalmovement.client.animation.CustomPoses.SHOCK.get(part);
-									if (v == null) {
-										poseMsg(ctx, "Parts: " + String.join(", ", com.mzcod.tacticalmovement.client.animation.CustomPoses.SHOCK.keySet()));
-										return 0;
-									}
-									v[0] = FloatArgumentType.getFloat(ctx, "x");
-									v[1] = FloatArgumentType.getFloat(ctx, "y");
-									v[2] = FloatArgumentType.getFloat(ctx, "z");
-									poseMsg(ctx, part + " = " + v[0] + ", " + v[1] + ", " + v[2]);
-									return 1;
-								})))))));
-			dispatcher.register(ClientCommands.literal("tdb").requires(source -> source.getPlayer() != null).redirect(root));
-		});
-	}
-
 	private static int poseCmd(CommandContext<FabricClientCommandSource> ctx, String name, boolean anim) {
 		int id = ctx.getSource().getPlayer().getId();
 		boolean ok = anim ? com.mzcod.tacticalmovement.client.animation.CustomPoses.animate(id, name)
 			: com.mzcod.tacticalmovement.client.animation.CustomPoses.pose(id, name);
 		poseMsg(ctx, !ok ? "Unknown " + (anim ? "animation" : "pose") + " '" + name + "'. Available: shock"
-			: anim ? "Playing '" + name + "'." : "Pose '" + name + "' on (F5 to see it). /tdb a to get up, /tdb stop to cancel.");
+			: anim ? "Playing '" + name + "'." : "Pose '" + name + "' on (F5 to see it). /tacticaledbg a to get up, /tacticaledbg stop to cancel.");
 		return ok ? 1 : 0;
 	}
 
 	private static void poseMsg(CommandContext<FabricClientCommandSource> ctx, String message) {
-		ctx.getSource().sendFeedback(Component.literal("[tdb] " + message));
+		send(ctx, message);
 	}
 
 	/** /tacticaledbg joints|human: force joined limbs (joints) or the human profile for everyone, no one, or null = the

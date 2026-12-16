@@ -176,7 +176,7 @@ public abstract class PlayerModelMixin {
 			tacticalState.tacticalMovement$getProneBlend(), move);
 	}
 
-	// Custom poses (/tdb) go last, over every other animation (declared after applyAnimation, so it runs after it)
+	// Custom poses (/tacticaledbg p|a) go last, over every other animation (declared after applyAnimation, so it runs after it)
 	@Inject(method = "setupAnim", at = @At("TAIL"))
 	private void tacticalMovement$customPose(AvatarRenderState state, CallbackInfo ci) {
 		if (com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {

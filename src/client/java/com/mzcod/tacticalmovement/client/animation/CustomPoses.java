@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Custom poses and the animations that go with them (/tacticaldb, alias /tdb). Separate from the movement animations:
+ * Custom poses and the animations that go with them (/tacticaledbg p|a|stop|tune). Separate from the movement animations:
  * a pose overrides the player model after everything else has posed it, and its animation blends back out to whatever
  * the player was doing before (standing, crouching...), so nothing is left changed when it ends.
  *
@@ -26,7 +26,7 @@ public final class CustomPoses {
 	/** Hip height above the ground lying/sitting (half a leg's thickness, a bit more), and standing. */
 	private static final float LOW_HIP = 0.15F, HIP = 0.75F;
 
-	/** Editable part angles (radians) of the lying pose: /tdb tune <part> <x> <y> <z>. */
+	/** Editable part angles (radians) of the lying pose: /tacticaledbg tune <part> <x> <y> <z>. */
 	public static final Map<String, float[]> SHOCK = new LinkedHashMap<>();
 
 	static {

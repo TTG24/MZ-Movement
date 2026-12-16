@@ -1,3 +1,16 @@
+# MZ-Movement 1.11.3
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.26,
+MZMovementPlugin 0.4.16 and Cosmetics 1.4.0.
+
+One debug command instead of two.
+
+## New since 1.11.2
+
+- **`/tdb` is now part of `/tacticaledbg`.** The old custom-pose debug command (`/tacticaldb`, alias `/tdb`) is
+  merged in: `/tacticaledbg p [name]` holds a pose, `a [name]` plays its animation, `stop` cancels it and
+  `tune [part <x> <y> <z>]` lists or edits the pose's angles.
+
 # MZ-Movement 1.11.2
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.26,
