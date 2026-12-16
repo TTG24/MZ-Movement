@@ -22,6 +22,9 @@ IDLE_LEN = 4.5
 # How many styles of each there are (the mod's ZombieModel and MZMovementPlugin's ZombieModelHook keep the same counts)
 IDLE_COUNT, WALK_COUNT, SPRINT_COUNT, CRAWL_COUNT = 5, 11, 11, 5
 
+# A dragged leg (drag_leg): how far behind it trails on average, and how far either way it is hauled (radians)
+DRAG_BACK, DRAG_SWING = 0.34, 0.34
+
 UPPER = ('torso', 'chest', 'hi_head', 'jaw', 'right_arm', 'right_forearm', 'right_hand', 'left_arm', 'left_forearm',
          'left_hand')
 LEGS = ('right_leg', 'right_shin', 'right_foot', 'left_leg', 'left_shin', 'left_foot')
@@ -56,7 +59,7 @@ STYLE_1 = {
     'sprint_arms': (-0.35, 1.55),          # base, pump amplitude (opposite each other)
     'arm_out': ((0.10, -0.14), (0.05, -0.05), (0.30, -0.30)),  # arm z: idle, walk, sprint (right, left)
     'walk_arm_in': (-0.15, 0.18),
-    'legs': ((1.0, 0.62), 1.35),           # walk (right, left: the left drags), sprint
+    'legs': ((1.0, 0.8), 1.35),            # walk (right, left: the left a shorter, dragging step), sprint
     'knee': ((0.28, 0.12), 0.45),          # knee lift: walk (right, left), sprint
     'head': (0.38, 0.18, -0.30),           # head drop: idle, walk, sprint (+ = looking down)
     'idle_head_roll': 0.16,
@@ -104,7 +107,7 @@ IDLES = {
 WALKS = {
     'walk_1': STYLE_1,
     # One arm reaching, the other hanging limp; the right leg drags instead of the left
-    'walk_2': style(walk_arms=((-1.55, 0.20), (-0.10, -0.30)), limp_arm='left', legs=((0.6, 1.0), 1.35),
+    'walk_2': style(walk_arms=((-1.55, 0.20), (-0.10, -0.30)), limp_arm='left', legs=((0.8, 1.0), 1.35),
                     knee=((0.10, 0.30), 0.45), roll=(0.05, 0.17, 0.06), head=(0.38, 0.30, -0.30), jaw=(0.25, 0.0)),
     # Staggering drunkenly from side to side, arms low and swaying
     'walk_3': style(walk_arms=((-0.55, 0.45), (-0.45, -0.45)), stagger=0.16, roll=(0.05, 0.10, 0.06),
@@ -123,7 +126,7 @@ WALKS = {
                     arm_out=((0.10, -0.14), (0.02, -0.02), (0.30, -0.30)), walk_arm_in=(-0.05, 0.05),
                     head=(0.38, 0.05, -0.30), jaw=(0.20, 0.10), roll=(0.05, 0.08, 0.06)),
     # One leg stiff and dragged: a heavy hitch on every step, rolling over onto the good side, an arm limp
-    'walk_7': style(legs=((1.15, 0.35), 1.35), knee=((0.45, 0.0), 0.45), roll=(0.05, 0.24, 0.06), twist=(0.20, 0.12),
+    'walk_7': style(legs=((1.15, 0.70), 1.35), knee=((0.45, 0.0), 0.45), roll=(0.05, 0.24, 0.06), twist=(0.20, 0.12),
                     limp_arm='right', walk_arms=((-0.20, 0.25), (-1.25, -0.30)), lean=(0.22, 0.40, 0.62),
                     head=(0.38, 0.30, -0.30), jaw=(0.28, 0.0)),
     # Twitchy: the head snapping about, arms jerking, never quite walking straight
@@ -308,9 +311,12 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
         knee += crouch
         toe = 0.0
         if drag == side:
-            # Trailing behind, nearly straight, barely swinging; dragged along on the toe
-            x = lerp(x, 0.38 + 0.08 * c, move)
-            knee = lerp(knee, 0.06, move)
+            # Trailing behind, nearly straight, dragged along on the toe: left behind while the good leg steps, then
+            # hauled forward under the body with a little bend at the knee (it must still swing: barely moving at all,
+            # it read as a frozen leg)
+            hauled = max(0.0, sn if right else -sn)
+            x = lerp(x, DRAG_BACK + DRAG_SWING * (c if right else -c), move)
+            knee = lerp(knee, 0.06 + 0.3 * hauled, move)
             toe = -25 * move
         thigh = -x * D + knee / 2 * D
         splay = st['leg_out'] * move * (1 if right else -1) * D or 0  # (a plain 0 when not splayed, as before)

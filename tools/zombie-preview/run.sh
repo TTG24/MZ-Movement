@@ -1,6 +1,8 @@
 #!/bin/bash
 # Offline preview of the mesh zombie body (ZombieBody): sheets of every kind in a few animation frames, the mouth, every
-# look (the female ones marked), and a build benchmark (30 zombies a frame). No game needed.
+# look (the female ones marked), every walk and sprint through a step (walks.png), a build benchmark (30 zombies a
+# frame), and the checks: the mesh within its boxes, and every walk / sprint / duck walk / crawl swinging both legs as far
+# as the boxes do (legs.txt; exit 1 on a still or lagging leg). No game needed.
 # Usage: bash tools/zombie-preview/run.sh [outDir]   (default build/zombie-preview; needs a JDK 25)
 cd "$(dirname "$0")/../.." || exit 1
 OUT=${1:-build/zombie-preview}

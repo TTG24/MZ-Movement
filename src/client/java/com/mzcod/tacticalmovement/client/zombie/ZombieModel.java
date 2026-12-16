@@ -171,6 +171,15 @@ public final class ZombieModel {
 		return Math.floorMod(entityId * 31 + salt * 17, count) + 1;
 	}
 
+	/** Debug (/tacticaledbg zombiefig walk): every zombie walks, sprints and crawls in this style (wrapped to each count);
+	 * 0 = its own. */
+	public static int debugWalk;
+
+	/** The style of a stepping animation (walk, sprint, crawl): the debug one when set, else the zombie's own. */
+	private static int stepStyle(int entityId, int count, int salt) {
+		return debugWalk > 0 ? (debugWalk - 1) % count + 1 : variant(entityId, count, salt);
+	}
+
 	/** Is this zombie ducking? The server tells every client by its size. */
 	public static boolean isDucking(float scale, boolean baby) {
 		return !baby && Math.abs(scale - DUCK_SCALE) < 0.001F;
@@ -237,7 +246,7 @@ public final class ZombieModel {
 			wanted = "bus_hang";
 			rate = 1;
 		} else if ("walk".equals(bus) && !crawler) {
-			wanted = "walk_" + variant(id, WALKS, 2);
+			wanted = "walk_" + stepStyle(id, WALKS, 2);
 			rate = 0.8F;
 		} else if ("idle".equals(bus) && !crawler) {
 			wanted = "idle_" + variant(id, IDLES, 1);
@@ -255,10 +264,10 @@ public final class ZombieModel {
 				wanted = "crawl_idle_" + variant(id, 2, 4);
 				rate = 1;
 			} else if (spd < 0.2F) {
-				wanted = "crawl_" + variant(id, CRAWLS, 5);
+				wanted = "crawl_" + stepStyle(id, CRAWLS, 5);
 				rate = clamp(spd / 0.14F, 0.4F, 2.0F);
 			} else {
-				wanted = "crawl_fast_" + variant(id, CRAWLS, 6);
+				wanted = "crawl_fast_" + stepStyle(id, CRAWLS, 6);
 				rate = clamp(spd / 0.28F, 0.6F, 2.0F);
 			}
 		} else if (ducking) {
@@ -268,10 +277,10 @@ public final class ZombieModel {
 			wanted = "idle_" + variant(id, IDLES, 1);
 			rate = 1;
 		} else if (spd < 0.67F) {
-			wanted = "walk_" + variant(id, WALKS, 2);
+			wanted = "walk_" + stepStyle(id, WALKS, 2);
 			rate = clamp(spd / 0.45F, 0.4F, 2.0F);
 		} else {
-			wanted = "sprint_" + variant(id, SPRINTS, 3);
+			wanted = "sprint_" + stepStyle(id, SPRINTS, 3);
 			rate = clamp(spd / 0.9F, 0.6F, 2.0F);
 		}
 		BbModel.Animation next = m.animations.get(wanted);
