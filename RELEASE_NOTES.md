@@ -1,3 +1,39 @@
+# MZ-Movement 1.11.2
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.26,
+MZMovementPlugin 0.4.16 and Cosmetics 1.4.0.
+
+Zombies get smooth bodies with a working jaw and four new looks, poses get five new members and show in first
+person, and the male body gets more definition.
+
+## New since 1.10.0
+
+- **Smooth zombie bodies.** Zombies, denizens, giants, screamers and soldiers are drawn as smooth, rounded bodies
+  instead of boxes, keeping every animation they had: idles, walks, sprints, crawls, the claw, rising out of the
+  ground, ducking, latching on, burning and their corpses. Softer shading with darker creases, detail that drops
+  with distance, and the box model comes back by itself if anything goes wrong.
+- **A jaw that moves.** A zombie's jaw opens when it claws, groans, screams or gets hurt, hangs a little slack while
+  it stands, and hinges at the ear like a real one: the back of the head stays put.
+- **Four new zombie looks:** a nurse, a woman in a coat and headscarf, a factory worker in overalls and a bandana,
+  and a woman in a nightgown. The women's looks (and the dress look) get a light female body shape.
+- **Every zombie leg walks.** Two dragged-leg walks barely moved the dragged leg; it now hauls forward with each
+  step, and the default limp is a little softer.
+- **Five new poses** for both bodies: `pinup`, `recline`, `lounge`, `kneelarch` and `overshoulder`
+  (`/tacticaledbg pose <name> [left|right]`), each with its own female and male version.
+- **Poses in first person.** Holding a pose, your view moves into the posed head and you can look down at your own
+  body: looking down while sitting shows your chest with your knees beyond. Mirrors show the pose too.
+- **Clean pose exits.** Walking, sprinting or jumping out of a pose hands straight over to the real animation, with
+  no bouncing and no snap back into place.
+- **Smoother idles.** The idle animations and the ready stance ease in and out instead of starting in one frame.
+- **Male body.** A flatter, broader chest with a clear lower edge, light abs and a faint V towards the hips, all
+  following the Muscles slider.
+- **Lighting.** The smooth bodies are lit from above as they should be (some tops were shaded dark before).
+- **Plugin NPCs look normal.** Lobby NPCs and other fake players from server plugins are drawn as plain Minecraft
+  characters, without the mod's bodies or animations.
+- **Impact marks.** Mud bricks mark as stone, hanging signs and shelves as wood, roots, vines and small plants as soft.
+- **Debug:** `/tacticaledbg zombiefig ...` switches the zombie bodies off and on and shows their bones, wireframe,
+  jaw, looks and timings; `/tacticaledbg npc` tells whether a player counts as a plugin NPC.
+
 # MZ-Movement 1.10.0
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.24,
