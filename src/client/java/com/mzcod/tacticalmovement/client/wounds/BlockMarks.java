@@ -240,7 +240,10 @@ public final class BlockMarks {
 	/** What the block is made of, for how a mark on it looks: by the sound it makes. */
 	static String material(BlockState state) {
 		String sound = state.getSoundType().getBreakSound().location().getPath();
-		if (has(sound, "wood", "stem", "bamboo", "ladder", "bookshelf", "scaffolding")) {
+		if (has(sound, "bricks")) { // (mud bricks are bricks, not mud)
+			return "stone";
+		}
+		if (has(sound, "wood", "stem", "bamboo", "ladder", "bookshelf", "scaffolding", "hanging_sign", "shelf")) {
 			return "wood";
 		}
 		if (has(sound, "metal", "copper", "anvil", "chain", "iron", "netherite", "lantern", "vault", "spawner")) {
@@ -255,8 +258,9 @@ public final class BlockMarks {
 		if (has(sound, "snow")) {
 			return "snow";
 		}
-		if (has(sound, "gravel", "sand", "grass", "mud", "soul", "moss", "dirt", "crop", "leaves", "wart", "fungus", "root", "vine",
-			"slime", "honey", "clay")) {
+		if (has(sound, "gravel", "sand", "grass", "mud", "soul", "moss", "dirt", "crop", "leaves", "wart", "fungus", "root", "roots",
+			"vine", "vines", "slime", "honey", "clay", "azalea", "dripleaf", "petals", "leaf_litter", "sprouts", "bush", "sapling",
+			"blossom", "flower", "shrub")) {
 			return "soft";
 		}
 		return "stone";
