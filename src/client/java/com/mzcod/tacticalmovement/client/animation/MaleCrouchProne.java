@@ -125,22 +125,22 @@ public final class MaleCrouchProne {
 		if (stance == MovementStance.DOWNED || stance == MovementStance.DIVING) {
 			return;
 		}
-		float pb = Mth.clamp(t.tacticalMovement$getProneBlend(), 0.0F, 1.0F);
-		float cb = Mth.clamp(t.tacticalMovement$getCrouchBlend(), 0.0F, 1.0F);
+		float pb = Math.clamp(t.tacticalMovement$getProneBlend(), 0.0F, 1.0F);
+		float cb = Math.clamp(t.tacticalMovement$getCrouchBlend(), 0.0F, 1.0F);
 		boolean armsFree = !GunAnim.posed(state);
 
 		// prone: drawn while PRONE or fading out; crouching out of prone, it is only the crouch blend's start point
 		float pw = pb * pb * (stance == MovementStance.CROUCHING ? 1.0F - cb : 1.0F);
 		if (pw > 0.001F) {
-			prone(state, model, pw, Mth.clamp(t.tacticalMovement$getProneMove(), 0.0F, 1.0F), armsFree);
+			prone(state, model, pw, Math.clamp(t.tacticalMovement$getProneMove(), 0.0F, 1.0F), armsFree);
 		}
 		// the tactical crouch (also while it fades back to standing)
 		if (cb > 0.001F && stance != MovementStance.PRONE && !state.isVisuallySwimming) {
 			float w = cb * cb * (3.0F - 2.0F * cb);
-			crouch(state, model, w, Mth.clamp(t.tacticalMovement$getCrouchMove(), 0.0F, 1.0F), armsFree);
+			crouch(state, model, w, Math.clamp(t.tacticalMovement$getCrouchMove(), 0.0F, 1.0F), armsFree);
 		}
 		// vanilla sneaking, only while plainly standing
-		float sn = Mth.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
+		float sn = Math.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
 		if (stance == MovementStance.STANDING && sn > 0.001F && pb < 0.001F && cb < 0.001F && !state.isVisuallySwimming && !state.isInWater) {
 			sneak(state, model, sn * sn * (3.0F - 2.0F * sn), armsFree);
 		}
@@ -232,8 +232,8 @@ public final class MaleCrouchProne {
 		if (drop > 0.01F) {
 			float a0 = -lowLeg.xRot, k0 = lowShin.xRot;
 			float foot = Mth.cos(a0) + Mth.cos(a0 - k0); // in leg lengths below the hip
-			float a = (float) Math.acos(Mth.clamp(Mth.cos(a0) + drop / LEG, -1.0F, 1.0F));
-			float b = -(float) Math.acos(Mth.clamp(foot - Mth.cos(a), -1.0F, 1.0F)); // shin angle, foot behind the knee
+			float a = (float) Math.acos(Math.clamp(Mth.cos(a0) + drop / LEG, -1.0F, 1.0F));
+			float b = -(float) Math.acos(Math.clamp(foot - Mth.cos(a), -1.0F, 1.0F)); // shin angle, foot behind the knee
 			float bend = a - b;
 			if (bend == bend && a == a) {
 				lowLeg.xRot = -a;
@@ -294,13 +294,13 @@ public final class MaleCrouchProne {
 		uy /= len;
 		uz /= len;
 		// upper arm along u: (0,1,0) under Rz(phi)*Rx(theta) = (-cos(theta) sin(phi), cos(theta) cos(phi), sin(theta))
-		float theta = (float) Math.asin(Mth.clamp(uz, -1.0F, 1.0F));
+		float theta = (float) Math.asin(Math.clamp(uz, -1.0F, 1.0F));
 		float phi = (float) Math.atan2(-ux, uy);
 		// forearm forward and down in model space, into the arm's frame; the elbow bends about the arm's x axis
 		Q.rotationZYX(phi, 0.0F, theta).conjugate();
 		V.set(0.0F, Mth.sin(crouchForeDown), -Mth.cos(crouchForeDown));
 		Q.transform(V);
-		float bend = Mth.clamp((float) Math.atan2(V.z, V.y), -2.3F, 0.0F);
+		float bend = Math.clamp((float) Math.atan2(V.z, V.y), -2.3F, 0.0F);
 		if (theta != theta || phi != phi || bend != bend) {
 			return;
 		}
@@ -385,7 +385,7 @@ public final class MaleCrouchProne {
 
 	/** Two-bone solve in the leg's swing plane: thigh xRot (ikA) and knee bend (ikK) reaching (ys below, z) from the hip. */
 	private static void solve(float ys, float z) {
-		float r = Mth.clamp(Mth.sqrt(ys * ys + z * z), 0.5F, 2.0F * LEG - 0.01F);
+		float r = Math.clamp(Mth.sqrt(ys * ys + z * z), 0.5F, 2.0F * LEG - 0.01F);
 		float c = (float) Math.acos(r / (2.0F * LEG));
 		float phi = (float) Math.atan2(-z, ys);
 		ikA = -(phi + c);

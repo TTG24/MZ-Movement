@@ -25,7 +25,8 @@ public abstract class AvatarRendererFpArmMixin {
 		FirstPersonFigureArm.assets = context.getEquipmentAssets();
 	}
 
-	@Inject(method = "renderHand", at = @At("HEAD"), cancellable = true)
+	// (26.4: renderHand became submitHand, same parameters; submitRightHand/submitLeftHand call it per arm)
+	@Inject(method = "submitHand", at = @At("HEAD"), cancellable = true)
 	private void tacticalMovement$bentArm(PoseStack poseStack, SubmitNodeCollector collector, int light, Identifier skin, ModelPart arm, boolean sleeve,
 		CallbackInfo ci) {
 		PlayerModel model = (PlayerModel) ((AvatarRenderer<?>) (Object) this).getModel();

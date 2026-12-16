@@ -242,10 +242,10 @@ public final class MaleIdleStance {
 		}
 		s[0] = wt;
 		// gone as the legs start to walk (the walk speed ramps within a tick or two: the stride takes the legs over)
-		float gate = 1.0F - Mth.clamp((speed - walkStill) / (walkGate - walkStill), 0.0F, 1.0F);
+		float gate = 1.0F - Math.clamp((speed - walkStill) / (walkGate - walkStill), 0.0F, 1.0F);
 		// the other stances' own smoothed blends take it out continuously as they come in
-		float other = Mth.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()), 0.0F, 1.0F);
-		float sn = Mth.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
+		float other = Math.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()), 0.0F, 1.0F);
+		float sn = Math.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
 		return smooth(wt * gate * (1.0F - other) * (1.0F - sn));
 	}
 
@@ -388,7 +388,7 @@ public final class MaleIdleStance {
 		// weight shift: the torso tilts about the neck so the hips slide toward the weighted leg; the legs' pivots follow
 		float shift = shiftPx * (1.0F + shiftSway * Mth.sin(state.ageInTicks / 20.0F * shiftRate)) * w;
 		float dx = -shift * side;
-		float a = (float) Math.asin(Mth.clamp(-dx / (2.0F * LEG), -0.5F, 0.5F));
+		float a = (float) Math.asin(Math.clamp(-dx / (2.0F * LEG), -0.5F, 0.5F));
 		float ca = Mth.cos(a), sa = Mth.sin(a);
 		hipFollow(m.rightLeg, m.body, ca, sa);
 		hipFollow(m.leftLeg, m.body, ca, sa);
@@ -402,8 +402,8 @@ public final class MaleIdleStance {
 
 		float reachR = LEG * (Mth.cos(m.rightLeg.xRot) + Mth.cos(m.rightLeg.xRot + shinR.xRot));
 		float reachL = LEG * (Mth.cos(m.leftLeg.xRot) + Mth.cos(m.leftLeg.xRot + shinL.xRot));
-		float zR = (float) Math.asin(Mth.clamp((m.rightLeg.x - footR) / Math.max(1.0F, reachR), -0.4F, 0.4F));
-		float zL = (float) Math.asin(Mth.clamp((m.leftLeg.x - footL) / Math.max(1.0F, reachL), -0.4F, 0.4F));
+		float zR = (float) Math.asin(Math.clamp((m.rightLeg.x - footR) / Math.max(1.0F, reachR), -0.4F, 0.4F));
+		float zL = (float) Math.asin(Math.clamp((m.leftLeg.x - footL) / Math.max(1.0F, reachL), -0.4F, 0.4F));
 		m.rightLeg.zRot = Mth.lerp(w, m.rightLeg.zRot, zR);
 		m.leftLeg.zRot = Mth.lerp(w, m.leftLeg.zRot, zL);
 
@@ -548,7 +548,7 @@ public final class MaleIdleStance {
 	/** Bends a leg's knee so its foot rises to footY (model y); returns where the foot ends up. */
 	private static float evenKnee(ModelPart leg, ModelPart shin, float footY) {
 		float cz = Math.max(0.5F, Mth.cos(leg.zRot));
-		float c = Mth.clamp((footY - leg.y) / cz / LEG - Mth.cos(leg.xRot), -1.0F, 1.0F);
+		float c = Math.clamp((footY - leg.y) / cz / LEG - Mth.cos(leg.xRot), -1.0F, 1.0F);
 		float bend = (float) Math.acos(c) - leg.xRot;
 		if (bend > shin.xRot && bend < 0.6F) {
 			shin.xRot = bend;
@@ -580,7 +580,7 @@ public final class MaleIdleStance {
 	}
 
 	private static float smooth(float x) {
-		float e = Mth.clamp(x, 0.0F, 1.0F);
+		float e = Math.clamp(x, 0.0F, 1.0F);
 		return e * e * (3.0F - 2.0F * e);
 	}
 

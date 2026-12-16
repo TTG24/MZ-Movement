@@ -16,7 +16,7 @@ import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -179,9 +179,9 @@ public final class PlayerHud {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("player_panel"), HudSway.wrap(PlayerHud::render, true));
 		// The panel shows the health: no hearts, hunger or armour while it is up
 		for (Identifier vanilla : List.of(VanillaHudElements.HEALTH_BAR, VanillaHudElements.FOOD_BAR, VanillaHudElements.ARMOR_BAR)) {
-			HudElementRegistry.replaceElement(vanilla, element -> (g, delta) -> {
+			HudElementRegistry.replaceElement(vanilla, element -> (g) -> {
 				if (!shown()) {
-					element.extractRenderState(g, delta);
+					element.extractRenderState(g);
 				}
 			});
 		}
@@ -266,7 +266,7 @@ public final class PlayerHud {
 	 * out over HIT_SHAKE, harder for a bigger hit.
 	 */
 	public static float hitShake(long now) {
-		return shown() ? hitFade(now, HIT_SHAKE) * (1.5F + 5.0F * Mth.clamp(hitSize * 3, 0, 1)) : 0;
+		return shown() ? hitFade(now, HIT_SHAKE) * (1.5F + 5.0F * Math.clamp(hitSize * 3, 0, 1)) : 0;
 	}
 
 	/** Seconds since the last hit, and which way it knocked (+-1), for the shake's motion. */
@@ -283,12 +283,12 @@ public final class PlayerHud {
 		if (!shown() || shownHealth < 0) {
 			return 0;
 		}
-		return Math.max(smooth(0, 1, 1 - Mth.clamp(shownHealth / LOW, 0, 1)), downedShown * 0.8F);
+		return Math.max(smooth(0, 1, 1 - Math.clamp(shownHealth / LOW, 0, 1)), downedShown * 0.8F);
 	}
 
 	/** 0..1: the game HUD fading in after a game starts. */
 	public static float fadeIn() {
-		return Mth.clamp((System.nanoTime() - activeSince) / 1.0E9F / FADE_IN, 0, 1);
+		return Math.clamp((System.nanoTime() - activeSince) / 1.0E9F / FADE_IN, 0, 1);
 	}
 
 	/**
@@ -301,10 +301,10 @@ public final class PlayerHud {
 		if (now - lastUpdate < 1_000_000L && lastUpdate != 0) {
 			return 0;
 		}
-		float dt = lastUpdate == 0 ? 0 : Mth.clamp((now - lastUpdate) / 1.0E9F, 0, 0.1F);
+		float dt = lastUpdate == 0 ? 0 : Math.clamp((now - lastUpdate) / 1.0E9F, 0, 0.1F);
 		lastUpdate = now;
 		float max = Math.max(1, player.getMaxHealth());
-		float health = Mth.clamp(player.getHealth() / max, 0, 1);
+		float health = Math.clamp(player.getHealth() / max, 0, 1);
 		if (shownHealth < 0) {
 			shownHealth = trailHealth = health;
 			lastHealth = player.getHealth();
@@ -313,7 +313,7 @@ public final class PlayerHud {
 			float size = (lastHealth - player.getHealth()) / max;
 			// hits close together add up (a zombie swiping twice still looks like one big hit)
 			float since = hitAt == 0 ? 99 : (now - hitAt) / 1.0E9F;
-			hitSize = Mth.clamp(since < HIT_SHAKE ? hitSize * (1 - since / HIT_SHAKE) + size : size, 0, 1);
+			hitSize = Math.clamp(since < HIT_SHAKE ? hitSize * (1 - since / HIT_SHAKE) + size : size, 0, 1);
 			hitSide = JITTER.nextBoolean() ? 1 : -1;
 			hitAt = now;
 			// (the damage event comes before the health: a burn has just been told of)
@@ -336,7 +336,7 @@ public final class PlayerHud {
 
 	/** A hit: fresh splats on the portrait (more for a bigger hit), most with a run of blood down from them. */
 	private static void bleed(float size) {
-		int count = Mth.clamp(1 + Math.round(size * 10), 1, 4);
+		int count = Math.clamp(1 + Math.round(size * 10), 1, 4);
 		for (int i = 0; i < count; i++) {
 			// mostly over the face and chest, some anywhere
 			int x = 5 + JITTER.nextInt(PORTRAIT_W - 10), y = 6 + JITTER.nextInt(PORTRAIT_H - 18);
@@ -392,7 +392,7 @@ public final class PlayerHud {
 	 * edge of the blood already there.
 	 */
 	private static void animateBlood(float dt, long now) {
-		float hurt = Mth.clamp(1 - shownHealth, 0, 1);
+		float hurt = Math.clamp(1 - shownHealth, 0, 1);
 		float healing = hurt < 0.1F ? 3.0F : 1.0F;              // healed up: it dries away quicker
 		for (Splat sp : SPLATS) {
 			sp.age += dt * healing;
@@ -448,12 +448,12 @@ public final class PlayerHud {
 		}
 		g.enableScissor(x0, y0, x1, y1);
 		for (Drip d : DRIPS) {
-			float alpha = fade * Mth.clamp((d.life - d.age) / 2.5F, 0, 1);
+			float alpha = fade * Math.clamp((d.life - d.age) / 2.5F, 0, 1);
 			int len = Math.round(d.length);
 			if (alpha <= 0.02F || len <= 0) {
 				continue;
 			}
-			float dry = Mth.clamp(d.age / 6.0F, 0, 1);
+			float dry = Math.clamp(d.age / 6.0F, 0, 1);
 			int x = x0 + d.x, top = y0 + d.y, bottom = top + len;
 			// the run: darker where it has been longest, thinning to one pixel along the way
 			g.fill(x, top, x + 1, bottom, argb(alpha * 0.9F, mix(0x8E0B08, 0x4A0303, dry)));
@@ -468,13 +468,13 @@ public final class PlayerHud {
 			}
 		}
 		for (Splat sp : SPLATS) {
-			float alpha = fade * Mth.clamp((sp.life - sp.age) / 2.5F, 0, 1);
+			float alpha = fade * Math.clamp((sp.life - sp.age) / 2.5F, 0, 1);
 			if (alpha <= 0.02F) {
 				continue;
 			}
 			// bursts out over the first few hundredths of a second, then dries darker
-			float grow = Mth.clamp(sp.age / 0.09F, 0.35F, 1);
-			float dry = Mth.clamp(sp.age / 5.0F, 0, 1);
+			float grow = Math.clamp(sp.age / 0.09F, 0.35F, 1);
+			float dry = Math.clamp(sp.age / 5.0F, 0, 1);
 			int[] shades = {mix(0x7A0806, 0x3A0202, dry), mix(0xA30F0A, 0x520404, dry), mix(0xD8281A, 0x6A0606, dry)};
 			for (int i = 0; i + 2 < sp.pixels.length; i += 3) {
 				int px = x0 + sp.x + Math.round(sp.pixels[i] * grow), py = y0 + sp.y + Math.round(sp.pixels[i + 1] * grow);
@@ -490,14 +490,14 @@ public final class PlayerHud {
 
 	/** 0 at full health, 1 with none left (as shown, so it eases). */
 	private static float hurt() {
-		return Mth.clamp(1 - shownHealth, 0, 1);
+		return Math.clamp(1 - shownHealth, 0, 1);
 	}
 
 	/**
 	 * A heartbeat, 0..1: two quick throbs ("lub-dub") then a rest, faster the less health is left; 0 above LOW health.
 	 */
 	private static float heartbeat(long now) {
-		float health = Mth.clamp(shownHealth, 0, 1);
+		float health = Math.clamp(shownHealth, 0, 1);
 		if (health >= LOW) {
 			return 0;
 		}
@@ -506,7 +506,7 @@ public final class PlayerHud {
 		float phase = (now / 1.0E9F * bps) % 1.0F;
 		float lub = (float) Math.exp(-Math.pow((phase - 0.08F) / 0.05F, 2));
 		float dub = 0.7F * (float) Math.exp(-Math.pow((phase - 0.30F) / 0.06F, 2));
-		return Mth.clamp((lub + dub) * (0.5F + 0.5F * urgency), 0, 1);
+		return Math.clamp((lub + dub) * (0.5F + 0.5F * urgency), 0, 1);
 	}
 
 	/** How strongly the last hit still shows: 1 right after it, easing out over `length` seconds. */
@@ -516,18 +516,18 @@ public final class PlayerHud {
 	}
 
 	/** Blood creeping in from the screen's edges as health drops, throbbing when low, flaring at each hit. */
-	private static void renderEdges(GuiGraphicsExtractor g, DeltaTracker delta) {
+	private static void renderEdges(GuiGraphicsExtractor g) {
 		if (!shown()) {
 			return;
 		}
 		long now = System.nanoTime();
 		update(Minecraft.getInstance().player, now);
-		float fade = Mth.clamp((now - activeSince) / 1.0E9F / FADE_IN, 0, 1);
+		float fade = Math.clamp((now - activeSince) / 1.0E9F / FADE_IN, 0, 1);
 		float hurt = Math.max(hurt(), downedShown * 0.75F);
 		float beat = heartbeat(now);
 		// (a burn flares the fire, not the blood)
 		float hit = hitBurn ? 0 : hitFade(now, HIT_EDGE);
-		float big = Mth.clamp(0.4F + hitSize * 4, 0, 1);       // a hit of a quarter of the health or more: the full flash
+		float big = Math.clamp(0.4F + hitSize * 4, 0, 1);       // a hit of a quarter of the health or more: the full flash
 		int w = g.guiWidth(), h = g.guiHeight();
 
 		// a red wash over everything for a moment after a hit
@@ -539,7 +539,7 @@ public final class PlayerHud {
 		float rim = smooth(0.12F, 0.45F, hurt) * (0.85F + 0.15F * beat);
 		rim = Math.max(rim, hit * big * 0.9F);
 		float deep = smooth(0.45F, 0.85F, hurt) * (0.8F + 0.2F * beat);
-		deep = Math.max(deep, hit * Mth.clamp(hitSize * 3 - 0.3F, 0, 1) * 0.8F);
+		deep = Math.max(deep, hit * Math.clamp(hitSize * 3 - 0.3F, 0, 1) * 0.8F);
 		blitScreen(g, EDGES_1, w, h, fade * Math.min(1, rim));
 		blitScreen(g, EDGES_2, w, h, fade * Math.min(1, deep));
 		// low on health: the edges darken in time with the heart
@@ -578,13 +578,13 @@ public final class PlayerHud {
 	}
 
 	private static void blitScreen(GuiGraphicsExtractor g, Identifier texture, int w, int h, float alpha) {
-		int a = Math.round(Mth.clamp(alpha, 0, 1) * 255);
+		int a = Math.round(Math.clamp(alpha, 0, 1) * 255);
 		if (a > 2) {
-			g.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0.0F, 0.0F, w, h, 512, 512, 512, 512, (a << 24) | 0xFFFFFF);
+			g.blit(GuiPipeline.TEXTURED, texture, 0, 0, 0.0F, 0.0F, w, h, 512, 512, 512, 512, (a << 24) | 0xFFFFFF);
 		}
 	}
 
-	private static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+	private static void render(GuiGraphicsExtractor g) {
 		if (!shown()) {
 			return;
 		}
@@ -593,9 +593,9 @@ public final class PlayerHud {
 		Font font = mc.font;
 		long now = System.nanoTime();
 		update(player, now);
-		float fade = Mth.clamp((now - activeSince) / 1.0E9F / FADE_IN, 0, 1);
+		float fade = Math.clamp((now - activeSince) / 1.0E9F / FADE_IN, 0, 1);
 		float max = Math.max(1, player.getMaxHealth());
-		float health = Mth.clamp(player.getHealth() / max, 0, 1);
+		float health = Math.clamp(player.getHealth() / max, 0, 1);
 		float sinceHit = sinceHit(now);
 		float flash = sinceHit < HIT_FLASH ? 1 - sinceHit / HIT_FLASH : 0;
 		float hurt = Math.max(hurt(), downedShown * 0.75F);
@@ -624,14 +624,14 @@ public final class PlayerHud {
 		g.fill(px0 - 1, py0 - 1, px1 + 1, py1 + 1, argb(fade, frame));
 		g.fillGradient(px0, py0, px1, py1, argb(fade, mix(0x2E0B0B, 0x4A0808, hurt)), argb(fade, 0x070202));
 		if (fade > 0.5F) {
-			portrait(g, delta, player, px0, py0, px1, py1, now, hurt, sinceHit);
+			portrait(g, mc.getDeltaTracker(), player, px0, py0, px1, py1, now, hurt, sinceHit);
 		}
 		// blood over it, more the more hurt (each stage has all of the one before)
 		float[] stages = {smooth(0.12F, 0.28F, hurt), smooth(0.38F, 0.55F, hurt), smooth(0.62F, 0.8F, hurt)};
 		for (int i = 0; i < PORTRAIT_BLOOD.length; i++) {
 			int a = Math.round(255 * fade * stages[i]);
 			if (a > 2) {
-				g.blit(RenderPipelines.GUI_TEXTURED, PORTRAIT_BLOOD[i], px0, py0, 0.0F, 0.0F, PORTRAIT_W, PORTRAIT_H, PORTRAIT_W, PORTRAIT_H,
+				g.blit(GuiPipeline.TEXTURED, PORTRAIT_BLOOD[i], px0, py0, 0.0F, 0.0F, PORTRAIT_W, PORTRAIT_H, PORTRAIT_W, PORTRAIT_H,
 					(a << 24) | 0xFFFFFF);
 			}
 		}
@@ -663,7 +663,7 @@ public final class PlayerHud {
 		for (Popup p : POPUPS) {
 			float t = (now - p.at()) / 1.0E9F / POPUP_TIME;
 			float out = 1 - (1 - t) * (1 - t);
-			float alpha = fade * Mth.clamp(t / 0.08F, 0, 1) * Mth.clamp((1 - t) / 0.45F, 0, 1);
+			float alpha = fade * Math.clamp(t / 0.08F, 0, 1) * Math.clamp((1 - t) / 0.45F, 0, 1);
 			if (alpha <= 0.02F) {
 				continue;
 			}
@@ -729,7 +729,7 @@ public final class PlayerHud {
 		int steps = 16;
 		for (int i = 0; i < steps; i++) {
 			int a = x0 + (x1 - x0) * i / steps, b = x0 + (x1 - x0) * (i + 1) / steps;
-			float k = Mth.clamp((i + 1) / (steps * 0.45F), 0, 1);
+			float k = Math.clamp((i + 1) / (steps * 0.45F), 0, 1);
 			g.fill(a, y0, b, y1, argb(alpha * k * k, rgb));
 		}
 	}
@@ -785,7 +785,7 @@ public final class PlayerHud {
 		avatar.hasRedOverlay = sinceHit < 0.3F;
 		// the knock of a hit: the head snaps back and away, and comes back
 		float knock = sinceHit < 0.6F ? (float) Math.exp(-sinceHit * 9.0F) * Mth.sin(Math.min(sinceHit * 18.0F, Mth.PI) + 0.4F) : 0;
-		knock *= 0.5F + Mth.clamp(hitSize * 3, 0, 1) * 0.5F;
+		knock *= 0.5F + Math.clamp(hitSize * 3, 0, 1) * 0.5F;
 		// turned a little towards the middle of the screen, swaying slowly (unsteadier when badly hurt); the head looking about
 		// a little, hanging lower the more hurt they are, right down while downed
 		float wobble = hurt * hurt * Mth.sin(t * 1.7F + 0.5F) * 4.0F;
@@ -830,16 +830,16 @@ public final class PlayerHud {
 	}
 
 	private static float smooth(float a, float b, float x) {
-		float t = Mth.clamp((x - a) / (b - a), 0, 1);
+		float t = Math.clamp((x - a) / (b - a), 0, 1);
 		return t * t * (3 - 2 * t);
 	}
 
 	private static int argb(float alpha, int rgb) {
-		return (Math.round(255 * Mth.clamp(alpha, 0, 1)) << 24) | (rgb & 0xFFFFFF);
+		return (Math.round(255 * Math.clamp(alpha, 0, 1)) << 24) | (rgb & 0xFFFFFF);
 	}
 
 	private static int mix(int a, int b, float t) {
-		t = Mth.clamp(t, 0, 1);
+		t = Math.clamp(t, 0, 1);
 		int r = Math.round(Mth.lerp(t, (a >> 16) & 0xFF, (b >> 16) & 0xFF));
 		int gr = Math.round(Mth.lerp(t, (a >> 8) & 0xFF, (b >> 8) & 0xFF));
 		int bl = Math.round(Mth.lerp(t, a & 0xFF, b & 0xFF));

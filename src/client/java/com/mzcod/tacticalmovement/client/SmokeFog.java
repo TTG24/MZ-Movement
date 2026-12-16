@@ -109,7 +109,7 @@ public final class SmokeFog {
 		float want = now < forcedUntil ? forced : now - areaAt > LAPSE ? 0 : Math.min(10, area / 10.0F);
 		if (want > 0) {
 			// Coming in from clear air takes the new density at once; between areas it drifts
-			density = presence <= 0 ? Math.max(0.1F, want) : density + Mth.clamp(Math.max(0.1F, want) - density, -0.1F, 0.1F);
+			density = presence <= 0 ? Math.max(0.1F, want) : density + Math.clamp(Math.max(0.1F, want) - density, -0.1F, 0.1F);
 			presence = Math.min(1, presence + FADE);
 		} else {
 			presence = Math.max(0, presence - FADE);
@@ -122,7 +122,7 @@ public final class SmokeFog {
 			return 0;
 		}
 		float p = presence * presence * (3 - 2 * presence);
-		float d = Mth.clamp(density, 0.1F, 10);
+		float d = Math.clamp(density, 0.1F, 10);
 		float full = d < 1 ? FAR_AT_1 * (float) Math.pow(FAR_AT_0_1 / FAR_AT_1, (1 - d) / 0.9F)
 			: FAR_AT_1 * (float) Math.pow(FAR_AT_10 / FAR_AT_1, (d - 1) / 9.0F);
 		// eased by 1/distance, so the view closes in steadily rather than all at the end
@@ -136,7 +136,7 @@ public final class SmokeFog {
 			return 0;
 		}
 		double up = Math.log(LADDER_FAR / far) / Math.log(LADDER_FAR / LADDER_NEAR);
-		return Mth.clamp(1 + (int) Math.round(up * (RUNGS - 1)), 1, RUNGS);
+		return Math.clamp(1 + (int) Math.round(up * (RUNGS - 1)), 1, RUNGS);
 	}
 
 	/** A rung's view distance (blocks), as tools/screenfx.py writes it into the file. */
@@ -166,7 +166,7 @@ public final class SmokeFog {
 		int rung = rung();
 		boolean blind = camera.entity() instanceof LivingEntity living
 			&& (living.hasEffect(MobEffects.BLINDNESS) || living.hasEffect(MobEffects.DARKNESS));
-		gameFog = rung > 0 && camera.getFluidInCamera() == FogType.NONE && !blind && !shaderPack();
+		gameFog = rung > 0 && camera.getFogType() == FogType.NONE && !blind && !shaderPack();
 		if (!gameFog || fog == null) {
 			return;
 		}
@@ -182,9 +182,9 @@ public final class SmokeFog {
 		float daylight = 0.299F * fog.color.x() + 0.587F * fog.color.y() + 0.114F * fog.color.z();
 		float around = Math.max(daylight * level.getBrightness(LightLayer.SKY, pos) / 15.0F,
 			0.45F * level.getBrightness(LightLayer.BLOCK, pos) / 15.0F) * 0.8F;
-		float light = Mth.clamp(0.30F + 1.2F * around, 0.15F, 1.0F) * BILLOWS;
+		float light = Math.clamp(0.30F + 1.2F * around, 0.15F, 1.0F) * BILLOWS;
 		float up = (rung - 1) / (float) (RUNGS - 1);
-		float t = Mth.clamp(up / 0.3F, 0, 1);
+		float t = Math.clamp(up / 0.3F, 0, 1);
 		fog.color.set(SMOKE_R * light, SMOKE_G * light, SMOKE_B * light, t * t * (3 - 2 * t));
 	}
 

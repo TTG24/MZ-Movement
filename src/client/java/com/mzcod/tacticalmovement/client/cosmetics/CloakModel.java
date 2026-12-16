@@ -22,7 +22,7 @@ final class CloakModel extends ElytraModel {
 	@Override
 	public void setupAnim(HumanoidRenderState state) {
 		super.setupAnim(state);
-		float lift = REST + 0.35F * Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
+		float lift = REST + 0.35F * Math.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
 		left.y = 0.0F;
 		right.y = 0.0F;
 		left.xRot = lift;

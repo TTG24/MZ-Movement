@@ -85,10 +85,10 @@ public final class FigureLocomotion {
 			return;
 		}
 		float w = weight(state, t);
-		float m = Mth.clamp(state.walkAnimationSpeed * 1.2F, 0.0F, 1.0F);
+		float m = Math.clamp(state.walkAnimationSpeed * 1.2F, 0.0F, 1.0F);
 		float e = w * m;
 		if (e > 0.001F) {
-			float sp = Mth.clamp(t.tacticalMovement$getSprintBlend(), 0.0F, 1.0F) * (m > 0.3F ? 1.0F : m / 0.3F);
+			float sp = Math.clamp(t.tacticalMovement$getSprintBlend(), 0.0F, 1.0F) * (m > 0.3F ? 1.0F : m / 0.3F);
 			pose(state, t, model, e, sp);
 		}
 		// jumping and landing go over the gait (also when standing still)
@@ -123,8 +123,8 @@ public final class FigureLocomotion {
 		}
 		s[0] = wt;
 		// the other stances' own smoothed blends take it out continuously as they come in
-		float other = Mth.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()), 0.0F, 1.0F);
-		float sn = Mth.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
+		float other = Math.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()), 0.0F, 1.0F);
+		float sn = Math.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
 		float k = wt * (1.0F - other) * (1.0F - sn);
 		return k * k * (3.0F - 2.0F * k);
 	}
@@ -148,7 +148,7 @@ public final class FigureLocomotion {
 		// slide over that leg; the legs' pivots follow the hips, and turn back in so the planted feet stay where they were
 		float sway = Mth.lerp(sp, swayWalk, swaySprint) * e;
 		float dx = sway * swing; // < 0 = toward the right leg (-x)
-		float a = (float) Math.asin(Mth.clamp(-dx / (2.0F * LEG), -0.3F, 0.3F));
+		float a = (float) Math.asin(Math.clamp(-dx / (2.0F * LEG), -0.3F, 0.3F));
 		float ca = Mth.cos(a), sa = Mth.sin(a);
 		float rx0 = md.rightLeg.x, lx0 = md.leftLeg.x;
 		hipFollow(md.rightLeg, md.body, ca, sa);
@@ -177,15 +177,15 @@ public final class FigureLocomotion {
 
 		// ---- feet on the ground: lower everything by (part of) the standing foot's lift. PlayerLimbAnimMixin bends the
 		// knees after this; predict its bend so the foot it leaves lowest is the one measured.
-		float upright = 1.0F - Mth.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()) * 3.0F, 0.0F, 1.0F);
-		float spd = Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
+		float upright = 1.0F - Math.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()) * 3.0F, 0.0F, 1.0F);
+		float spd = Math.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
 		float knee = (0.9F * spd + 0.9F * t.tacticalMovement$getSprintBlend() * spd)
 			* kneeScale(state, t.tacticalMovement$getSprintBlend());
 		float kR = shinR.xRot + upright * (0.06F + Math.max(0.0F, swing) * knee);
 		float kL = shinL.xRot + upright * (0.06F + Math.max(0.0F, -swing) * knee);
 		float liftR = groundR - foot(md.rightLeg, kR), liftL = groundL - foot(md.leftLeg, kL);
 		float lift = Math.min(liftR, liftL);
-		float drop = Mth.clamp(lift * Mth.lerp(sp, groundWalk, groundSprint) * e, 0.0F, 4.0F);
+		float drop = Math.clamp(lift * Mth.lerp(sp, groundWalk, groundSprint) * e, 0.0F, 4.0F);
 		if (drop > 0.0F) {
 			md.body.y += drop;
 			md.head.y += drop;
@@ -239,7 +239,7 @@ public final class FigureLocomotion {
 		if (!kind.female()) {
 			return 1.0F;
 		}
-		return 1.0F - (1.0F - FIGURE_SPRINT_KNEE) * net.minecraft.util.Mth.clamp(sprint, 0.0F, 1.0F) - 0.15F * (1.0F - net.minecraft.util.Mth.clamp(sprint, 0.0F, 1.0F));
+		return 1.0F - (1.0F - FIGURE_SPRINT_KNEE) * Math.clamp(sprint, 0.0F, 1.0F) - 0.15F * (1.0F - Math.clamp(sprint, 0.0F, 1.0F));
 	}
 
 }

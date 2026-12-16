@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -48,6 +49,9 @@ public abstract class PlayerModelMixin {
 	@Inject(method = "setupAnim", at = @At("TAIL"))
 	private void tacticalMovement$applyAnimation(AvatarRenderState state, CallbackInfo ci) {
 		PlayerModel self = (PlayerModel) (Object) this;
+		if (((TacticalRenderStateAccess) state).tacticalMovement$isLocalPlayer()) {
+			com.mzcod.tacticalmovement.client.animation.TacticalModelCapture.localModel = self;
+		}
 		if (com.mzcod.tacticalmovement.client.npc.FakePlayers.is(state)) {
 			// A plugin's NPC: vanilla's animation only (and no pose cached for an earlier player re-written over it)
 			TacticalAnimations.reapplyEnabled = false;
@@ -114,7 +118,7 @@ public abstract class PlayerModelMixin {
 			TacticalPoseDebug.apply(self, move, forceHeadFollow, blend, phase);
 			// Straighten the knees as the prone blend takes over (the crouch bend was set at full strength).
 			if (stance == MovementStance.PRONE && fadingCrouch > 0.001F && !TacticalPoseDebug.enabled) {
-				float keep = 1.0F - Mth.clamp(blend, 0.0F, 1.0F);
+				float keep = 1.0F - Math.clamp(blend, 0.0F, 1.0F);
 				if (self.rightLeg.hasChild("right_shin")) {
 					self.rightLeg.getChild("right_shin").xRot *= keep;
 				}
@@ -158,7 +162,7 @@ public abstract class PlayerModelMixin {
 			if (stance == MovementStance.CROUCHING && fadingProne > 0.001F) {
 				TacticalPoseDebug.apply(self, move, true, fadingProne, TacticalPoseDebug.PHASE_NONE);
 				// Fade the prone head pitch out as the crouch takes over, so it doesn't pop when the prone blend is dropped.
-				this.tacticalMovement$trackHeadPitch(state, self, fadingProne * (1.0F - Mth.clamp(crouchBlend, 0.0F, 1.0F)));
+				this.tacticalMovement$trackHeadPitch(state, self, fadingProne * (1.0F - Math.clamp(crouchBlend, 0.0F, 1.0F)));
 				TacticalPoseDebug.captureVanilla(self);
 			}
 			TacticalCrouchDebug.apply(self, crouchBlend, tacticalState.tacticalMovement$getCrouchMove());
@@ -212,7 +216,7 @@ public abstract class PlayerModelMixin {
 	// Last stand, layered on the prone pose: the gun arm is raised off the ground and aimed ahead, the support arm stays
 	// down, and one knee is drawn up (offsets in DownedTune, scaled by the transition blend so they ease in).
 	private void tacticalMovement$applyDownedPose(PlayerModel model, float blend) {
-		float b = Mth.clamp(blend, 0.0F, 1.0F);
+		float b = Math.clamp(blend, 0.0F, 1.0F);
 		model.rightArm.xRot += com.mzcod.tacticalmovement.client.animation.DownedTune.rightArm * b;
 		model.rightArm.zRot -= 0.05F * b;
 		model.leftArm.xRot += com.mzcod.tacticalmovement.client.animation.DownedTune.leftArm * b;
@@ -263,7 +267,7 @@ public abstract class PlayerModelMixin {
 	// only plays while that player is attacking. A small mid-swing xRot lift adds arc readability.
 	// Tuned live via /tacticaledbg swordamp <rad> (sweep) and /tacticaledbg swordlift <rad> (lift).
 	private void tacticalMovement$applyProneSwordSwing(AvatarRenderState state, PlayerModel model) {
-		float swing = Mth.clamp(state.swingAnimation, 0.0F, 1.0F);
+		float swing = Math.clamp(state.swingAnimation, 0.0F, 1.0F);
 		var swordArm = model.getArm(state.mainArm);
 		int side = state.mainArm == HumanoidArm.RIGHT ? 1 : -1;
 		float amp = TacticalPoseDebug.proneSwordSwingAmp;
@@ -280,7 +284,7 @@ public abstract class PlayerModelMixin {
 	// (xRot) at mid-swing. Same pattern as the prone swing but in the standing coordinate frame.
 	// Applied in the debug path so it can be tested with the pose editor.
 	private void tacticalMovement$applyStandingSwordSwing(AvatarRenderState state, PlayerModel model) {
-		float swing = Mth.clamp(state.swingAnimation, 0.0F, 1.0F);
+		float swing = Math.clamp(state.swingAnimation, 0.0F, 1.0F);
 		var swordArm = model.getArm(state.mainArm);
 		int side = state.mainArm == HumanoidArm.RIGHT ? 1 : -1;
 		float amp = TacticalPoseDebug.standingSwordSwingAmp;

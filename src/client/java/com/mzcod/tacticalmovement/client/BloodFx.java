@@ -176,11 +176,11 @@ public final class BloodFx {
 	}
 
 	/** Draws the screen blood (used by the cutscene, which hides the normal HUD). */
-	public static void drawSplats(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-		render(graphics, deltaTracker);
+	public static void drawSplats(GuiGraphicsExtractor graphics) {
+		render(graphics);
 	}
 
-	private static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+	private static void render(GuiGraphicsExtractor graphics) {
 		if (splats.isEmpty()) {
 			return;
 		}
@@ -194,7 +194,7 @@ public final class BloodFx {
 				continue;
 			}
 			// Fades in very fast, holds, then fades out over the last 1.5 seconds
-			float alpha = Mth.clamp(age / 0.08F, 0.0F, 1.0F) * Mth.clamp((s.life - age) / 1.5F, 0.0F, 1.0F) * s.opacity;
+			float alpha = Math.clamp(age / 0.08F, 0.0F, 1.0F) * Math.clamp((s.life - age) / 1.5F, 0.0F, 1.0F) * s.opacity;
 			int a = (int) (alpha * 255.0F) & 0xFF;
 			if (a <= 2) {
 				continue;
@@ -205,7 +205,7 @@ public final class BloodFx {
 				graphics.fill(cx + r[1], cy + r[0], cx + r[2], cy + r[0] + 1, r[3] == 1 ? light : dark);
 			}
 			// Drips run down from the bottom of the splat over the first seconds
-			float run = Mth.clamp(age / 2.5F, 0.0F, 1.0F);
+			float run = Math.clamp(age / 2.5F, 0.0F, 1.0F);
 			run = 1.0F - (1.0F - run) * (1.0F - run);
 			for (int[] d : s.drips) {
 				int len = Math.round(d[3] * run);

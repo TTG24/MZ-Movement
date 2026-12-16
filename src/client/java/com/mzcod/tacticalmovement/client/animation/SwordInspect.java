@@ -104,7 +104,7 @@ public final class SwordInspect {
 
 	// Left-to-right inspect position: -1 (left) .. +1 (right), eased.
 	private static float sweep(float t) {
-		float u = Mth.clamp((t - SWEEP_START) / (SWEEP_END - SWEEP_START), 0.0F, 1.0F);
+		float u = Math.clamp((t - SWEEP_START) / (SWEEP_END - SWEEP_START), 0.0F, 1.0F);
 		u = u * u * (3.0F - 2.0F * u);
 		return -1.0F + 2.0F * u;
 	}

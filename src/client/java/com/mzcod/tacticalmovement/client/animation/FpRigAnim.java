@@ -16,7 +16,7 @@ public final class FpRigAnim {
 		if (lastNanos != 0L && now - lastNanos < 2_000_000L) {
 			return;
 		}
-		float dt = lastNanos == 0L ? 0.0F : Mth.clamp((now - lastNanos) / 1.0E9F, 0.0F, 0.1F);
+		float dt = lastNanos == 0L ? 0.0F : Math.clamp((now - lastNanos) / 1.0E9F, 0.0F, 0.1F);
 		lastNanos = now;
 		var player = Minecraft.getInstance().player;
 		float target = player != null && player.isSprinting() && player.onGround() ? 1.0F : 0.0F;

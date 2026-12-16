@@ -17,7 +17,7 @@ public final class ZombieRig {
 	}
 
 	private static float smooth(float x) {
-		x = Mth.clamp(x, 0.0F, 1.0F);
+		x = Math.clamp(x, 0.0F, 1.0F);
 		return x * x * (3.0F - 2.0F * x);
 	}
 
@@ -90,7 +90,7 @@ public final class ZombieRig {
 		for (int f = 0; f < 2; f++) {
 			boolean r = f == 0;
 			float x = (r ? c : -c) * (r ? Mth.lerp(sprint, 1.0F, 1.35F) : Mth.lerp(sprint, 0.62F, 1.35F)) * legSwing;
-			x = Mth.clamp(x, -1.1F, 1.1F);
+			x = Math.clamp(x, -1.1F, 1.1F);
 			Vec3 hip = feet.add(0, 0.75 + bob, 0).add(right.scale(r ? 0.125 : -0.125));
 			Vec3 foot = hip.add(fwd.scale(-Math.sin(x) * 0.74)).subtract(0, Math.cos(x) * 0.74, 0);
 			// The leg swinging forward lifts its knee (more sprinting); the dragged one barely

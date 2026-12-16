@@ -476,8 +476,8 @@ public final class FigurePoses {
 	 */
 	private static void pose(AvatarRenderState state, PlayerModel m, Shape s, boolean mir, float w) {
 		float lift = reference(m, s, mir, w, 0.0F, 0.0F, null);
-		float yaw = Mth.clamp(state.yRot * Mth.DEG_TO_RAD, -headYaw, headYaw) * s.look;
-		float pitch = Mth.clamp(state.xRot * Mth.DEG_TO_RAD, -headPitch, headPitch) * s.look;
+		float yaw = Math.clamp(state.yRot * Mth.DEG_TO_RAD, -headYaw, headYaw) * s.look;
+		float pitch = Math.clamp(state.xRot * Mth.DEG_TO_RAD, -headPitch, headPitch) * s.look;
 		place(s, mir, w, yaw, pitch);
 		PARTS[0].y += lift;
 	}
@@ -663,7 +663,7 @@ public final class FigurePoses {
 	}
 
 	private static float smooth(float x) {
-		float e = Mth.clamp(x, 0.0F, 1.0F);
+		float e = Math.clamp(x, 0.0F, 1.0F);
 		return e * e * (3.0F - 2.0F * e);
 	}
 
@@ -698,8 +698,8 @@ public final class FigurePoses {
 		float bodyRot = Mth.rotLerp(partialTicks, player.yBodyRotO, player.yBodyRot);
 		// the look as the drawn head takes it (pose(): the render state's head yaw from the body, and pitch)
 		float headRot = Mth.rotLerp(partialTicks, player.yHeadRotO, player.yHeadRot);
-		float yaw = Mth.clamp(Mth.wrapDegrees(headRot - bodyRot) * Mth.DEG_TO_RAD, -headYaw, headYaw) * e.shape.look;
-		float pitch = Mth.clamp(player.getXRot(partialTicks) * Mth.DEG_TO_RAD, -headPitch, headPitch) * e.shape.look;
+		float yaw = Math.clamp(Mth.wrapDegrees(headRot - bodyRot) * Mth.DEG_TO_RAD, -headYaw, headYaw) * e.shape.look;
+		float pitch = Math.clamp(player.getXRot(partialTicks) * Mth.DEG_TO_RAD, -headPitch, headPitch) * e.shape.look;
 		reference(e.model, e.shape, e.mirror, e.w, yaw, pitch, EYE);
 		float k = 0.9375F * player.getScale() / 16.0F;
 		// model space (y down, -z forward) to the entity's frame as the renderer draws it: flipped x / y, turned by 180 - bodyRot

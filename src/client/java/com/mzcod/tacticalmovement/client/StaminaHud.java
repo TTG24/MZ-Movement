@@ -24,7 +24,7 @@ public final class StaminaHud {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("stamina"), HudSway.wrap(StaminaHud::render));
 	}
 
-	private static void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+	private static void render(GuiGraphicsExtractor graphics) {
 		Minecraft mc = Minecraft.getInstance();
 		var player = mc.player;
 		if (player == null || player.isCreative() || player.isSpectator()) {
@@ -32,14 +32,14 @@ public final class StaminaHud {
 		}
 		MovementStateAccess state = (MovementStateAccess) player;
 		float max = StaminaConfig.max;
-		float fraction = Mth.clamp(state.tacticalMovement$getStamina() / max, 0.0F, 1.0F);
+		float fraction = Math.clamp(state.tacticalMovement$getStamina() / max, 0.0F, 1.0F);
 		boolean exhausted = state.tacticalMovement$isExhausted();
 		long now = System.nanoTime();
 		if (fraction < 0.995F || exhausted) {
 			lastActive = now;
 		}
 		float idle = (now - lastActive) / 1.0E9F;
-		float alpha = 1.0F - Mth.clamp((idle - 0.8F) / 0.5F, 0.0F, 1.0F);
+		float alpha = 1.0F - Math.clamp((idle - 0.8F) / 0.5F, 0.0F, 1.0F);
 		if (alpha <= 0.01F) {
 			return;
 		}

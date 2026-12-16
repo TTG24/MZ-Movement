@@ -91,7 +91,7 @@ public final class FpStanceAnim {
 	}
 
 	private static float smooth(float x) {
-		x = Mth.clamp(x, 0.0F, 1.0F);
+		x = Math.clamp(x, 0.0F, 1.0F);
 		return x * x * (3.0F - 2.0F * x);
 	}
 
@@ -151,7 +151,7 @@ public final class FpStanceAnim {
 			return 0.0F;
 		}
 		double v = player.getDeltaMovement().horizontalDistance();
-		return 1.0F - Mth.clamp((float) (v * 12.0), 0.0F, 1.0F);
+		return 1.0F - Math.clamp((float) (v * 12.0), 0.0F, 1.0F);
 	}
 
 	private static float idleWave() {
@@ -246,11 +246,11 @@ public final class FpStanceAnim {
 			return;
 		}
 		var access = (MovementStateAccess) player;
-		float b = Mth.clamp(access.tacticalMovement$getCrouchBlend(), 0.0F, 1.0F);
+		float b = Math.clamp(access.tacticalMovement$getCrouchBlend(), 0.0F, 1.0F);
 		// The crouch blend is held at its old value while crouch -> prone cross-fades (so the 3p pose can start
 		// from it); in first person fade the offset out with the prone blend so it doesn't pop when dropped.
 		if (access.tacticalMovement$getStance().isLowProfile()) {
-			b *= 1.0F - Mth.clamp(access.tacticalMovement$getProneBlend(), 0.0F, 1.0F);
+			b *= 1.0F - Math.clamp(access.tacticalMovement$getProneBlend(), 0.0F, 1.0F);
 		}
 		if (b < 0.001F) {
 			return;

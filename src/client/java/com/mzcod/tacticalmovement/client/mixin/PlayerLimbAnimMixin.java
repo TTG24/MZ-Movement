@@ -47,10 +47,10 @@ public abstract class PlayerLimbAnimMixin {
 		// right forearm folds inward on its xRot (negative) and the left on its zRot (negative); the knees lift the feet on
 		// a positive shin xRot.
 		MovementStance st = t.tacticalMovement$getStance();
-		float pb = Mth.clamp(t.tacticalMovement$getProneBlend(), 0.0F, 1.0F);
+		float pb = Math.clamp(t.tacticalMovement$getProneBlend(), 0.0F, 1.0F);
 		if (st == MovementStance.PRONE && pb > 0.001F) {
 			boolean sword = t.tacticalMovement$isHoldingSword();
-			float mv = Mth.clamp(t.tacticalMovement$getProneMove(), 0.0F, 1.0F);
+			float mv = Math.clamp(t.tacticalMovement$getProneMove(), 0.0F, 1.0F);
 			float clk = com.mzcod.tacticalmovement.client.debug.TacticalPoseDebug.clock() * com.mzcod.tacticalmovement.client.debug.TacticalPoseDebug.moveSpeed;
 			float s = Mth.sin(clk) * mv;
 			float idle = Mth.sin(state.ageInTicks * 0.09F) * 0.04F;
@@ -69,7 +69,7 @@ public abstract class PlayerLimbAnimMixin {
 		// they press the body up off the ground; the knee of the leg that steps up folds as it comes forward.
 		if ((st == MovementStance.STANDING || st == MovementStance.CROUCHING) && pb > 0.001F && pb < 0.999F) {
 			float up = 1.0F - pb; // 0 still down -> 1 up
-			float bend = Mth.sin(Mth.clamp(up / 0.6F, 0.0F, 1.0F) * Mth.PI) * 1.0F;
+			float bend = Mth.sin(Math.clamp(up / 0.6F, 0.0F, 1.0F) * Mth.PI) * 1.0F;
 			foreR.xRot -= bend;
 			foreL.xRot -= bend;
 			float knee = Mth.sin(up * Mth.PI) * 1.1F;
@@ -80,12 +80,12 @@ public abstract class PlayerLimbAnimMixin {
 			}
 		}
 		// Only upright and on your feet; fades out as a crouch or prone takes over
-		float upright = 1.0F - Mth.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()) * 3.0F, 0.0F, 1.0F);
+		float upright = 1.0F - Math.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()) * 3.0F, 0.0F, 1.0F);
 		MovementStance stance = st;
 		if (stance != MovementStance.STANDING || upright <= 0.0F || state.isPassenger || state.isFallFlying || state.swimAmount > 0.01F) {
 			return;
 		}
-		float pos = state.walkAnimationPos * 0.6662F, spd = Mth.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
+		float pos = state.walkAnimationPos * 0.6662F, spd = Math.clamp(state.walkAnimationSpeed, 0.0F, 1.0F);
 		float sprint = t.tacticalMovement$getSprintBlend();
 		float s = Mth.sin(pos), c = Mth.cos(pos);
 		float breathe = Mth.sin(state.ageInTicks * 0.09F) * 0.03F;
@@ -100,7 +100,7 @@ public abstract class PlayerLimbAnimMixin {
 		float bendL = Mth.lerp(sprint, relax + walkL, 1.15F - 0.25F * c);
 		// The sword arm: elbow bent at the ready, straightening into a slash
 		if (t.tacticalMovement$isHoldingSword()) {
-			float slash = Mth.sin(Mth.clamp(state.swingAnimation, 0.0F, 1.0F) * Mth.PI);
+			float slash = Mth.sin(Math.clamp(state.swingAnimation, 0.0F, 1.0F) * Mth.PI);
 			float ready = Mth.lerp(slash, 0.55F, 0.1F);
 			// (sprinting it doesn't pump: it stays at the ready, swinging with the stride)
 			if (state.mainArm == HumanoidArm.RIGHT) {

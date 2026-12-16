@@ -1,12 +1,14 @@
 package com.mzcod.tacticalmovement.client.wounds;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mzcod.tacticalmovement.TacticalMovement;
 import com.mzcod.tacticalmovement.network.BloodPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -57,7 +59,12 @@ public final class WoundFx {
 	private WoundFx() {
 	}
 
-	private record Wounds(Identifier id, DynamicTexture texture) {
+	private record Wounds(Identifier id, NativeImage image, TextureResources resources) {
+	}
+
+	/** Puts the wound image back on the GPU. */
+	private static void upload(Wounds w) {
+		w.image().writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), w.resources().texture());
 	}
 
 	public static void register() {
@@ -98,11 +105,7 @@ public final class WoundFx {
 				continue;
 			}
 			t.wait = t.every;
-			NativeImage img = t.wounds.texture().getPixels();
-			if (img == null) {
-				it.remove();
-				continue;
-			}
+			NativeImage img = t.wounds.image();
 			put(img, t.x, t.y, DRIP, t.rect, false);
 			t.y++;
 			t.left--;
@@ -124,7 +127,7 @@ public final class WoundFx {
 			changed.add(t.wounds);
 		}
 		for (Wounds w : changed) {
-			w.texture().upload();
+			upload(w);
 		}
 	}
 
@@ -146,10 +149,11 @@ public final class WoundFx {
 
 	private static Wounds wounds(Minecraft mc, Map<Integer, Wounds> map, int entityId, int size) {
 		return map.computeIfAbsent(entityId, id -> {
-			DynamicTexture texture = new DynamicTexture(() -> "tacticalmovement wounds", size, size, true);
+			NativeImage img = new NativeImage(size, size, true);
+			TextureResources res = TextureResources.from2dImage(() -> "tacticalmovement wounds", img);
 			Identifier location = TacticalMovement.id("wounds/" + (counter++));
-			mc.getTextureManager().register(location, texture);
-			return new Wounds(location, texture);
+			mc.getTextureManager().registerProvider(location, new ExternalTextureProvider(res));
+			return new Wounds(location, img, res);
 		});
 	}
 
@@ -161,17 +165,12 @@ public final class WoundFx {
 		int[] top = model == null ? null : model.woundFace("chest", "up");
 		if (top != null) {
 			Wounds w = wounds(mc, MODEL_WOUNDS, entityId, com.mzcod.tacticalmovement.client.zombie.BbModel.WOUND_ATLAS);
-			NativeImage img = w.texture().getPixels();
-			if (img != null) {
-				stump(img, top[0], top[1], top[2], top[3]);
-				w.texture().upload();
-			}
+			NativeImage img = w.image();
+			stump(img, top[0], top[1], top[2], top[3]);
+			upload(w);
 		}
 		Wounds w = wounds(mc, WOUNDS, entityId, 64);
-		NativeImage img = w.texture().getPixels();
-		if (img == null) {
-			return;
-		}
+		NativeImage img = w.image();
 		// Top of the body on the skin: 8 x 4 at (20, 16); the outer ring torn red, the middle dark
 		stump(img, 20, 16, 8, 4);
 		// Blood run down the top of the chest and back
@@ -183,7 +182,7 @@ public final class WoundFx {
 				img.setPixel(x + 12, y, DRIP);
 			}
 		}
-		w.texture().upload();
+		upload(w);
 	}
 
 	private static void stump(NativeImage img, int u, int v, int width, int height) {
@@ -268,10 +267,7 @@ public final class WoundFx {
 
 	/** Paints a bullet hole or a slash at (u, v) on the face {x, y, width, height}, and sets its blood running. */
 	private static void paint(Wounds w, int kind, int u, int v, int[] rect) {
-		NativeImage img = w.texture().getPixels();
-		if (img == null) {
-			return;
-		}
+		NativeImage img = w.image();
 		if (kind == BloodPayload.SLASH) {
 			paintSlash(img, u, v, rect);
 			// A cut bleeds along its length
@@ -285,7 +281,7 @@ public final class WoundFx {
 				trickle(w, u + (RANDOM.nextBoolean() ? 1 : -1), v + 1, 2 + RANDOM.nextInt(4), rect);
 			}
 		}
-		w.texture().upload();
+		upload(w);
 	}
 
 	// ------------------------------------------------------------------ painting

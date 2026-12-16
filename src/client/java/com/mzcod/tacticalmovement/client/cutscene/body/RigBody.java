@@ -101,22 +101,22 @@ public final class RigBody implements BodyRig.Animator {
 			case R_HAND, L_HAND, R_FOOT, L_FOOT -> {
 				int i = p - R_HAND;
 				want[i] = t;
-				rate[i] = Mth.clamp(0.15 + strength * 0.7, 0.05, 0.9);
+				rate[i] = Math.clamp(0.15 + strength * 0.7, 0.05, 0.9);
 			}
 			case HIPS -> {
 				offWant = t.subtract(base);
-				offRate = Mth.clamp(strength * 0.6, 0.05, 0.8);
+				offRate = Math.clamp(strength * 0.6, 0.05, 0.8);
 			}
 			case NECK, SHOULDER -> {
 				Vec3 d = t.subtract(point(NECK, 1.0F));
-				bendWant = (float) Mth.clamp(bendWant + d.dot(front) * 2.5, -0.4, 1.0);
+				bendWant = (float) Math.clamp(bendWant + d.dot(front) * 2.5, -0.4, 1.0);
 			}
 			case HEAD -> {
 				// Head pulled: it turns toward the pull, lifts (chin to chest) or is pressed back, the chest coming a little
 				Vec3 d = t.subtract(point(HEAD, 1.0F));
 				Vec3 right = front.cross(up).normalize();
-				headYawWant = (float) Mth.clamp(d.dot(right) * 4 * strength * 2, -1.2, 1.2);
-				headPitchWant = (float) Mth.clamp(d.dot(front) * 3 * strength * 2, -0.9, 0.9);
+				headYawWant = (float) Math.clamp(d.dot(right) * 4 * strength * 2, -1.2, 1.2);
+				headPitchWant = (float) Math.clamp(d.dot(front) * 3 * strength * 2, -0.9, 0.9);
 			}
 			default -> {
 			}

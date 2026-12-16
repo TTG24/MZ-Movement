@@ -475,7 +475,7 @@ public final class Corpses {
 		double[] ac = sub(c, a);
 		double d = Math.sqrt(dot(ac, ac));
 		double[] dir = norm(ac, new double[] {0, -1, 0});
-		d = Mth.clamp(d, Math.abs(l1 - l2) + 1.0E-3, l1 + l2 - 1.0E-3);
+		d = Math.clamp(d, Math.abs(l1 - l2) + 1.0E-3, l1 + l2 - 1.0E-3);
 		double along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
 		double h = Math.sqrt(Math.max(0, l1 * l1 - along * along));
 		double pd = dot(pole, dir);
@@ -820,22 +820,22 @@ public final class Corpses {
 		}
 		if (a < 1.0E-9) {
 			s = 0;
-			t = Mth.clamp(f / e, 0, 1);
+			t = Math.clamp(f / e, 0, 1);
 		} else {
 			double c = dot(d1, r);
 			if (e < 1.0E-9) {
 				t = 0;
-				s = Mth.clamp(-c / a, 0, 1);
+				s = Math.clamp(-c / a, 0, 1);
 			} else {
 				double bb = dot(d1, d2), den = a * e - bb * bb;
-				s = den > 1.0E-9 ? Mth.clamp((bb * f - c * e) / den, 0, 1) : 0;
+				s = den > 1.0E-9 ? Math.clamp((bb * f - c * e) / den, 0, 1) : 0;
 				t = (bb * s + f) / e;
 				if (t < 0) {
 					t = 0;
-					s = Mth.clamp(-c / a, 0, 1);
+					s = Math.clamp(-c / a, 0, 1);
 				} else if (t > 1) {
 					t = 1;
-					s = Mth.clamp((bb - c) / a, 0, 1);
+					s = Math.clamp((bb - c) / a, 0, 1);
 				}
 			}
 		}
@@ -1027,7 +1027,7 @@ public final class Corpses {
 				}
 			}
 			double span = c[0] - a[0];
-			double u = span <= 0 ? 1 : Mth.clamp((t - a[0]) / span, 0, 1);
+			double u = span <= 0 ? 1 : Math.clamp((t - a[0]) / span, 0, 1);
 			u = u * u * (3 - 2 * u);
 			double[] k = new double[13];
 			for (int i = 0; i < 13; i++) {
@@ -1192,10 +1192,10 @@ public final class Corpses {
 		mz /= l;
 		if (upward) {
 			// rotationZYX(z, 0, x) * (0, -1, 0) = (cos x sin z, -cos x cos z, -sin x)
-			return new float[] {(float) Math.asin(Mth.clamp(-mz, -1, 1)), (float) Math.atan2(mx, -my)};
+			return new float[] {(float) Math.asin(Math.clamp(-mz, -1, 1)), (float) Math.atan2(mx, -my)};
 		}
 		// rotationZYX(z, 0, x) * (0, 1, 0) = (-cos x sin z, cos x cos z, sin x)
-		return new float[] {(float) Math.asin(Mth.clamp(mz, -1, 1)), (float) Math.atan2(-mx, my)};
+		return new float[] {(float) Math.asin(Math.clamp(mz, -1, 1)), (float) Math.atan2(-mx, my)};
 	}
 
 	/** Places and turns the model to match the torso (called right after the renderer's own turn, which is none here). */

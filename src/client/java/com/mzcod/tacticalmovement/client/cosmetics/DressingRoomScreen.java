@@ -156,7 +156,7 @@ public final class DressingRoomScreen extends Screen {
 			button.active = !slot.equals(tab);
 			addRenderableWidget(button);
 		}
-		scroll = Mth.clamp(scroll, 0, Math.max(0, shelf().size() - rows()));
+		scroll = Math.clamp(scroll, 0, Math.max(0, shelf().size() - rows()));
 
 		// what can be done with the picked one
 		RoomData.Entry e = picked == null ? null : entry(picked);
@@ -247,7 +247,7 @@ public final class DressingRoomScreen extends Screen {
 
 		private float size() {
 			// (Muscles goes all the way down: 0 is a lean build, not "no body")
-			return kind == MUSCLE ? Mth.clamp((float) value, 0.0F, 1.0F) : Math.max(MIN_SIZE, (float) value);
+			return kind == MUSCLE ? Math.clamp((float) value, 0.0F, 1.0F) : Math.max(MIN_SIZE, (float) value);
 		}
 
 		@Override
@@ -359,11 +359,11 @@ public final class DressingRoomScreen extends Screen {
 	// ------------------------------------------------------------------------------------------------------------ drawing
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor g) {
 		int split = split();
 		g.fill(8, 24, split - 4, height - 32, PANEL);
 		g.fill(split + 4, listTop() - 2, width - 8, height - 32, PANEL);
-		super.extractRenderState(g, mouseX, mouseY, partialTick);
+		super.extractRenderState(g);
 		g.text(font, title, 10, 10, WHITE);
 		String money = data.money() == null ? "" : "Your money: " + data.money();
 		g.text(font, money, width - 8 - font.width(money), 10, GOLD);
@@ -387,7 +387,8 @@ public final class DressingRoomScreen extends Screen {
 		for (int i = 0; i < rows() && scroll + i < shelf.size(); i++) {
 			RoomData.Entry e = shelf.get(scroll + i);
 			int y = listTop() + i * ROW;
-			boolean over = mouseX >= left && mouseX < right && mouseY >= y && mouseY < y + ROW - 2;
+			int mx = g.mouseX(), my = g.mouseY();
+			boolean over = mx >= left && mx < right && my >= y && my < y + ROW - 2;
 			if (e.id().equals(picked)) {
 				g.fill(left, y, right, y + ROW - 2, ROW_PICKED);
 			} else if (over) {
@@ -521,8 +522,8 @@ public final class DressingRoomScreen extends Screen {
 		// the whole body, until zoomed: then closer on the part being chosen for
 		int size = Math.max(1, (int) (Math.min((y1 - y0 - 20) / TALL, (x1 - x0 - 4) / WIDE) * zoom));
 		blocksPerPixel = 1.0F / size;
-		float towards = Mth.clamp((zoom - 1.0F) / 1.2F, 0.0F, 1.0F);
-		float middle = Mth.clamp(Mth.lerp(towards, MIDDLE, part()) + (zoom > 1.0F ? lift : 0.0F), 0.1F, 1.95F);
+		float towards = Math.clamp((zoom - 1.0F) / 1.2F, 0.0F, 1.0F);
+		float middle = Math.clamp(Mth.lerp(towards, MIDDLE, part()) + (zoom > 1.0F ? lift : 0.0F), 0.1F, 1.95F);
 		Quaternionf tilt = new Quaternionf().rotateX(8.0F * Mth.DEG_TO_RAD);
 		Quaternionf upright = new Quaternionf().rotateZ(Mth.PI).mul(tilt);
 		g.entity(state, size, new Vector3f(0.0F, middle, 0.0F), upright, tilt, x0, y0, x1, y1);
@@ -578,8 +579,8 @@ public final class DressingRoomScreen extends Screen {
 			turnedAt = System.nanoTime();
 			if (zoom > 1.0F) {
 				// the figure follows the mouse; kept to what the view can show, so it answers at once on the way back
-				float towards = Mth.clamp((zoom - 1.0F) / 1.2F, 0.0F, 1.0F), middle = Mth.lerp(towards, MIDDLE, part());
-				lift = Mth.clamp(lift + (float) dy * blocksPerPixel, 0.1F - middle, 1.95F - middle);
+				float towards = Math.clamp((zoom - 1.0F) / 1.2F, 0.0F, 1.0F), middle = Mth.lerp(towards, MIDDLE, part());
+				lift = Math.clamp(lift + (float) dy * blocksPerPixel, 0.1F - middle, 1.95F - middle);
 			}
 			return true;
 		}
@@ -599,14 +600,14 @@ public final class DressingRoomScreen extends Screen {
 	@Override
 	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
 		if (overFigure(x, y)) {
-			zoom = Mth.clamp(zoom * (float) Math.pow(ZOOM_STEP, scrollY), ZOOM_OUT, ZOOM_IN);
+			zoom = Math.clamp(zoom * (float) Math.pow(ZOOM_STEP, scrollY), ZOOM_OUT, ZOOM_IN);
 			if (zoom <= 1.0F) {
 				lift = 0.0F;
 			}
 			return true;
 		}
 		if (x >= split()) {
-			scroll = Mth.clamp(scroll - (int) Math.signum(scrollY), 0, Math.max(0, shelf().size() - rows()));
+			scroll = Math.clamp(scroll - (int) Math.signum(scrollY), 0, Math.max(0, shelf().size() - rows()));
 			return true;
 		}
 		return super.mouseScrolled(x, y, scrollX, scrollY);

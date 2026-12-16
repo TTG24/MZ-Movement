@@ -239,7 +239,8 @@ public final class BlockMarks {
 
 	/** What the block is made of, for how a mark on it looks: by the sound it makes. */
 	static String material(BlockState state) {
-		String sound = state.getSoundType().getBreakSound().location().getPath();
+		// (the block's sound set by name, "wood", "mud_bricks", ...: 26.4's block sounds are sound sets, not per-block sounds)
+		String sound = state.getSounds().map(key -> key.identifier().getPath()).orElse("");
 		if (has(sound, "bricks")) { // (mud bricks are bricks, not mud)
 			return "stone";
 		}

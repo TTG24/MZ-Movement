@@ -82,7 +82,7 @@ public final class TacticalAnimations {
 		}
 		divePose = false;
 
-		float b = Mth.clamp(blend, 0.0F, 1.0F);
+		float b = Math.clamp(blend, 0.0F, 1.0F);
 		if (b < 0.001F) {
 			// Fully upright: hand off cleanly to vanilla, only the standing sword
 			// slash is added on top.
@@ -93,7 +93,7 @@ public final class TacticalAnimations {
 			return;
 		}
 
-		applyProne(model, b, Mth.clamp(move, 0.0F, 1.0F), ageInTicks, mainArm, stance.isLowProfile());
+		applyProne(model, b, Math.clamp(move, 0.0F, 1.0F), ageInTicks, mainArm, stance.isLowProfile());
 		// Apply the standing sword swing on top of the get-up transition so the arm
 		// follows the slash as it rises from prone to standing.
 		if (stance == MovementStance.STANDING && holdingSword && swingAnimation > 0.0F) {
@@ -123,7 +123,7 @@ public final class TacticalAnimations {
 	// INWARD (across the body, swing=1), similar to the prone swing but in the standing frame.
 	// swingAnimation runs 0->1->0, so the sweep is one-directional per swing.
 	private static void applySwordSwing(PlayerModel model, HumanoidArm mainArm, float swingAnimation) {
-		float swing = Mth.clamp(swingAnimation, 0.0F, 1.0F);
+		float swing = Math.clamp(swingAnimation, 0.0F, 1.0F);
 		var swordArm = model.getArm(mainArm);
 		int side = mainArm == HumanoidArm.RIGHT ? 1 : -1;
 		float amp = TacticalPoseDebug.standingSwordSwingAmp;
@@ -162,7 +162,7 @@ public final class TacticalAnimations {
 		if (virtLastNanos != 0L && now - virtLastNanos < 2_000_000L) {
 			return virtLastOut;
 		}
-		float dt = Mth.clamp((now - virtLastNanos) / 1.0E9F, 0.0F, 0.1F);
+		float dt = Math.clamp((now - virtLastNanos) / 1.0E9F, 0.0F, 0.1F);
 		virtLastNanos = now;
 		virtLastOut = slowSwingStep(real, dt);
 		return virtLastOut;
@@ -192,7 +192,7 @@ public final class TacticalAnimations {
 	// Swing envelope: 0 at both ends of the swing (arm at rest), eases up to 1 over the first
 	// ~sixth, holds, and eases back to 0 over the last ~sixth so the arm returns smoothly.
 	private static float swordEnvelope(float swing) {
-		float t = Mth.clamp(Mth.sin(swing * Mth.PI) * 2.0F, 0.0F, 1.0F);
+		float t = Math.clamp(Mth.sin(swing * Mth.PI) * 2.0F, 0.0F, 1.0F);
 		return t * t * (3.0F - 2.0F * t);
 	}
 
@@ -200,7 +200,7 @@ public final class TacticalAnimations {
 	// the held blade lies flat during the swing. Ramps in quickly, holds, ramps out. The sword is
 	// attached to the arm, so it rolls with it. Flip SWORD_TWIST's sign if the blade rolls the wrong way.
 	public static void applySwordTwist(PlayerModel model, HumanoidArm mainArm, float swingAnimation) {
-		float swing = Mth.clamp(swingAnimation, 0.0F, 1.0F);
+		float swing = Math.clamp(swingAnimation, 0.0F, 1.0F);
 		float env = swordEnvelope(swing);
 		int side = mainArm == HumanoidArm.RIGHT ? 1 : -1;
 		var arm = model.getArm(mainArm);
@@ -216,10 +216,10 @@ public final class TacticalAnimations {
 	//   exiting  (stance is standing)    -> getUp: push off, tuck leg, rise.
 	// The torso never lerps straight through the ground, and the head tracks the camera.
 	private static void applyProne(PlayerModel model, float blend, float move, float age, HumanoidArm mainArm, boolean entering) {
-		float eased = smooth(Mth.clamp(blend, 0.0F, 1.0F)); // 0 = standing, 1 = flat prone
+		float eased = smooth(Math.clamp(blend, 0.0F, 1.0F)); // 0 = standing, 1 = flat prone
 		float[][] s = snapshot(model);
-		float headYaw = Mth.clamp(s[HEAD][YR], -1.3F, 1.3F);
-		float headPitch = Mth.clamp(s[HEAD][XR], -1.2F, 1.2F);
+		float headYaw = Math.clamp(s[HEAD][YR], -1.3F, 1.3F);
+		float headPitch = Math.clamp(s[HEAD][XR], -1.2F, 1.2F);
 		if (eased > 0.999F) {
 			animatedProne(model, s, move, age, headYaw, headPitch);
 		} else if (entering) {

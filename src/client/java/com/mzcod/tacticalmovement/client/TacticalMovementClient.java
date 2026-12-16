@@ -23,7 +23,8 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.network.chat.Component;
@@ -275,8 +276,8 @@ public final class TacticalMovementClient implements ClientModInitializer {
 			textureRegistered = true;
 			NativeImage pixel = new NativeImage(1, 1, false);
 			pixel.setPixelABGR(0, 0, (255 << 24) | (55 << 16) | (80 << 8) | 70);
-			DynamicTexture texture = new DynamicTexture(() -> "tacticalmovement_uniform_arm", pixel);
-			client.getTextureManager().register(TacticalArmRender.UNIFORM_TEXTURE, texture);
+			TextureResources res = TextureResources.from2dImage(() -> "tacticalmovement_uniform_arm", pixel);
+			client.getTextureManager().registerProvider(TacticalArmRender.UNIFORM_TEXTURE, new ExternalTextureProvider(res));
 		}
 
 		// Sprinting waits for the get-up out of a crouch or prone to finish (the stance itself is already STANDING).
@@ -885,6 +886,8 @@ public final class TacticalMovementClient implements ClientModInitializer {
 				.then(ClientCommands.literal("crawl").then(ClientCommands.literal("preset").executes(TacticalMovementClient::cmdCrawlPreset)).then(ClientCommands.literal("none").executes(TacticalMovementClient::cmdCrawlNone)))
 				.then(ClientCommands.literal("crawlspeed").then(ClientCommands.argument("value", FloatArgumentType.floatArg()).executes(TacticalMovementClient::cmdCrawlSpeed)))
 				.then(ClientCommands.literal("crawldump").executes(TacticalMovementClient::cmdCrawlDump))
+				.then(ClientCommands.literal("pronedump").executes(TacticalMovementClient::cmdProneDump))
+				.then(ClientCommands.literal("jumpdump").executes(TacticalMovementClient::cmdJumpDump))
 				.then(ClientCommands.literal("crawlset").then(ClientCommands.argument("part", StringArgumentType.word()).then(ClientCommands.argument("axis", IntegerArgumentType.integer(0, 2)).then(ClientCommands.argument("amp", FloatArgumentType.floatArg()).then(ClientCommands.argument("phase", FloatArgumentType.floatArg()).executes(TacticalMovementClient::cmdCrawlSet))))))
 				// ---- Custom poses (the old /tacticaldb /tdb, merged in here): the CustomPoses overlay on your own player ----
 				// p [name]: hold the pose; a [name]: play its animation; stop: cancel; tune [part <x> <y> <z>]: dump or live-edit
@@ -1329,5 +1332,78 @@ public final class TacticalMovementClient implements ClientModInitializer {
 				private static int cmdCrawlNone(CommandContext<FabricClientCommandSource> ctx) { TacticalPoseDebug.moveNone(); send(ctx, "crawl animation: OFF (no extra motion while moving)"); return 1; }
 				private static int cmdCrawlSpeed(CommandContext<FabricClientCommandSource> ctx) { TacticalPoseDebug.moveSpeed = FloatArgumentType.getFloat(ctx, "value"); send(ctx, "crawl speed = " + TacticalPoseDebug.moveSpeed); return 1; }
 				private static int cmdCrawlDump(CommandContext<FabricClientCommandSource> ctx) { send(ctx, TacticalPoseDebug.dumpCrawl()); return 1; }
+
+				// ---- debug dumps: the live state behind the prone pose and the jump / air animation ----
+				private static String f2(float v) { return String.format(java.util.Locale.ROOT, "%.2f", v); }
+
+				private static String partDump(net.minecraft.client.model.geom.ModelPart p, String name) {
+					return "\n  " + name + " x=" + f2(p.x) + " y=" + f2(p.y) + " z=" + f2(p.z)
+						+ " xRot=" + f2(p.xRot) + " yRot=" + f2(p.yRot) + " zRot=" + f2(p.zRot);
+				}
+
+				private static int cmdProneDump(CommandContext<FabricClientCommandSource> ctx) {
+					var player = Minecraft.getInstance().player;
+					if (player == null) {
+						send(ctx, "no player");
+						return 1;
+					}
+					StringBuilder sb = new StringBuilder("prone dump:");
+					if (player instanceof com.mzcod.tacticalmovement.movement.MovementStateAccess m) {
+						sb.append("\n  stance=").append(m.tacticalMovement$getStance())
+							.append(" proneBlend=").append(f2(m.tacticalMovement$getProneBlend()))
+							.append(" crouchBlend=").append(f2(m.tacticalMovement$getCrouchBlend()))
+							.append(" horizSpeed=").append(f2((float) Math.sqrt(player.getDeltaMovement().x * player.getDeltaMovement().x
+								+ player.getDeltaMovement().z * player.getDeltaMovement().z)))
+							.append(" diveTicks=").append(m.tacticalMovement$getDiveTicks());
+					}
+					sb.append("\n  poseEditor=").append(TacticalPoseDebug.enabled)
+						.append(" onGround=").append(player.onGround())
+						.append(" pose=").append(player.getPose())
+						.append(" isCrouching=").append(player.isCrouching());
+					var md = com.mzcod.tacticalmovement.client.animation.TacticalModelCapture.localModel;
+					if (md == null) {
+						sb.append("\n  (no local model captured yet)");
+					} else {
+						sb.append(partDump(md.body, "body"))
+							.append(partDump(md.head, "head"))
+							.append(partDump(md.rightArm, "rArm"))
+							.append(partDump(md.leftArm, "lArm"))
+							.append(partDump(md.rightLeg, "rLeg"))
+							.append(partDump(md.leftLeg, "lLeg"));
+						if (md.rightArm.hasChild("right_forearm")) {
+							sb.append(partDump(md.rightArm.getChild("right_forearm"), "rFore"));
+						}
+						if (md.leftArm.hasChild("left_forearm")) {
+							sb.append(partDump(md.leftArm.getChild("left_forearm"), "lFore"));
+						}
+						if (md.rightLeg.hasChild("right_shin")) {
+							sb.append(partDump(md.rightLeg.getChild("right_shin"), "rShin"));
+						}
+						if (md.leftLeg.hasChild("left_shin")) {
+							sb.append(partDump(md.leftLeg.getChild("left_shin"), "lShin"));
+						}
+					}
+					send(ctx, sb.toString());
+					return 1;
+				}
+
+				private static int cmdJumpDump(CommandContext<FabricClientCommandSource> ctx) {
+					var player = Minecraft.getInstance().player;
+					if (player == null) {
+						send(ctx, "no player");
+						return 1;
+					}
+					StringBuilder sb = new StringBuilder("jump dump:");
+					sb.append("\n  onGround=").append(player.onGround())
+						.append(" vy=").append(f2((float) player.getDeltaMovement().y))
+						.append(" walkPos=").append(f2(player.walkAnimation.position()))
+						.append(" walkSpeed=").append(f2(player.walkAnimation.speed()))
+						.append(" pose=").append(player.getPose())
+						.append(" sprinting=").append(player.isSprinting());
+					sb.append("\n").append(com.mzcod.tacticalmovement.client.animation.MaleJump.dump(player.getId()));
+					sb.append("\n").append(com.mzcod.tacticalmovement.client.animation.FigureJump.dump(player.getId()));
+					send(ctx, sb.toString());
+					return 1;
+				}
 				private static int cmdCrawlSet(CommandContext<FabricClientCommandSource> ctx) { String part = StringArgumentType.getString(ctx, "part"); int axis = IntegerArgumentType.getInteger(ctx, "axis"); float amp = FloatArgumentType.getFloat(ctx, "amp"); float phase = FloatArgumentType.getFloat(ctx, "phase"); int i = TacticalPoseDebug.findPart(part); if (i < 0) { send(ctx, "unknown part " + part + " (parts: " + String.join("|", TacticalPoseDebug.PARTS) + ")"); return 1; } TacticalPoseDebug.moveAmp[i] = amp; TacticalPoseDebug.moveAxis[i] = axis; TacticalPoseDebug.movePhase[i] = phase; send(ctx, "crawl " + part + " axis=" + axis + " amp=" + amp + " phase=" + phase); return 1; }
 }

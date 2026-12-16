@@ -18,9 +18,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 // point, the mixin applied first runs first.
 @Mixin(value = FogRenderer.class, priority = 950)
 public abstract class FogRendererSmokeMixin {
+	// (26.4: setupFog gained a shouldCreateBossFog flag)
 	@Inject(method = "setupFog", at = @At("RETURN"))
 	private void tacticalMovement$smokeFog(Camera camera, int renderDistanceInChunks, DeltaTracker deltaTracker,
-		float darkenWorldAmount, ClientLevel level, CallbackInfoReturnable<FogData> cir) {
+		float darkenWorldAmount, ClientLevel level, boolean shouldCreateBossFog, CallbackInfoReturnable<FogData> cir) {
 		SmokeFog.intoGameFog(cir.getReturnValue(), camera, level);
 	}
 }

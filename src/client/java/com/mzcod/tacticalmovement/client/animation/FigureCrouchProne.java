@@ -108,23 +108,23 @@ public final class FigureCrouchProne {
 		if (stance == MovementStance.DOWNED || stance == MovementStance.DIVING) {
 			return;
 		}
-		float pb = Mth.clamp(t.tacticalMovement$getProneBlend(), 0.0F, 1.0F);
-		float cb = Mth.clamp(t.tacticalMovement$getCrouchBlend(), 0.0F, 1.0F);
+		float pb = Math.clamp(t.tacticalMovement$getProneBlend(), 0.0F, 1.0F);
+		float cb = Math.clamp(t.tacticalMovement$getCrouchBlend(), 0.0F, 1.0F);
 		boolean armsFree = !GunAnim.posed(state);
 
 		// prone: the mod's prone pose is drawn while PRONE or fading out (the crouch path also builds it under a crouch)
 		// (crouching out of prone, the prone pose is only the crouch blend's start point: fade with it)
 		float pw = pb * pb * (stance == MovementStance.CROUCHING ? 1.0F - cb : 1.0F);
 		if (pw > 0.001F) {
-			prone(state, model, pw,Mth.clamp(t.tacticalMovement$getProneMove(), 0.0F, 1.0F));
+			prone(state, model, pw,Math.clamp(t.tacticalMovement$getProneMove(), 0.0F, 1.0F));
 		}
 		// the tactical crouch (also while it fades back to standing)
 		if (cb > 0.001F && stance != MovementStance.PRONE && !state.isVisuallySwimming) {
 			float w = cb * cb * (3.0F - 2.0F * cb);
-			crouch(state, model, w, Mth.clamp(t.tacticalMovement$getCrouchMove(), 0.0F, 1.0F), armsFree);
+			crouch(state, model, w, Math.clamp(t.tacticalMovement$getCrouchMove(), 0.0F, 1.0F), armsFree);
 		}
 		// vanilla sneaking, only while plainly standing
-		float sn = Mth.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
+		float sn = Math.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
 		if (stance == MovementStance.STANDING && sn > 0.001F && pb < 0.001F && cb < 0.001F && !state.isVisuallySwimming && !state.isInWater) {
 			sneak(state, model, sn * sn * (3.0F - 2.0F * sn), armsFree);
 		}
@@ -182,8 +182,8 @@ public final class FigureCrouchProne {
 		if (drop > 0.01F) {
 			float a0 = -lowLeg.xRot, k0 = lowShin.xRot;
 			float foot = Mth.cos(a0) + Mth.cos(a0 - k0); // in leg lengths below the hip
-			float a = (float) Math.acos(Mth.clamp(Mth.cos(a0) + drop / LEG, -1.0F, 1.0F));
-			float b = -(float) Math.acos(Mth.clamp(foot - Mth.cos(a), -1.0F, 1.0F)); // shin angle, foot behind the knee
+			float a = (float) Math.acos(Math.clamp(Mth.cos(a0) + drop / LEG, -1.0F, 1.0F));
+			float b = -(float) Math.acos(Math.clamp(foot - Mth.cos(a), -1.0F, 1.0F)); // shin angle, foot behind the knee
 			float bend = a - b;
 			if (bend == bend && a == a) {
 				lowLeg.xRot = -a;

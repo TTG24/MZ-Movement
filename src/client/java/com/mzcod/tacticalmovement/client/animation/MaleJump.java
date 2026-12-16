@@ -84,6 +84,17 @@ public final class MaleJump {
 	private MaleJump() {
 	}
 
+	/** Debug: this entity's jump state slots (/tacticaledbg jumpdump). */
+	public static String dump(int id) {
+		double[] s = STATE.get(id);
+		if (s == null) {
+			return "  male jump: (no state yet)";
+		}
+		return String.format(java.util.Locale.ROOT,
+			"  male jump: W_AIR=%.2f AIR_T=%.2f LAND_T=%.2f IMPACT=%.2f MIN_VY=%.2f JUMPED=%.0f GATE=%.2f",
+			s[W_AIR], s[AIR_T], s[LAND_T], s[IMPACT], s[MIN_VY], s[JUMPED], s[GATE]);
+	}
+
 	/** Layers the jump / landing on the posed model of a male figure player (the caller checked it is one). */
 	static void apply(AvatarRenderState state, TacticalRenderStateAccess t, PlayerModel md) {
 		Minecraft mc = Minecraft.getInstance();
@@ -124,7 +135,7 @@ public final class MaleJump {
 			} else {
 				if (s[AIR_T] > minAir) {
 					s[LAND_T] = 0.0;
-					s[IMPACT] = Mth.clamp((-s[MIN_VY] - softFall) / (hardFall - softFall), 0.3, 1.0);
+					s[IMPACT] = Math.clamp((-s[MIN_VY] - softFall) / (hardFall - softFall), 0.3, 1.0);
 				}
 				s[AIR_T] = 0.0;
 				s[LAND_T] += dt;
@@ -142,8 +153,8 @@ public final class MaleJump {
 			s[GATE] = 0.0;
 			return;
 		}
-		float other = Mth.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()), 0.0F, 1.0F);
-		float sn = Mth.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
+		float other = Math.clamp(Math.max(t.tacticalMovement$getCrouchBlend(), t.tacticalMovement$getProneBlend()), 0.0F, 1.0F);
+		float sn = Math.clamp(t.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
 		float gate = (float) s[GATE] * (1.0F - other) * (1.0F - sn);
 		if (gate <= 0.001F) {
 			return;
@@ -158,8 +169,13 @@ public final class MaleJump {
 		wa = wa * wa * (3.0F - 2.0F * wa) * gate;
 		if (wa > 0.001F) {
 			boolean rightLeads = state.mainArm == HumanoidArm.LEFT; // the off-hand leg leads
+			// A walk / sprint jump keeps the gait swinging in the air: the thighs stay on the gait cycle and the
+			// air pose rides on top as knee lift, leg spread and an arm lift. Only a standing jump (walk speed
+			// near zero) freezes into the full static air pose.
+			float moving = Math.clamp((state.walkAnimationSpeed - 0.1F) / 0.5F, 0.0F, 1.0F);
+			float hold = 1.0F - moving; // the static pose's share
 			// the push off: legs straight and back, torso driving forward, arms still behind, for the first moments
-			float push = s[JUMPED] > 0.5 && vy > 0.0F ? 1.0F - Mth.clamp((float) s[AIR_T] / pushTime, 0.0F, 1.0F) : 0.0F;
+			float push = s[JUMPED] > 0.5 && vy > 0.0F ? 1.0F - Math.clamp((float) s[AIR_T] / pushTime, 0.0F, 1.0F) : 0.0F;
 			float rT = rightLeads ? leadThigh : trailThigh, rK = rightLeads ? leadKnee : trailKnee;
 			float lT = rightLeads ? trailThigh : leadThigh, lK = rightLeads ? trailKnee : leadKnee;
 			rT = Mth.lerp(push, rT, pushThigh);
@@ -167,24 +183,26 @@ public final class MaleJump {
 			rK = Mth.lerp(push, rK, 0.0F);
 			lK = Mth.lerp(push, lK, 0.0F);
 			float spread = airSpread * (1.0F - push);
-			md.rightLeg.xRot = Mth.lerp(wa, md.rightLeg.xRot, rT);
-			md.leftLeg.xRot = Mth.lerp(wa, md.leftLeg.xRot, lT);
-			md.rightLeg.zRot = Mth.lerp(wa, md.rightLeg.zRot, spread);
-			md.leftLeg.zRot = Mth.lerp(wa, md.leftLeg.zRot, -spread);
-			shinR.xRot = Mth.lerp(wa, shinR.xRot, rK);
-			shinL.xRot = Mth.lerp(wa, shinL.xRot, lK);
+			md.rightLeg.xRot = Mth.lerp(wa * hold, md.rightLeg.xRot, rT);
+			md.leftLeg.xRot = Mth.lerp(wa * hold, md.leftLeg.xRot, lT);
+			md.rightLeg.zRot += spread * wa;
+			md.leftLeg.zRot -= spread * wa;
+			// the knees come up in the air on top of whatever bend the gait gave them
+			shinR.xRot += wa * rK;
+			shinL.xRot += wa * lK;
 			// torso forward over the legs while pushing off
 			lean(md, pushLean * push * wa);
-			// arms swing from behind (push) up and forward (air)
+			// arms swing from behind (push) up and forward (air): the static pose for a standing jump, a
+			// forward / outward lift on top of the swinging gait for a walk / sprint jump
 			float armX = Mth.lerp(push, airArmFwd, pushArm);
 			float armZ = airArmOut * (1.0F - 0.6F * push);
 			if (rightFree) {
-				md.rightArm.xRot = Mth.lerp(wa, md.rightArm.xRot, armX);
-				md.rightArm.zRot = Mth.lerp(wa, md.rightArm.zRot, armZ);
+				md.rightArm.xRot = Mth.lerp(wa * hold, md.rightArm.xRot, armX) + wa * moving * airArmFwd * 0.6F;
+				md.rightArm.zRot = Mth.lerp(wa * hold, md.rightArm.zRot, armZ) + wa * moving * airArmOut * 0.6F;
 			}
 			if (leftFree) {
-				md.leftArm.xRot = Mth.lerp(wa, md.leftArm.xRot, armX);
-				md.leftArm.zRot = Mth.lerp(wa, md.leftArm.zRot, -armZ);
+				md.leftArm.xRot = Mth.lerp(wa * hold, md.leftArm.xRot, armX) + wa * moving * airArmFwd * 0.6F;
+				md.leftArm.zRot = Mth.lerp(wa * hold, md.leftArm.zRot, -armZ) - wa * moving * airArmOut * 0.6F;
 			}
 		}
 
@@ -198,7 +216,7 @@ public final class MaleJump {
 				float u = lt / landPeak;
 				env = u * (2.0F - u); // a fast, firm drop into the dip
 			} else {
-				float u = Mth.clamp((lt - landPeak) / (dur - landPeak), 0.0F, 1.0F);
+				float u = Math.clamp((lt - landPeak) / (dur - landPeak), 0.0F, 1.0F);
 				env = 1.0F - u * u * (3.0F - 2.0F * u);
 			}
 			float k = env * imp * gate;
@@ -210,7 +228,7 @@ public final class MaleJump {
 				shinR.xRot += 2.0F * a;
 				shinL.xRot += 2.0F * a;
 				float after = Math.max(foot(md.rightLeg, shinR.xRot), foot(md.leftLeg, shinL.xRot));
-				float drop = Mth.clamp(before - after, 0.0F, maxDip);
+				float drop = Math.clamp(before - after, 0.0F, maxDip);
 				md.body.y += drop;
 				md.head.y += drop;
 				md.rightArm.y += drop;

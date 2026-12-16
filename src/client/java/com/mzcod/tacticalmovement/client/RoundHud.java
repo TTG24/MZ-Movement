@@ -77,7 +77,7 @@ public final class RoundHud {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("round"), HudSway.wrap(RoundHud::render));
 	}
 
-	private static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+	private static void render(GuiGraphicsExtractor g) {
 		if (round <= 0) {
 			return;
 		}
@@ -118,10 +118,10 @@ public final class RoundHud {
 
 		// The new round: the tally fades back in with the new mark white, which turns red (after the intro, if any)
 		float age = since - (intro ? INTRO_HOLD + INTRO_MOVE : 0);
-		float fresh = ended ? 0 : introPhase ? 1 : Mth.clamp(1 - (age - WHITE_TIME * 0.5F) / (WHITE_TIME * 0.5F), 0, 1);
+		float fresh = ended ? 0 : introPhase ? 1 : Math.clamp(1 - (age - WHITE_TIME * 0.5F) / (WHITE_TIME * 0.5F), 0, 1);
 		int alpha = introPhase ? (since < 0.4F ? Math.round(255 * since / 0.4F) : 255)
-			: ended ? Math.round(255 * Mth.clamp(1 - (since - BLINK_TIME) / FADE_OUT, 0, 1))
-			: intro ? 255 : Math.round(255 * Mth.clamp(since / RETURN_FADE, 0, 1));
+			: ended ? Math.round(255 * Math.clamp(1 - (since - BLINK_TIME) / FADE_OUT, 0, 1))
+			: intro ? 255 : Math.round(255 * Math.clamp(since / RETURN_FADE, 0, 1));
 		// the chat open over the corner (ChatFeed's cards): out of their way
 		alpha = Math.round(alpha * (1 - ChatFeed.openAmount()));
 		if (alpha <= 2) {
@@ -201,7 +201,7 @@ public final class RoundHud {
 	}
 
 	private static float ease(float t) {
-		t = Mth.clamp(t, 0, 1);
+		t = Math.clamp(t, 0, 1);
 		return t * t * (3 - 2 * t);
 	}
 
@@ -225,7 +225,7 @@ public final class RoundHud {
 	}
 
 	private static int mix(int a, int b, float t) {
-		t = Mth.clamp(t, 0, 1);
+		t = Math.clamp(t, 0, 1);
 		int r = Math.round(Mth.lerp(t, (a >> 16) & 0xFF, (b >> 16) & 0xFF));
 		int gr = Math.round(Mth.lerp(t, (a >> 8) & 0xFF, (b >> 8) & 0xFF));
 		int bl = Math.round(Mth.lerp(t, a & 0xFF, b & 0xFF));

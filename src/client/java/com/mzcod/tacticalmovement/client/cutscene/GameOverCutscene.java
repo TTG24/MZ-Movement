@@ -112,7 +112,7 @@ public final class GameOverCutscene {
 	}
 
 	private static void inHead(SoundEvent sound, float volume, float pitch) {
-		var instance = net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(sound, pitch, volume);
+		var instance = net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(sound), pitch, volume);
 		HEAD_SOUNDS.add(instance);
 		Minecraft.getInstance().getSoundManager().play(instance);
 	}
@@ -226,7 +226,7 @@ public final class GameOverCutscene {
 			double yr = Math.toRadians(Mth.rotLerp(pt, yawOld, yaw));
 			Vec3 up = new Vec3(0, 1, 0), fwd = new Vec3(-Math.sin(yr), 0, Math.cos(yr));
 			Vec3 right = fwd.cross(up).normalize();
-			float k = Mth.clamp(Mth.lerp(pt, kneelOld, kneel), 0, 1);
+			float k = Math.clamp(Mth.lerp(pt, kneelOld, kneel), 0, 1);
 			float t = age + pt;
 			float ww = Mth.lerp(pt, walkWOld, walkW) * (1 - k), sw = Mth.lerp(pt, sprintWOld, sprintW) * (1 - k);
 			float idle = (1 - Math.max(ww, sw)) * (1 - k);
@@ -794,7 +794,7 @@ public final class GameOverCutscene {
 				// Running for it, away from where they come from (it comes from behind, faster than you)
 				crawlDir = new Vec3(-awayX, 0, -awayZ);
 				crawlSide = new Vec3(awayZ, 0, -awayX); // the body's right, face down heading that way
-				flyDist = Mth.clamp(flyRoom(-awayX, -awayZ) - 2.6, 0.8, 6.0); // how far you get before a wall
+				flyDist = Math.clamp(flyRoom(-awayX, -awayZ) - 2.6, 0.8, 6.0); // how far you get before a wall
 				look = lookOld = new Vec3(sx - awayX * 8, sy + 1.3, sz - awayZ * 8);
 				eyeHeight = eyeHeightOld = 1.55;
 				fallFrom = null;
@@ -1012,7 +1012,7 @@ public final class GameOverCutscene {
 		if (age >= sceneLength) {
 			if (age == sceneLength) {
 				// Not cut off with the cutscene: it rings out past the end of the screen
-				Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(GAME_OVER, 1.0F, 1.0F));
+				Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(GAME_OVER), 1.0F, 1.0F));
 			}
 			return;
 		}
@@ -1099,18 +1099,18 @@ public final class GameOverCutscene {
 			Vec3 dir = steer(w, dx / dist, dz / dist, dist);
 			float travelYaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
 			// Facing the way it walks; turning to what it wants as it gets there
-			float there = (float) Mth.clamp((dist - 0.45) / 0.7, 0, 1);
+			float there = (float) Math.clamp((dist - 0.45) / 0.7, 0, 1);
 			bodyWant = lookYaw + Mth.wrapDegrees(travelYaw - lookYaw) * there;
 			// It turns before it sets off (a big turn: on the spot first), stands up first if it was down, speeds up and
 			// slows down as it gets there
 			float err = Math.abs(Mth.wrapDegrees(travelYaw - w.yaw));
-			double want = w.speed * Mth.clamp(1 - (err - 30) / 60.0, 0, 1);
+			double want = w.speed * Math.clamp(1 - (err - 30) / 60.0, 0, 1);
 			if (w.kneel > 0.35F) {
 				want = 0;
 			}
 			want = Math.min(want, Math.max(0.025, (dist - 0.2) * 0.3));
 			double accel = Math.max(0.006, w.speed * 0.12);
-			w.cur += Mth.clamp(want - w.cur, -accel * 2, accel);
+			w.cur += Math.clamp(want - w.cur, -accel * 2, accel);
 			double step = Math.min(dist, Math.max(0, w.cur));
 			w.x += dir.x * step;
 			w.z += dir.z * step;
@@ -1133,11 +1133,11 @@ public final class GameOverCutscene {
 		w.yawOld = w.yaw;
 		// It turns at a natural rate (faster when it is running), not snapping round
 		float turnMax = 9 + 14 * w.sprintW;
-		w.yaw = w.yawOld + Mth.clamp(Mth.wrapDegrees(bodyWant - w.yawOld), -turnMax, turnMax);
+		w.yaw = w.yawOld + Math.clamp(Mth.wrapDegrees(bodyWant - w.yawOld), -turnMax, turnMax);
 		float turned = Math.abs(Mth.wrapDegrees(w.yaw - w.yawOld));
 		// The head looks at what it wants (as far as a neck turns), the body following
 		w.headTurnOld = w.headTurn;
-		w.headTurn += (Mth.clamp(Mth.wrapDegrees(lookYaw - w.yaw), -65, 65) - w.headTurn) * 0.3F;
+		w.headTurn += (Math.clamp(Mth.wrapDegrees(lookYaw - w.yaw), -65, 65) - w.headTurn) * 0.3F;
 		float yaw = w.yaw + w.headTurn;
 		w.walkedOld = w.walked;
 		double mx = w.x - w.lastX, mz = w.z - w.lastZ;
@@ -1151,7 +1151,7 @@ public final class GameOverCutscene {
 		}
 		w.walkWOld = w.walkW;
 		w.sprintWOld = w.sprintW;
-		float wantWalk = (float) Mth.clamp((w.pace - 0.004) / 0.025, 0, 1), wantSprint = (float) Mth.clamp((w.pace - 0.12) / 0.22, 0, 1);
+		float wantWalk = (float) Math.clamp((w.pace - 0.004) / 0.025, 0, 1), wantSprint = (float) Math.clamp((w.pace - 0.12) / 0.22, 0, 1);
 		if (turned > 1.5F && w.kneel < 0.3F) {
 			// Turning on the spot it steps round (its feet move), not spinning on them
 			wantWalk = Math.max(wantWalk, Math.min(1.0F, turned / 10.0F) * 0.55F);
@@ -1163,7 +1163,7 @@ public final class GameOverCutscene {
 		w.armUse += ((w.armCalled ? 1.0F : 0.0F) - w.armUse) * 0.18F;
 		w.armCalled = false;
 		w.zombie.moveOrInterpolateTo(new Vec3(w.x, w.y, w.z), w.yaw, w.headPitch);
-		w.zombie.lerpHeadTo(yaw + w.headJitter, 2);
+		w.zombie.lerpHeadTo(yaw + w.headJitter); // (26.4 lerps the head over 3 ticks; it used to take 2)
 		w.zombie.yBodyRot = w.yaw;
 		w.lean += (w.leanTarget - w.lean) * w.leanRate;
 		if (inBody && bodyId != Integer.MIN_VALUE && !headOff) {
@@ -1392,7 +1392,7 @@ public final class GameOverCutscene {
 		int since = age - Math.max(hitTick, 0);
 		boolean biting = since >= 26 && main.kneel > 0.75F;
 		if (!biting) {
-			float in = Mth.clamp((since - 8) / 18.0F, 0, 1);
+			float in = Math.clamp((since - 8) / 18.0F, 0, 1);
 			main.leanTarget = 10 + 30 * in;
 			main.leanRate = 0.15F;
 			main.headPitch = 10 + 15 * in;
@@ -1448,7 +1448,7 @@ public final class GameOverCutscene {
 		if (hitTick < 0) {
 			biteStart = -1;
 			// Running flat out (head bobbing, swaying with each stride), glancing back once: it is right behind you, faster
-			double ran = Math.min(flyDist, Math.max(0, age - 4) * 0.16 * Mth.clamp(age / 8.0, 0.3, 1.0));
+			double ran = Math.min(flyDist, Math.max(0, age - 4) * 0.16 * Math.clamp(age / 8.0, 0.3, 1.0));
 			camDX = crawlDir.x * ran;
 			camDZ = crawlDir.z * ran;
 			double px = sx + camDX, pz = sz + camDZ;
@@ -1457,7 +1457,10 @@ public final class GameOverCutscene {
 			eyeHeight = 1.55 + (stuck ? 0 : Math.abs(stride) * 0.07 - 0.035);
 			rollTarget = (float) (stuck ? 0 : stride * 4.5);
 			if (!stuck && age % 5 == 0) {
-				level.playLocalSound(px, sy, pz, SoundEvents.STONE_STEP, SoundSource.PLAYERS, 0.35F, 0.9F + RANDOM.nextFloat() * 0.2F, false);
+				var step = SoundEvents.STONE.stepSound();
+				if (step.isPresent()) {
+					level.playLocalSound(px, sy, pz, step.get().value(), SoundSource.PLAYERS, 0.35F, 0.9F + RANDOM.nextFloat() * 0.2F, false);
+				}
 			}
 			Vec3 eyesNow = new Vec3(px, sy + eyeHeight, pz);
 			boolean glanceBack = age >= 22 && age < 36;
@@ -1742,7 +1745,7 @@ public final class GameOverCutscene {
 		double rx = -awayZ, rz = awayX;
 		Vec3 face = main.face(1.0F);
 		if (!onYou && dodgeEnd < 0) {
-			float in = Mth.clamp((since - 6) / 16.0F, 0, 1);
+			float in = Math.clamp((since - 6) / 16.0F, 0, 1);
 			main.leanTarget = 10 + 30 * in;
 			main.leanRate = 0.15F;
 			main.headPitch = 10 + 15 * in;
@@ -1835,7 +1838,7 @@ public final class GameOverCutscene {
 			}
 			if (age >= HEAD_PULL && !headOff) {
 				// Slowly up and away from the neck: the whole body comes with it, straining
-				double u = Mth.clamp((age - HEAD_PULL) / (double) (RIP_HEAD - HEAD_PULL), 0, 1);
+				double u = Math.clamp((age - HEAD_PULL) / (double) (RIP_HEAD - HEAD_PULL), 0, 1);
 				Vec3 h = main.hands();
 				Vec3 to = head.add(up.scale(0.15 + u * 0.35)).lerp(h, 0.3);
 				double j = (RANDOM.nextDouble() - 0.5) * 0.06 * u;
@@ -1927,7 +1930,7 @@ public final class GameOverCutscene {
 			main.leanTarget = 26;
 			main.leanRate = 0.2F;
 			// Pulling: the arm drawn out and up, jerked about, harder and harder
-			double u = Mth.clamp((age - (rip - 40)) / 40.0, 0, 1);
+			double u = Math.clamp((age - (rip - 40)) / 40.0, 0, 1);
 			Vec3 h = main.hands();
 			double j = (RANDOM.nextDouble() - 0.5) * (0.05 + u * 0.15);
 			Vec3 to = h.add(out.scale(u * 0.35)).add(0, u * 0.2, 0);
@@ -2281,7 +2284,7 @@ public final class GameOverCutscene {
 	}
 
 	private static double smooth(double x) {
-		x = Mth.clamp(x, 0, 1);
+		x = Math.clamp(x, 0, 1);
 		return x * x * (3 - 2 * x);
 	}
 
@@ -2292,8 +2295,8 @@ public final class GameOverCutscene {
 	 */
 	private static BodyRig.Pose crawlPose(float pt) {
 		float t = age + pt;
-		double u = Mth.clamp((t - crawlStart) / crawlPeriod, 0, 1);
-		double reachU = Mth.clamp(u / 0.4, 0, 1), pullU = Mth.clamp((u - 0.4) / 0.6, 0, 1);
+		double u = Math.clamp((t - crawlStart) / crawlPeriod, 0, 1);
+		double reachU = Math.clamp(u / 0.4, 0, 1), pullU = Math.clamp((u - 0.4) / 0.6, 0, 1);
 		double pullArc = Math.sin(pullU * Math.PI);
 		double side = crawlRight ? 1 : -1;
 		float k = 1.0F - weak;
@@ -2441,7 +2444,7 @@ public final class GameOverCutscene {
 			double lh = Math.sqrt(lv.x * lv.x + lv.z * lv.z);
 			if (lh > 1.0E-3) {
 				double fwd = (lv.x * crawlDir.x + lv.z * crawlDir.z) / lh, sd = (lv.x * crawlSide.x + lv.z * crawlSide.z) / lh;
-				float target = (float) Mth.clamp((0.35 - fwd) / 1.1, 0, 1) * (kind == Kind.TACKLED ? 1 : 1 - weak);
+				float target = (float) Math.clamp((0.35 - fwd) / 1.1, 0, 1) * (kind == Kind.TACKLED ? 1 : 1 - weak);
 				if (target > 0.05F && Math.abs(sd) > 0.15) {
 					lookSide = sd > 0 ? 1 : -1;
 				}
@@ -2509,7 +2512,7 @@ public final class GameOverCutscene {
 			main.leanRate = 0.2F;
 			main.arms(-1.0F, 0.2F, -1.0F, 0.2F);
 			main.armIn += (0.3F - main.armIn) * 0.2F;
-			double tw = Mth.clamp((lt - 14) / 18.0, 0, 1);
+			double tw = Math.clamp((lt - 14) / 18.0, 0, 1);
 			Vec3 grip = main.hands().add(crawlSide.scale(tw * 0.35)).add(0, tw * 0.12, 0);
 			heldFoot = lt < 6 ? heldFoot.lerp(grip, 0.3) : grip;
 			crawlTick(false, 1.3F); // clawing at the ground, going nowhere
@@ -2566,7 +2569,7 @@ public final class GameOverCutscene {
 			main.leanTarget = 30;
 			main.arms(-1.05F, 0.2F, -1.05F, 0.2F);
 			main.armIn += (0.3F - main.armIn) * 0.2F;
-			double tw = Mth.clamp((at - 10) / 16.0, 0, 1);
+			double tw = Math.clamp((at - 10) / 16.0, 0, 1);
 			Vec3 behind = j.shoulderR.add(dir.scale(-0.3)).add(0, 0.45, 0);
 			Vec3 grip = main.hands().lerp(behind, tw);
 			heldHand = at < 5 ? heldHand.lerp(grip, 0.3) : grip;
@@ -2613,7 +2616,7 @@ public final class GameOverCutscene {
 		}
 		// Left there, bleeding out: reaching weakly with the one arm left, slower, then not at all
 		int d = age - leaveTick;
-		double p = Mth.clamp(d / (double) Math.max(1, sceneLength - 25 - leaveTick), 0, 1);
+		double p = Math.clamp(d / (double) Math.max(1, sceneLength - 25 - leaveTick), 0, 1);
 		weak = (float) Math.min(1.0, p * 1.2);
 		main.faceAt = main.goal.add(0, 1.5, 0);
 		main.leanTarget = 8;
@@ -2747,7 +2750,7 @@ public final class GameOverCutscene {
 			return;
 		}
 		int c = age - chokeStart;
-		double p = Mth.clamp(c / (double) CHOKE_LEN, 0, 1); // how far gone you are
+		double p = Math.clamp(c / (double) CHOKE_LEN, 0, 1); // how far gone you are
 		// Both hands round your throat: squeezing in waves (thumbs pressing in, leaning its weight down), trembling
 		float squeeze = (float) Math.max(0, Math.sin(age * 0.45));
 		float tremble = (float) Math.sin(age * 1.9) * 0.035F;
@@ -2788,7 +2791,7 @@ public final class GameOverCutscene {
 		if (p > 0.6) {
 			setGrey(true);
 		}
-		double sp = Mth.clamp((p - 0.4) / 0.6, 0, 1);
+		double sp = Math.clamp((p - 0.4) / 0.6, 0, 1);
 		staticTarget = (float) (sp * sp * 0.9) + (float) (sp * (RANDOM.nextFloat() - 0.5) * 0.12);
 		if (c % 34 == 10 && fight > 0.1) {
 			// Gagging, choking for air
@@ -2884,7 +2887,7 @@ public final class GameOverCutscene {
 		}
 		if (t < RIP) {
 			// Slowly up off your feet, drawn in toward its face, choking and kicking
-			double u = Mth.clamp(t / (double) LIFT, 0, 1);
+			double u = Math.clamp(t / (double) LIFT, 0, 1);
 			u = u * u * (3 - 2 * u);
 			eyeHeight = 1.62 + u * 0.6 + Math.sin(age * 0.9) * 0.012;
 			camDX = tx * u * 0.3;
@@ -2963,7 +2966,7 @@ public final class GameOverCutscene {
 		if (kind == Kind.LIFTED && grabTick >= 0) {
 			// Through the twist the fight goes out of you: the grip slips, then the arms drop
 			int t = age - grabTick;
-			float want = (float) Mth.clamp((t - TWIST - 8) / (double) (RIP - TWIST - 8), 0, 1);
+			float want = (float) Math.clamp((t - TWIST - 8) / (double) (RIP - TWIST - 8), 0, 1);
 			hangLimp += (want - hangLimp) * 0.15F;
 		}
 		hangKick += ((knockedOut ? 0.08F : 0.5F) * (1 - hangLimp) - hangKick) * 0.2F;
@@ -2995,7 +2998,7 @@ public final class GameOverCutscene {
 		double claw = Math.sin(t * 1.1) * 0.04 * kick;
 		Vec3 gripR = grip.add(right.scale(0.12 + claw)).add(0, Math.sin(t * 0.9) * 0.05 * kick, 0);
 		Vec3 gripL = grip.subtract(right.scale(0.12 - claw)).add(0, Math.cos(t * 0.9) * 0.05 * kick, 0);
-		double drop = Mth.clamp((limp - 0.45) / 0.55, 0, 1);
+		double drop = Math.clamp((limp - 0.45) / 0.55, 0, 1);
 		drop = drop * drop * (3 - 2 * drop);
 		Vec3 sideR = neck.add(right.scale(0.42)).subtract(0, 0.72, 0).add(front.scale(0.04));
 		Vec3 sideL = neck.subtract(right.scale(0.42)).subtract(0, 0.72, 0).add(front.scale(0.04));
@@ -3032,9 +3035,9 @@ public final class GameOverCutscene {
 	/** SLAMMED: up off your feet, raised high over its head, then brought down into the ground in front of it. */
 	private static void slam(int t, Vec3 eyes, Vec3 face, double tx, double tz, double dist) {
 		if (t < SLAM) {
-			double u = Mth.clamp(t / (double) OVERHEAD, 0, 1);
+			double u = Math.clamp(t / (double) OVERHEAD, 0, 1);
 			u = u * u * (3 - 2 * u);
-			double v = Mth.clamp((t - OVERHEAD) / (double) (HOLD - OVERHEAD), 0, 1);
+			double v = Math.clamp((t - OVERHEAD) / (double) (HOLD - OVERHEAD), 0, 1);
 			v = v * v * (3 - 2 * v);
 			// Up, drawn in, then hoisted right up over its head
 			// (Held up in front of it, not over it: from right above, a standing zombie looks like one lying on the ground)
@@ -3198,7 +3201,7 @@ public final class GameOverCutscene {
 			rollTarget = 25;
 			fallBody(mc, 0.0); // the throw itself carries you back (below)
 			// The body lands with its head ~1.8 behind its hips: only as far as that still fits before a wall
-			flyDist = Mth.clamp(flyRoom(-awayX, -awayZ) - 2.0, 0.0, 4.0);
+			flyDist = Math.clamp(flyRoom(-awayX, -awayZ) - 2.0, 0.0, 4.0);
 			return;
 		}
 		int t = age - hitTick;
@@ -3405,7 +3408,7 @@ public final class GameOverCutscene {
 					boolean down = main.kneel > 0.75F && since >= 10;
 					if (!down) {
 						// Getting down to you: bending in
-						float in = Mth.clamp(since / 12.0F, 0, 1);
+						float in = Math.clamp(since / 12.0F, 0, 1);
 						main.leanTarget = 15 + 30 * in;
 						main.leanRate = 0.15F;
 						main.headPitch = 10 + 20 * in;
@@ -3534,7 +3537,8 @@ public final class GameOverCutscene {
 			// Under it, real chewing and wet squishing, pitched way down (meat, not food)
 			level.playLocalSound(wound.x, wound.y, wound.z, SoundEvents.GENERIC_EAT.value(), SoundSource.HOSTILE, 0.6F, 0.8F + RANDOM.nextFloat() * 0.15F,
 				false);
-			level.playLocalSound(wound.x, wound.y, wound.z, RANDOM.nextBoolean() ? SoundEvents.SLIME_SQUISH : SoundEvents.SLIME_BLOCK_STEP,
+			level.playLocalSound(wound.x, wound.y, wound.z, RANDOM.nextBoolean() ? SoundEvents.SLIME_SQUISH
+				: SoundEvents.SLIME_BLOCK.stepSound().map(net.minecraft.core.Holder::value).orElse(SoundEvents.SLIME_SQUISH),
 				SoundSource.HOSTILE, 0.55F, 0.85F + RANDOM.nextFloat() * 0.2F, false);
 			if (splat && RANDOM.nextInt(3) == 0) {
 				fx(wound, FLESH_TEAR, 0.7F, 1.1F);
@@ -3644,8 +3648,8 @@ public final class GameOverCutscene {
 				// Watching your arms go, or the sprinter running at you, needs a wider turn
 				boolean wide = kind == Kind.DISMEMBERED || kind == Kind.AMBUSHED || kind == Kind.MISSED;
 				float turn = wide ? 80.0F : 45.0F;
-				yaw = baseYaw + Mth.clamp(Mth.wrapDegrees(yaw - baseYaw), -turn, turn);
-				pitch = Mth.clamp(pitch, basePitch - (kind == Kind.AMBUSHED ? 60.0F : kind == Kind.MISSED ? 85.0F : 30.0F), basePitch + 22.0F);
+				yaw = baseYaw + Math.clamp(Mth.wrapDegrees(yaw - baseYaw), -turn, turn);
+				pitch = Math.clamp(pitch, basePitch - (kind == Kind.AMBUSHED ? 60.0F : kind == Kind.MISSED ? 85.0F : 30.0F), basePitch + 22.0F);
 			}
 		}
 		yaw += Mth.lerp(partialTicks, kickYawOld, kickYaw);
@@ -3653,7 +3657,7 @@ public final class GameOverCutscene {
 		yaw += (float) ((RANDOM.nextDouble() - 0.5) * shake * 3.0);
 		pitch += (float) ((RANDOM.nextDouble() - 0.5) * shake * 3.0);
 		float r = Mth.lerp(partialTicks, rollOld, roll) + (float) ((RANDOM.nextDouble() - 0.5) * shake * 6.0);
-		return new float[] {(float) eyes.x, (float) eyes.y, (float) eyes.z, yaw, Mth.clamp(pitch, -89.0F, 89.0F), r};
+		return new float[] {(float) eyes.x, (float) eyes.y, (float) eyes.z, yaw, Math.clamp(pitch, -89.0F, 89.0F), r};
 	}
 
 	// ------------------------------------------------------------------ the overlay
@@ -3666,18 +3670,18 @@ public final class GameOverCutscene {
 
 	/** A texture drawn centred on (cx, cy), `size` across. */
 	private static void sprite(GuiGraphicsExtractor g, Identifier tex, int cx, int cy, int size, float alpha, int rgb) {
-		int a = Math.round(Mth.clamp(alpha, 0, 1) * 255);
+		int a = Math.round(Math.clamp(alpha, 0, 1) * 255);
 		if (a > 0 && size > 0) {
-			g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, tex, cx - size / 2, cy - size / 2, 0.0F, 0.0F, size, size, 256, 256,
+			g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, tex, cx - size / 2, cy - size / 2, 0.0F, 0.0F, size, size, 256, 256,
 				256, 256, (a << 24) | rgb);
 		}
 	}
 
 	/** A smooth round vignette (clear in the middle, solid at the edges) stretched over the screen in `rgb`. */
 	private static void vignette(GuiGraphicsExtractor g, int w, int h, float alpha, int rgb) {
-		int a = Math.round(Mth.clamp(alpha, 0, 1) * 255);
+		int a = Math.round(Math.clamp(alpha, 0, 1) * 255);
 		if (a > 0) {
-			g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, VIGNETTE, 0, 0, 0.0F, 0.0F, w, h, 256, 256, 256, 256,
+			g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, VIGNETTE, 0, 0, 0.0F, 0.0F, w, h, 256, 256, 256, 256,
 				(a << 24) | rgb);
 		}
 	}
@@ -3686,8 +3690,8 @@ public final class GameOverCutscene {
 
 	/** Snow: a random patch of the noise texture stretched over the screen (a new patch every frame), tearing bands, a rolling bar. */
 	private static void tvStatic(GuiGraphicsExtractor g, int w, int h, float level, float t) {
-		level = Mth.clamp(level, 0, 1);
-		var gui = net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED;
+		level = Math.clamp(level, 0, 1);
+		var gui = net.minecraft.client.gui.GuiPipeline.TEXTURED;
 		int rw = Math.max(64, Math.min(500, w / 2)), rh = Math.max(36, Math.min(500, rw * h / Math.max(1, w)));
 		g.fill(0, 0, w, h, Math.round(level * 0.55F * 255) << 24);
 		g.blit(gui, STATIC, 0, 0, RANDOM.nextInt(512 - rw), RANDOM.nextInt(512 - rh), w, h, rw, rh, 512, 512,
@@ -3718,7 +3722,7 @@ public final class GameOverCutscene {
 		if (st < 18) {
 			float k = (st - 10) / 8.0F;
 			int half = Math.max(1, Math.round(h / 2.0F * (1 - k) * (1 - k)));
-			var gui = net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED;
+			var gui = net.minecraft.client.gui.GuiPipeline.TEXTURED;
 			g.blit(gui, STATIC, 0, h / 2 - half, RANDOM.nextInt(256), RANDOM.nextInt(256), w, half * 2, 256, Math.max(1, half), 512, 512,
 				0xFFFFFFFF);
 			return;
@@ -3726,7 +3730,7 @@ public final class GameOverCutscene {
 		if (st < 34 && RANDOM.nextInt(4) == 0) {
 			// A last few flickers of snow in the dark
 			int y = RANDOM.nextInt(h);
-			var gui = net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED;
+			var gui = net.minecraft.client.gui.GuiPipeline.TEXTURED;
 			g.blit(gui, STATIC, 0, y, RANDOM.nextInt(256), RANDOM.nextInt(256), w, 1 + RANDOM.nextInt(3), 256, 2, 512, 512,
 				(Math.round((1 - (st - 18) / 16.0F) * 200) << 24) | 0xFFFFFF);
 		}
@@ -3783,21 +3787,21 @@ public final class GameOverCutscene {
 				// Eyes swelling shut: dark lids closing in from above and below
 				float wob = 1.0F + (float) Math.sin(t * 0.3) * 0.05F;
 				int top = Math.round(h * 0.6F * swell * wob), bottom = Math.round(h * 0.38F * swell * wob);
-				var gui = net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED;
+				var gui = net.minecraft.client.gui.GuiPipeline.TEXTURED;
 				g.blit(gui, LID_TOP, 0, 0, 0.0F, 0.0F, w, top, 256, 128, 256, 128, 0xFF0A0000);
 				g.blit(gui, LID_BOTTOM, 0, h - bottom, 0.0F, 0.0F, w, bottom, 256, 128, 256, 128, 0xFF0A0000);
 			}
 			if (redPulse > 0.05F) {
 				g.fill(0, 0, w, h, (Math.round(redPulse * 70) << 24) | 0x700000);
 			}
-			BloodFx.drawSplats(g, delta);
+			BloodFx.drawSplats(g);
 			float wf = Mth.lerp(pt, whiteOld, white);
 			if (wf > 0.02F) {
-				g.fill(0, 0, w, h, (Math.round(Mth.clamp(wf, 0, 1) * 255) << 24) | 0xFFFFFF);
+				g.fill(0, 0, w, h, (Math.round(Math.clamp(wf, 0, 1) * 255) << 24) | 0xFFFFFF);
 			}
 			float b = Mth.lerp(pt, blackOld, black);
 			if (b > 0.01F) {
-				g.fill(0, 0, w, h, Math.round(Mth.clamp(b, 0, 1) * 255) << 24);
+				g.fill(0, 0, w, h, Math.round(Math.clamp(b, 0, 1) * 255) << 24);
 			}
 			if (staticLevel > 0.01F) {
 				tvStatic(g, w, h, staticLevel, t);
@@ -3815,7 +3819,7 @@ public final class GameOverCutscene {
 		// GAME OVER
 		float s = t - sceneLength;
 		g.fill(0, 0, w, h, 0xFF000000);
-		float in = Mth.clamp((s - 6) / 15.0F, 0, 1), out = Mth.clamp((SCREEN - s) / 20.0F, 0, 1);
+		float in = Math.clamp((s - 6) / 15.0F, 0, 1), out = Math.clamp((SCREEN - s) / 20.0F, 0, 1);
 		int alpha = Math.round(255 * Math.min(in, out));
 		if (alpha < 8) {
 			return;

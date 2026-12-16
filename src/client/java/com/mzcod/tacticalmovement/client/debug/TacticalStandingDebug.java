@@ -134,7 +134,7 @@ public final class TacticalStandingDebug {
 			return;
 		}
 		float t = state.ageInTicks / 20.0F;
-		float m = Mth.clamp(state.walkAnimationSpeed * 1.2F, 0.0F, 1.0F);
+		float m = Math.clamp(state.walkAnimationSpeed * 1.2F, 0.0F, 1.0F);
 		float pos = state.walkAnimationPos * 0.6662F;
 		float stride = Mth.cos(pos);          // right leg forward when +
 		float stride2 = Mth.sin(pos);         // quarter-phase, used for bob
@@ -143,8 +143,8 @@ public final class TacticalStandingDebug {
 		float shift = Mth.sin(t * 0.7F);
 		float idle = 1.0F - m;
 		var access = (com.mzcod.tacticalmovement.client.animation.TacticalRenderStateAccess) state;
-		float sp = Mth.clamp(access.tacticalMovement$getSprintBlend(), 0.0F, 1.0F) * (m > 0.3F ? 1.0F : m / 0.3F);
-		float sn = Mth.clamp(access.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
+		float sp = Math.clamp(access.tacticalMovement$getSprintBlend(), 0.0F, 1.0F) * (m > 0.3F ? 1.0F : m / 0.3F);
+		float sn = Math.clamp(access.tacticalMovement$getSneakBlend(), 0.0F, 1.0F);
 		int main = state.mainArm == HumanoidArm.RIGHT ? 1 : -1;
 		ModelPart mainArm = state.mainArm == HumanoidArm.RIGHT ? model.rightArm : model.leftArm;
 		ModelPart offArm = state.mainArm == HumanoidArm.RIGHT ? model.leftArm : model.rightArm;
@@ -210,8 +210,8 @@ public final class TacticalStandingDebug {
 		// leave the head exactly as vanilla set it so it always follows the look direction.
 
 		// Sword-arm weight: fades to vanilla during the attack swing so vanilla's chop + tactical swing play unchanged.
-		float s = Mth.clamp(state.swingAnimation, 0.0F, 1.0F);
-		float swingFade = s > 0.0F ? 1.0F - Mth.clamp(Math.min(s, 1.0F - s) * 8.0F, 0.0F, 1.0F) : 1.0F;
+		float s = Math.clamp(state.swingAnimation, 0.0F, 1.0F);
+		float swingFade = s > 0.0F ? 1.0F - Math.clamp(Math.min(s, 1.0F - s) * 8.0F, 0.0F, 1.0F) : 1.0F;
 		boolean swinging = s > 0.0F;
 
 		if (holdingSword) {

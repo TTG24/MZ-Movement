@@ -15,14 +15,15 @@ import org.spongepowered.asm.mixin.injection.At;
 // grey bar, and the wheel and clicks going to the cards. Outside a game everything is vanilla.
 @Mixin(ChatScreen.class)
 public abstract class ChatScreenFancyMixin {
+	// (26.4: ChatComponent.extractRenderState takes no mouse coordinates anymore; it reads them from the graphics)
 	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
-		target = "Lnet/minecraft/client/gui/components/ChatComponent;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V"))
-	private void tacticalMovement$cards(ChatComponent chat, GuiGraphicsExtractor graphics, Font font, int ticks, int mouseX, int mouseY,
+		target = "Lnet/minecraft/client/gui/components/ChatComponent;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V"))
+	private void tacticalMovement$cards(ChatComponent chat, GuiGraphicsExtractor graphics, Font font, int ticks,
 		ChatComponent.DisplayMode mode, boolean insertions, Operation<Void> original) {
 		if (ChatFeed.active()) {
-			ChatFeed.renderOpen(graphics, font, mouseX, mouseY);
+			ChatFeed.renderOpen(graphics, font, graphics.mouseX(), graphics.mouseY());
 		} else {
-			original.call(chat, graphics, font, ticks, mouseX, mouseY, mode, insertions);
+			original.call(chat, graphics, font, ticks, mode, insertions);
 		}
 	}
 

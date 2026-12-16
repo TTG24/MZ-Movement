@@ -59,7 +59,7 @@ public final class PowerUpHud {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, TacticalMovement.id("powerups"), HudSway.wrap(PowerUpHud::render));
 	}
 
-	private static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+	private static void render(GuiGraphicsExtractor g) {
 		if (RUNNING.isEmpty()) {
 			return;
 		}
@@ -81,17 +81,17 @@ public final class PowerUpHud {
 			float left = (r.endsAt() - now) / 1.0E9F;
 			// Pops in over a fifth of a second; blinks in the last 5 seconds (faster in the last 2)
 			float age = (now - r.since()) / 1.0E9F;
-			float pop = Mth.clamp(age / 0.2F, 0, 1);
+			float pop = Math.clamp(age / 0.2F, 0, 1);
 			boolean on = left > 5 || ((int) (left * (left > 2 ? 4 : 10))) % 2 == 0;
 			int size = Math.round(SIZE * (0.6F + 0.4F * pop));
 			int cx = x + SIZE / 2, cy = y + SIZE / 2;
 			if (on) {
 				// a dark red glow behind it
 				g.fill(cx - size / 2 - 2, cy - size / 2 - 2, cx + size / 2 + 2, cy + size / 2 + 2, 0x50300000);
-				g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, ICONS[r.id()], cx - size / 2, cy - size / 2, 0.0F, 0.0F,
+				g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, ICONS[r.id()], cx - size / 2, cy - size / 2, 0.0F, 0.0F,
 					size, size, 64, 64, 64, 64, (Math.round(255 * pop) << 24) | 0xFFFFFF);
 			}
-			float frac = Mth.clamp(left * 20 / r.lengthTicks(), 0, 1);
+			float frac = Math.clamp(left * 20 / r.lengthTicks(), 0, 1);
 			int barY = y + SIZE + 2;
 			g.fill(x, barY, x + SIZE, barY + BAR_H, 0x90200000);
 			g.fill(x, barY, x + Math.round(SIZE * frac), barY + BAR_H, 0xFFD02018);

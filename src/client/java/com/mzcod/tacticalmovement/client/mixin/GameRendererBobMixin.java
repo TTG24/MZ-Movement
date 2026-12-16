@@ -45,7 +45,7 @@ public abstract class GameRendererBobMixin {
 		// Fade the sway out during an attack swing so it doesn't fight the attack animation.
 		float attackFade = 1.0F;
 		if (mc.player != null) {
-			attackFade = 1.0F - Mth.clamp(Mth.sin(mc.player.getSwingAnimation(1.0F) * Mth.PI) * 3.0F, 0.0F, 1.0F);
+			attackFade = 1.0F - Math.clamp(Mth.sin(mc.player.getSwingAnimation(1.0F) * Mth.PI) * 3.0F, 0.0F, 1.0F);
 		}
 		float s = SwordSway.speed() * TacticalPoseDebug.fpSwayAmp * attackFade;
 		float a = Mth.sin(SwordSway.phase());

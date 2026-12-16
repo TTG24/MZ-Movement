@@ -124,7 +124,7 @@ public final class ChatFeed {
 	/** 0..1: the chat open (eased), for what sits under its cards to fade out of their way (RoundHud, GameHud's perks). */
 	public static float openAmount() {
 		long now = System.nanoTime();
-		float dt = openShownAt == 0 ? 0 : Mth.clamp((now - openShownAt) / 1.0E9F, 0, 0.1F);
+		float dt = openShownAt == 0 ? 0 : Math.clamp((now - openShownAt) / 1.0E9F, 0, 0.1F);
 		openShownAt = now;
 		boolean open = active() && Minecraft.getInstance().gui.screen() instanceof ChatScreen;
 		openShown += ((open ? 1 : 0) - openShown) * Math.min(1, dt * 10);
@@ -137,7 +137,7 @@ public final class ChatFeed {
 	}
 
 	private static float frame(long now) {
-		float dt = lastFrame == 0 ? 0 : Mth.clamp((now - lastFrame) / 1.0E9F, 0, 0.1F);
+		float dt = lastFrame == 0 ? 0 : Math.clamp((now - lastFrame) / 1.0E9F, 0, 0.1F);
 		lastFrame = now;
 		return dt;
 	}
@@ -167,10 +167,10 @@ public final class ChatFeed {
 				break;
 			}
 			c.feedY = Float.isNaN(c.feedY) ? target : c.feedY + (target - c.feedY) * Math.min(1, dt * 12);
-			float in = backOut(Mth.clamp(s / IN, 0, 1));
-			float out = ease(Mth.clamp((s - STAY) / OUT, 0, 1));
-			float alpha = fade * Mth.clamp(s / 0.12F, 0, 1) * (1 - out);
-			float fresh = 1 - Mth.clamp(s / 0.7F, 0, 1);
+			float in = backOut(Math.clamp(s / IN, 0, 1));
+			float out = ease(Math.clamp((s - STAY) / OUT, 0, 1));
+			float alpha = fade * Math.clamp(s / 0.12F, 0, 1) * (1 - out);
+			float fresh = 1 - Math.clamp(s / 0.7F, 0, 1);
 			float x = CORNER - 2 + (1 - in) * -28;
 			draw(g, text, c, x, c.feedY - out * 10, 0.9F + 0.1F * in, alpha, 0, fresh, now, false);
 			bottom = target - GAP;
@@ -205,7 +205,7 @@ public final class ChatFeed {
 		}
 		int w = g.guiWidth(), h = g.guiHeight();
 		int width = Math.min(320, w / 2) - PAD_L - PAD_R;
-		scroll = Mth.clamp(scroll, 0, CARDS.size() - 1);
+		scroll = Math.clamp(scroll, 0, CARDS.size() - 1);
 
 		// where each card goes, newest at the bottom just above the input line, as many as fit
 		List<Card> shown = new ArrayList<>();
@@ -224,12 +224,12 @@ public final class ChatFeed {
 
 		// the stack leans a little towards the mouse, the cards nearest it the most
 		float stackTop = shown.get(shown.size() - 1).openY, stackBottom = h - 14 - 8;
-		float targetX = Mth.clamp((mouseX - (CORNER + width / 2.0F)) * FOLLOW, -FOLLOW_MAX, FOLLOW_MAX);
-		float targetY = Mth.clamp((mouseY - (stackTop + stackBottom) / 2.0F) * FOLLOW, -FOLLOW_MAX * 0.7F, FOLLOW_MAX * 0.7F);
+		float targetX = Math.clamp((mouseX - (CORNER + width / 2.0F)) * FOLLOW, -FOLLOW_MAX, FOLLOW_MAX);
+		float targetY = Math.clamp((mouseY - (stackTop + stackBottom) / 2.0F) * FOLLOW, -FOLLOW_MAX * 0.7F, FOLLOW_MAX * 0.7F);
 		followX += (targetX - followX) * Math.min(1, dt * 6);
 		followY += (targetY - followY) * Math.min(1, dt * 6);
 		for (Card c : shown) {
-			float near = 1 - Mth.clamp(Math.abs(c.openY + c.height() / 2.0F - mouseY) / 90.0F, 0, 1);
+			float near = 1 - Math.clamp(Math.abs(c.openY + c.height() / 2.0F - mouseY) / 90.0F, 0, 1);
 			float lean = 0.6F + 0.4F * near;
 			c.followX = followX * lean;
 			c.followY = followY * lean;
@@ -250,14 +250,14 @@ public final class ChatFeed {
 			if (c == hovered) {
 				continue;                                        // drawn last, over its neighbours
 			}
-			float in = backOut(Mth.clamp((since(openedAt, now) - k * 0.03F) / 0.32F, 0, 1));
-			float alpha = Mth.clamp(in * 3, 0, 1) * (hovered != null ? 0.72F : 1.0F);
+			float in = backOut(Math.clamp((since(openedAt, now) - k * 0.03F) / 0.32F, 0, 1));
+			float alpha = Math.clamp(in * 3, 0, 1) * (hovered != null ? 0.72F : 1.0F);
 			draw(g, text, c, CORNER - 2 + (1 - in) * -24 + c.followX, c.openY + c.followY, 0.92F + 0.08F * in, alpha, c.hover, 0, now, true);
 		}
 		if (hovered != null) {
 			g.nextStratum();
 			int k = shown.indexOf(hovered);
-			float in = backOut(Mth.clamp((since(openedAt, now) - k * 0.03F) / 0.32F, 0, 1));
+			float in = backOut(Math.clamp((since(openedAt, now) - k * 0.03F) / 0.32F, 0, 1));
 			draw(g, text, hovered, CORNER - 2 + (1 - in) * -24 + hovered.followX, hovered.openY + hovered.followY, 0.92F + 0.08F * in, 1,
 				hovered.hover, 0, now, true);
 		}
@@ -335,7 +335,7 @@ public final class ChatFeed {
 			g.fill(ew + k, 0, ew + k + 1, h, argb(alpha * (0.22F + 0.2F * Math.max(hover, fresh)) * (1 - k / 4.0F), edge));
 		}
 
-		ActiveTextCollector.Parameters params = text.defaultParameters().withPose(new Matrix3x2f(pose)).withOpacity(Mth.clamp(alpha, 0, 1));
+		ActiveTextCollector.Parameters params = text.defaultParameters().withPose(new Matrix3x2f(pose)).withOpacity(Math.clamp(alpha, 0, 1));
 		List<FormattedCharSequence> lines = c.lines;
 		for (int l = 0; l < lines.size(); l++) {
 			text.accept(TextAlignment.LEFT, PAD_L, 3 + l * LINE, params, lines.get(l));
@@ -363,7 +363,7 @@ public final class ChatFeed {
 	}
 
 	private static float ease(float t) {
-		t = Mth.clamp(t, 0, 1);
+		t = Math.clamp(t, 0, 1);
 		return t * t * (3 - 2 * t);
 	}
 
@@ -374,11 +374,11 @@ public final class ChatFeed {
 	}
 
 	private static int argb(float alpha, int rgb) {
-		return (Math.round(255 * Mth.clamp(alpha, 0, 1)) << 24) | (rgb & 0xFFFFFF);
+		return (Math.round(255 * Math.clamp(alpha, 0, 1)) << 24) | (rgb & 0xFFFFFF);
 	}
 
 	private static int mix(int a, int b, float t) {
-		t = Mth.clamp(t, 0, 1);
+		t = Math.clamp(t, 0, 1);
 		int r = Math.round(Mth.lerp(t, (a >> 16) & 0xFF, (b >> 16) & 0xFF));
 		int gr = Math.round(Mth.lerp(t, (a >> 8) & 0xFF, (b >> 8) & 0xFF));
 		int bl = Math.round(Mth.lerp(t, a & 0xFF, b & 0xFF));

@@ -21,7 +21,7 @@ public final class SwordSway {
 		if (lastNanos != 0L && now - lastNanos < 2_000_000L) {
 			return;
 		}
-		float dt = lastNanos == 0L ? 0.0F : Mth.clamp((now - lastNanos) / 1.0E9F, 0.0F, 0.1F);
+		float dt = lastNanos == 0L ? 0.0F : Math.clamp((now - lastNanos) / 1.0E9F, 0.0F, 0.1F);
 		lastNanos = now;
 		var player = Minecraft.getInstance().player;
 		float target = 0.0F;
@@ -29,7 +29,7 @@ public final class SwordSway {
 			var motion = player.getDeltaMovement();
 			// Crawling is much slower than walking, so normalise by a lower reference speed when prone.
 			float reference = ((MovementStateAccess) player).tacticalMovement$getStance().isLowProfile() ? 0.07F : 0.2F;
-			target = Mth.clamp((float) Math.sqrt(motion.x * motion.x + motion.z * motion.z) / reference, 0.0F, 1.3F);
+			target = Math.clamp((float) Math.sqrt(motion.x * motion.x + motion.z * motion.z) / reference, 0.0F, 1.3F);
 		}
 		speed += (target - speed) * Math.min(1.0F, dt * 8.0F);
 		phase += dt * TacticalPoseDebug.fpSwayRate * speed;

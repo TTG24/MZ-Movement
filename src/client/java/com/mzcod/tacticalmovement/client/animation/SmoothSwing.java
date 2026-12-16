@@ -25,7 +25,7 @@ public final class SmoothSwing {
 	}
 
 	private static float smooth(float x) {
-		x = Mth.clamp(x, 0.0F, 1.0F);
+		x = Math.clamp(x, 0.0F, 1.0F);
 		return x * x * (3.0F - 2.0F * x);
 	}
 
@@ -51,7 +51,7 @@ public final class SmoothSwing {
 		if (now - (long) s[3] < 2_000_000L && s[3] != now) {
 			return (float) s[2];
 		}
-		float dt = Mth.clamp((now - (long) s[3]) / 1.0E9F, 0.0F, 0.1F);
+		float dt = Math.clamp((now - (long) s[3]) / 1.0E9F, 0.0F, 0.1F);
 		s[3] = now;
 		boolean started = real > 0.0F && (s[1] <= 0.0 || real < s[1] - 0.05);
 		s[1] = real;

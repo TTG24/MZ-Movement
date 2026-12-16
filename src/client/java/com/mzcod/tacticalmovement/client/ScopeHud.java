@@ -22,9 +22,9 @@ public final class ScopeHud {
 
 	public static void register() {
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR, TacticalMovement.id("scope"), ScopeHud::render);
-		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, crosshair -> (g, delta) -> {
+		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, crosshair -> (g) -> {
 			if (shown() < 0.5F) {
-				crosshair.extractRenderState(g, delta);
+				crosshair.extractRenderState(g);
 			}
 		});
 	}
@@ -35,7 +35,7 @@ public final class ScopeHud {
 		return mc.options.getCameraType().isFirstPerson() ? GunFirstPerson.scope() : 0;
 	}
 
-	private static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+	private static void render(GuiGraphicsExtractor g) {
 		float s = shown();
 		if (s <= 0) {
 			return;
@@ -46,7 +46,7 @@ public final class ScopeHud {
 		int dark = Math.round(OUT_ALPHA * 255 * s) << 24;
 		g.fill(0, 0, x, h, dark);
 		g.fill(x + size, 0, w, h, dark);
-		g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, SCOPE, x, y, 0.0F, 0.0F, size, size, 512, 512, 512, 512,
+		g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, SCOPE, x, y, 0.0F, 0.0F, size, size, 512, 512, 512, 512,
 			(Math.round(255 * s) << 24) | 0xFFFFFF);
 	}
 }

@@ -33,7 +33,7 @@ public final class FpCrawl {
 	}
 
 	private static float smooth(float x) {
-		x = Mth.clamp(x, 0.0F, 1.0F);
+		x = Math.clamp(x, 0.0F, 1.0F);
 		return x * x * (3.0F - 2.0F * x);
 	}
 
@@ -43,7 +43,7 @@ public final class FpCrawl {
 		if (lastNanos != 0L && now - lastNanos < 2_000_000L) {
 			return;
 		}
-		float dt = lastNanos == 0L ? 0.0F : Mth.clamp((now - lastNanos) / 1.0E9F, 0.0F, 0.1F);
+		float dt = lastNanos == 0L ? 0.0F : Math.clamp((now - lastNanos) / 1.0E9F, 0.0F, 0.1F);
 		lastNanos = now;
 		var player = Minecraft.getInstance().player;
 		if (player == null) {
@@ -75,7 +75,7 @@ public final class FpCrawl {
 		float target = 0.0F;
 		if (prone && player.onGround()) {
 			var v = player.getDeltaMovement();
-			target = Mth.clamp((float) Math.sqrt(v.x * v.x + v.z * v.z) / 0.06F, 0.0F, 1.2F);
+			target = Math.clamp((float) Math.sqrt(v.x * v.x + v.z * v.z) / 0.06F, 0.0F, 1.2F);
 		}
 		speed += (target - speed) * Math.min(1.0F, dt * 6.0F);
 		cycle += dt * strokeRate * Math.min(1.2F, speed);
@@ -132,7 +132,7 @@ public final class FpCrawl {
 		float t = cycle + (main ? 0.0F : 0.5F);
 		t -= (float) Math.floor(t);
 		stroke(t, S);
-		float k = Mth.clamp(speed * 1.5F, 0.0F, 1.0F) * (main ? 0.85F : 1.0F);
+		float k = Math.clamp(speed * 1.5F, 0.0F, 1.0F) * (main ? 0.85F : 1.0F);
 		S[0] = Mth.lerp(k, 0.10F, S[0]);
 		S[1] = Mth.lerp(k, 0.0F, S[1]);
 		S[2] = Mth.lerp(k, 0.55F, S[2]);

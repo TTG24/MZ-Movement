@@ -50,7 +50,7 @@ public final class HudSway {
 	 * static where it sits (near the bottom).
 	 */
 	public static HudElement wrap(HudElement element, boolean snap) {
-		return (g, delta) -> {
+		return (g) -> {
 			update();
 			var pose = g.pose();
 			int w = g.guiWidth(), h = g.guiHeight();
@@ -61,7 +61,7 @@ public final class HudSway {
 					g.enableScissor(0, y0, w, y1);
 					pose.pushMatrix();
 					pose.translate(x + bandShift(y0 + BAND / 2.0F, y0 / BAND), y);
-					element.extractRenderState(g, delta);
+					element.extractRenderState(g);
 					pose.popMatrix();
 					g.disableScissor();
 				}
@@ -75,7 +75,7 @@ public final class HudSway {
 			}
 			pose.pushMatrix();
 			pose.translate(snap ? Math.round(sx) : sx, snap ? Math.round(sy) : sy);
-			element.extractRenderState(g, delta);
+			element.extractRenderState(g);
 			pose.popMatrix();
 		};
 	}
@@ -121,7 +121,7 @@ public final class HudSway {
 		if (lastFrame != 0 && now - lastFrame < 1_000_000L) {
 			return;
 		}
-		float dt = lastFrame == 0 ? 0 : Mth.clamp((now - lastFrame) / 1.0E9F, 0, 0.1F);
+		float dt = lastFrame == 0 ? 0 : Math.clamp((now - lastFrame) / 1.0E9F, 0, 0.1F);
 		lastFrame = now;
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
@@ -137,8 +137,8 @@ public final class HudSway {
 			// degrees a second; a jump (teleport, respawn) is not a turn
 			float dYaw = Mth.wrapDegrees(yaw - lastYaw), dPitch = pitch - lastPitch;
 			if (Math.abs(dYaw) < 45 && Math.abs(dPitch) < 45) {
-				targetX = Mth.clamp(-dYaw / dt * LOOK_X, -MAX_X, MAX_X);
-				targetY = Mth.clamp(-dPitch / dt * LOOK_Y, -MAX_Y, MAX_Y);
+				targetX = Math.clamp(-dYaw / dt * LOOK_X, -MAX_X, MAX_X);
+				targetY = Math.clamp(-dPitch / dt * LOOK_Y, -MAX_Y, MAX_Y);
 			}
 		}
 		lastYaw = yaw;

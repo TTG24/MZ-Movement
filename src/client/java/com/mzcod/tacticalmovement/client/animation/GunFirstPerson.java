@@ -357,7 +357,7 @@ public final class GunFirstPerson {
 		if (heldGun == null || !SCOPES.containsKey(heldGun)) {
 			return 0;
 		}
-		return Mth.clamp((aim - 0.7F) / 0.3F, 0, 1);
+		return Math.clamp((aim - 0.7F) / 0.3F, 0, 1);
 	}
 
 	/** The share of the field of view a scope takes off now (0 when not looking through one). */

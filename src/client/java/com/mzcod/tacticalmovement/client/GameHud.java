@@ -97,9 +97,9 @@ public final class GameHud {
 		for (Identifier vanilla : List.of(VanillaHudElements.HOTBAR, VanillaHudElements.INFO_BAR, VanillaHudElements.EXPERIENCE_LEVEL,
 			VanillaHudElements.INFO_BAR_FOREGROUND, VanillaHudElements.HELD_ITEM_TOOLTIP, VanillaHudElements.SCOREBOARD,
 			VanillaHudElements.CHAT, VanillaHudElements.MOB_EFFECTS, VanillaHudElements.AIR_BAR, VanillaHudElements.MOUNT_HEALTH)) {
-			HudElementRegistry.replaceElement(vanilla, element -> (g, delta) -> {
+			HudElementRegistry.replaceElement(vanilla, element -> (g) -> {
 				if (!PlayerHud.inGame()) {
-					element.extractRenderState(g, delta);
+					element.extractRenderState(g);
 				}
 			});
 		}
@@ -115,7 +115,7 @@ public final class GameHud {
 		zombiesLeft = -1;
 	}
 
-	private static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+	private static void render(GuiGraphicsExtractor g) {
 		if (!PlayerHud.inGame()) {
 			markerX = Float.NaN;
 			return;
@@ -124,7 +124,7 @@ public final class GameHud {
 		LocalPlayer player = mc.player;
 		Font font = mc.font;
 		long now = System.nanoTime();
-		float dt = lastFrame == 0 ? 0 : Mth.clamp((now - lastFrame) / 1.0E9F, 0, 0.1F);
+		float dt = lastFrame == 0 ? 0 : Math.clamp((now - lastFrame) / 1.0E9F, 0, 0.1F);
 		lastFrame = now;
 		float fade = PlayerHud.fadeIn();
 		int w = g.guiWidth(), h = g.guiHeight();
@@ -289,7 +289,7 @@ public final class GameHud {
 		int selected, Gun held, ItemStack heldStack, int w, int h, long now, float dt, float fade) {
 		int cx = w / 2;
 		int stripTop = h - BOTTOM - ICON;
-		float sw = Mth.clamp(since(switchAt, now) / SWITCH_TIME, 0, 1);
+		float sw = Math.clamp(since(switchAt, now) / SWITCH_TIME, 0, 1);
 		float swEase = ease(sw);
 
 		// The weapons carried, the one in hand full size with the red marker under it; the rest smaller
@@ -369,7 +369,7 @@ public final class GameHud {
 		float pulse = 0.5F + 0.5F * Mth.sin(t * 9.0F);
 
 		// the clip's rounds (a bar when there are too many to draw one by one)
-		int tick = max <= 60 ? Mth.clamp((BAR_MAX_W + 1) / max - 1, 1, 4) : 0;
+		int tick = max <= 60 ? Math.clamp((BAR_MAX_W + 1) / max - 1, 1, 4) : 0;
 		int barW = tick > 0 ? max * (tick + 1) - 1 : BAR_MAX_W;
 		int bx = cx - barW / 2;
 		g.fill(bx - 1, barY - 1, bx + barW + 1, barY + BAR_H + 1, argb(alpha * 0.75F, 0x000000));
@@ -377,7 +377,7 @@ public final class GameHud {
 			float p = GunAnim.reload(player.getId());
 			g.fill(bx, barY, bx + barW, barY + BAR_H, argb(alpha, SPENT));
 			if (p >= 0) {
-				int fill = Math.round(barW * Mth.clamp(p, 0, 1));
+				int fill = Math.round(barW * Math.clamp(p, 0, 1));
 				g.fillGradient(bx, barY, bx + fill, barY + BAR_H, argb(alpha, 0xE03020), argb(alpha, 0x8A0E0A));
 				g.fill(bx + Math.max(0, fill - 2), barY, bx + fill, barY + BAR_H, argb(alpha, WHITE));
 			} else {
@@ -395,7 +395,7 @@ public final class GameHud {
 			spaced(g, font, text, cx - tw / 2, rowBottom - 9, 2, i -> argb(alpha, mix(DIM, WHITE, 0.5F + 0.5F * Mth.sin(t * 6 - i * 0.5F))));
 			return;
 		}
-		float refill = Mth.clamp(since(refillAt, now) / REFILL_TIME, 0, 1);
+		float refill = Math.clamp(since(refillAt, now) / REFILL_TIME, 0, 1);
 		float spent = since(shotAt, now) / SPENT_FLASH;
 		int full = low ? LOW : WHITE;
 		for (int i = 0; i < (tick > 0 ? max : 1); i++) {
@@ -487,7 +487,7 @@ public final class GameHud {
 			return above;
 		}
 		int x = CORNER + size[0] + 12, bottom = h - CORNER;
-		float flash = 1 - Mth.clamp(since(zombiesChangedAt, now) / 0.35F, 0, 1);
+		float flash = 1 - Math.clamp(since(zombiesChangedAt, now) / 0.35F, 0, 1);
 		String count = Integer.toString(left);
 		g.text(font, count, x, bottom - 17, argb(fade, mix(WHITE, LOW, flash)), true);
 		spaced(g, font, "ZOMBIES", x, bottom - 7, 1, i -> argb(fade * 0.9F, DIM));
@@ -518,10 +518,10 @@ public final class GameHud {
 			int colour = PERK_COLOURS[perkIndex(perk)];
 			int x = CORNER + i * (PERK + PERK_GAP);
 			float s = since(at, now);
-			float pop = Mth.clamp(s / POP_TIME, 0, 1);
+			float pop = Math.clamp(s / POP_TIME, 0, 1);
 			// pops in big, dips a little under its size, settles
 			float scale = 1 + 0.7F * (1 - pop) * (1 - pop) * Mth.cos(pop * Mth.PI * 2.5F);
-			float a = fade * Mth.clamp(s / 0.12F, 0, 1);
+			float a = fade * Math.clamp(s / 0.12F, 0, 1);
 			if (a <= 0.02F) {
 				continue;                                        // the bottle would not fade with it
 			}
@@ -557,8 +557,8 @@ public final class GameHud {
 		// the newest perk's name beside the row for a few seconds
 		float s = since(newestAt, now);
 		if (newest != null && s < PERK_NAME_TIME) {
-			float a = fade * Mth.clamp((s - 0.15F) / 0.25F, 0, 1) * Mth.clamp((PERK_NAME_TIME - s) / 0.8F, 0, 1);
-			int x = CORNER + held.size() * (PERK + PERK_GAP) + 4 + Math.round((1 - ease(Mth.clamp(s / 0.4F, 0, 1))) * -8);
+			float a = fade * Math.clamp((s - 0.15F) / 0.25F, 0, 1) * Math.clamp((PERK_NAME_TIME - s) / 0.8F, 0, 1);
+			int x = CORNER + held.size() * (PERK + PERK_GAP) + 4 + Math.round((1 - ease(Math.clamp(s / 0.4F, 0, 1))) * -8);
 			int colour = PERK_COLOURS[perkIndex(newest)];
 			if (a > 0.02F) {
 				spaced(g, font, newest.toUpperCase(), x, y + 5, 1, i -> argb(a, mix(colour, 0xFFFFFF, 0.25F)));
@@ -624,7 +624,7 @@ public final class GameHud {
 		int steps = 14;
 		for (int i = 0; i < steps; i++) {
 			int a = x0 + (x1 - x0) * i / steps, b = x0 + (x1 - x0) * (i + 1) / steps;
-			float k = Mth.clamp((steps - i) / (steps * 0.55F), 0, 1);
+			float k = Math.clamp((steps - i) / (steps * 0.55F), 0, 1);
 			g.fill(a, y0, b, y1, argb(alpha * k * k, rgb));
 		}
 	}
@@ -671,16 +671,16 @@ public final class GameHud {
 	}
 
 	private static float ease(float t) {
-		t = Mth.clamp(t, 0, 1);
+		t = Math.clamp(t, 0, 1);
 		return t * t * (3 - 2 * t);
 	}
 
 	private static int argb(float alpha, int rgb) {
-		return (Math.round(255 * Mth.clamp(alpha, 0, 1)) << 24) | (rgb & 0xFFFFFF);
+		return (Math.round(255 * Math.clamp(alpha, 0, 1)) << 24) | (rgb & 0xFFFFFF);
 	}
 
 	private static int mix(int a, int b, float t) {
-		t = Mth.clamp(t, 0, 1);
+		t = Math.clamp(t, 0, 1);
 		int r = Math.round(Mth.lerp(t, (a >> 16) & 0xFF, (b >> 16) & 0xFF));
 		int gr = Math.round(Mth.lerp(t, (a >> 8) & 0xFF, (b >> 8) & 0xFF));
 		int bl = Math.round(Mth.lerp(t, a & 0xFF, b & 0xFF));

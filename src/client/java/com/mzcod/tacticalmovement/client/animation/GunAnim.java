@@ -342,7 +342,7 @@ public final class GunAnim {
 		if (a == null) {
 			return 0;
 		}
-		float t = (now() - a.shotAt) / Mth.clamp(a.shotTicks * 0.7F, 3, 6);
+		float t = (now() - a.shotAt) / Math.clamp(a.shotTicks * 0.7F, 3, 6);
 		if (t < 0 || t >= 1) {
 			return 0;
 		}
@@ -449,7 +449,7 @@ public final class GunAnim {
 	}
 
 	static float smooth(float x) {
-		x = Mth.clamp(x, 0, 1);
+		x = Math.clamp(x, 0, 1);
 		return x * x * (3 - 2 * x);
 	}
 

@@ -4,7 +4,6 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import com.mzcod.tacticalmovement.client.SmokeFog;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,8 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 // ignore the game's fog and would show through the smoke, also through windows.
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererSkySmokeMixin {
+	// (26.4: addSkyPass no longer takes the camera state)
 	@Inject(method = "addSkyPass", at = @At("HEAD"), cancellable = true)
-	private void tacticalMovement$noSkyInSmoke(FrameGraphBuilder frame, CameraRenderState cameraState, GpuBufferSlice skyFog, CallbackInfo ci) {
+	private void tacticalMovement$noSkyInSmoke(FrameGraphBuilder frame, GpuBufferSlice skyFog, CallbackInfo ci) {
 		if (SmokeFog.hidesSky()) {
 			ci.cancel();
 		}

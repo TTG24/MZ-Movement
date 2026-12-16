@@ -27,25 +27,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(FirstPersonHandsAndItemsRenderer.class)
 public abstract class FirstPersonHandsRendererMixin {
 	@Shadow
-	protected abstract void renderPlayerArm(
+	protected abstract void submitPlayerArm(
 		PoseStack poseStack,
 		SubmitNodeCollector submitNodeCollector,
 		int lightCoords,
 		float inverseArmHeight,
 		float attackValue,
+		InteractionHand hand,
 		HumanoidArm arm,
 		PlayerRenderState playerState
 	);
 
-	/** Whose arm is being drawn, for the female figure's first-person arm (FirstPersonFigureArm; AvatarRenderer.renderHand has
+	/** Whose arm is being drawn, for the female figure's first-person arm (FirstPersonFigureArm; AvatarRenderer.submitHand has
 	 * no render state of its own). */
-	@Inject(method = "renderPlayerHand", at = @At("HEAD"))
+	@Inject(method = "submitPlayerHand", at = @At("HEAD"))
 	private void tacticalMovement$figureArmState(PoseStack poseStack, SubmitNodeCollector collector, int light, HumanoidArm arm,
 		PlayerRenderState playerState, CallbackInfo ci) {
 		com.mzcod.tacticalmovement.client.cutscene.body.FirstPersonFigureArm.state = playerState.avatarRenderState;
 	}
 
-	@Inject(method = "renderPlayerHand", at = @At("RETURN"))
+	@Inject(method = "submitPlayerHand", at = @At("RETURN"))
 	private void tacticalMovement$figureArmStateEnd(PoseStack poseStack, SubmitNodeCollector collector, int light, HumanoidArm arm,
 		PlayerRenderState playerState, CallbackInfo ci) {
 		com.mzcod.tacticalmovement.client.cutscene.body.FirstPersonFigureArm.state = null;
@@ -72,7 +73,7 @@ public abstract class FirstPersonHandsRendererMixin {
 			&& com.mzcod.tacticalmovement.client.animation.GunAnim.crack(net.minecraft.client.Minecraft.getInstance().player.getId()) >= 0) {
 			if (hand == InteractionHand.MAIN_HAND) {
 				com.mzcod.tacticalmovement.client.animation.GunFirstPerson.renderCrack(playerState, poseStack, submitNodeCollector, lightCoords,
-					(ps, arm) -> this.renderPlayerArm(ps, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, arm, playerState));
+					(ps, arm) -> this.submitPlayerArm(ps, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, hand, arm, playerState));
 			}
 			ci.cancel();
 			return;
@@ -82,14 +83,14 @@ public abstract class FirstPersonHandsRendererMixin {
 			&& com.mzcod.tacticalmovement.client.animation.GunAnim.drink(net.minecraft.client.Minecraft.getInstance().player.getId()) >= 0) {
 			if (hand == InteractionHand.MAIN_HAND) {
 				com.mzcod.tacticalmovement.client.animation.GunFirstPerson.renderDrink(playerState, itemStack, poseStack, submitNodeCollector,
-					lightCoords, (ps, arm) -> this.renderPlayerArm(ps, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, arm, playerState));
+					lightCoords, (ps, arm) -> this.submitPlayerArm(ps, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, hand, arm, playerState));
 			}
 			ci.cancel();
 			return;
 		}
 		if (hand == InteractionHand.MAIN_HAND && !state.isScoping
 			&& com.mzcod.tacticalmovement.client.animation.GunFirstPerson.render(playerState, itemStack, poseStack, submitNodeCollector,
-				lightCoords, (ps, arm) -> this.renderPlayerArm(ps, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, arm, playerState))) {
+				lightCoords, (ps, arm) -> this.submitPlayerArm(ps, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, hand, arm, playerState))) {
 			ci.cancel();
 		}
 	}
@@ -122,8 +123,8 @@ public abstract class FirstPersonHandsRendererMixin {
 			// the outside edge toward the center while the blade tilts. env fades the whole motion in/out so
 			// the arm leaves and returns to its fparm rest pose smoothly; u runs +1 (start) -> -1 (end).
 			float p = com.mzcod.tacticalmovement.client.animation.SmoothSwing.of(com.mzcod.tacticalmovement.client.animation.SmoothSwing.FIRST_PERSON,
-				Mth.clamp(attack, 0.0F, 1.0F)); // the smooth slash (wind-up, cut, follow-through)
-			float t = Mth.clamp(Mth.sin(p * Mth.PI) * 3.0F, 0.0F, 1.0F);
+				Math.clamp(attack, 0.0F, 1.0F)); // the smooth slash (wind-up, cut, follow-through)
+			float t = Math.clamp(Mth.sin(p * Mth.PI) * 3.0F, 0.0F, 1.0F);
 			float env = t * t * (3.0F - 2.0F * t);
 			float u = (1.0F - 2.0F * p) * env;
 			float push = Mth.sin(p * Mth.PI);
@@ -187,7 +188,7 @@ public abstract class FirstPersonHandsRendererMixin {
 			// transform on the stack, i.e. the stack is now exactly in the arm model's frame. Keep going
 			// from there, the same way the third-person ItemInHandLayer does, so the sword is attached to
 			// the model arm's hand and follows every arm movement.
-			this.renderPlayerArm(poseStack, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, mainArm, playerState);
+			this.submitPlayerArm(poseStack, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, InteractionHand.MAIN_HAND, mainArm, playerState);
 			var renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(playerState.avatarRenderState);
 			((PlayerModel) (Object) renderer.getModel()).translateToHand(playerState.avatarRenderState, mainArm, poseStack);
 			// Same grip transform as ItemInHandLayer (3p): XP -90, YP 180, then the hand offset.
@@ -220,7 +221,7 @@ public abstract class FirstPersonHandsRendererMixin {
 				poseStack.rotateDegrees(Axis.YP, o * (-12.0F + TacticalPoseDebug.fpArmYR));
 				poseStack.rotateDegrees(Axis.ZP, o * (42.0F + TacticalPoseDebug.fpArmZR));
 				com.mzcod.tacticalmovement.client.cutscene.body.PlayerRig.fpElbow = com.mzcod.tacticalmovement.client.animation.FpCrawl.elbow(0.22F, false, 0.0F);
-				this.renderPlayerArm(poseStack, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, mainArm.getOpposite(), playerState);
+				this.submitPlayerArm(poseStack, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, InteractionHand.OFF_HAND, mainArm.getOpposite(), playerState);
 				poseStack.popPose();
 				com.mzcod.tacticalmovement.client.cutscene.body.PlayerRig.fpElbow = 0.22F;
 			}
@@ -228,7 +229,7 @@ public abstract class FirstPersonHandsRendererMixin {
 			if (com.mzcod.tacticalmovement.client.animation.SwordInspect.offWeight() > 0.001F) {
 				poseStack.pushPose();
 				com.mzcod.tacticalmovement.client.animation.SwordInspect.applyOffArm(poseStack, side);
-				this.renderPlayerArm(poseStack, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, mainArm.getOpposite(), playerState);
+				this.submitPlayerArm(poseStack, submitNodeCollector, lightCoords, inverseArmHeight, 0.0F, InteractionHand.OFF_HAND, mainArm.getOpposite(), playerState);
 				poseStack.popPose();
 			}
 			ci.cancel();
