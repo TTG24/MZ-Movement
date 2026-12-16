@@ -1,3 +1,22 @@
+# MZ-Movement 1.11.7
+
+Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.26,
+MZMovementPlugin 0.4.16 and Cosmetics 1.4.0.
+
+Every pose and animation under one command, and idles that actually play on the server.
+
+## New since 1.11.5
+
+- **`/e` for emotes.** `/e` lists every pose and animation in chat (click one to fill it in). `/e <pose>` holds a
+  pose on the ground: `sit`, `sitopen`, `sitlean`, `back`, `stomach`, `kneel`, `kneel1`, `pinup`, `recline`, `lounge`,
+  `kneelarch` and `overshoulder` (the ones marked with a `*` also take `left` or `right`). `/e shake` plays the shake.
+  The same emote again, `/e off`, moving or jumping ends it. `/e` replaces `/shake` and `/tacticaledbg pose`. Only
+  you see emotes for now.
+- **Idles play smoothly on the server.** The idle animations (weight shifts, a hand on the hip, looking around,
+  stretching, crossed arms) are timed off the world's clock, and on a world as old as the server's that clock only
+  moved every six seconds: idles showed up as a still pose and one could swap to the next in a single frame. They now
+  ease in, play through and ease out, one after another, in singleplayer and on the server alike.
+
 # MZ-Movement 1.11.5
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.26,
