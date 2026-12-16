@@ -165,23 +165,14 @@ public final class FigurePoses {
 		POSES.put("overshoulder", new Shape(0.0F, 0.06F, 0.0F, 0.3F, new float[][] {
 			{ 0.1F, 1.15F, -0.12F }, { 0.89F, -0.87F, -0.19F }, { -1.19F, -0.01F, 0 }, { 0.19F, 0.42F, -0.13F }, { -0.36F, 0, -0.01F },
 			{ 0, 0, -0.1F }, { 0, 0, -0.02F }, { -0.23F, 0.45F, 0.08F }, { 0.69F, 0, 0 } }));
-		// Shake (/shake): a deep squat with the legs spread, bent over at the hips (the root tilts forward over them),
-		// the seat out and up, the thighs forward and level with the shins folding down so the feet stay under the hips,
-		// the hands planted on the thighs, the head cranked up to look back. ShakeAnim pumps the hips on top of this.
-		POSES.put("shake", new Shape(-1.25F, 0.0F, 0.0F, 0.6F, new float[][] {
-			{ -1.9F, 0, 0 }, { -1.7F, 0, 0.25F }, { 0.35F, 0, 0 }, { -1.7F, 0, -0.25F }, { 0.35F, 0, 0 },
-			{ -2.5F, 0, 0.5F }, { 1.5F, 0, 0 }, { -2.5F, 0, -0.5F }, { 1.5F, 0, 0 } }));
-		// hand-placement sweep for the shake (debug: /tacticaledbg pose shakeH|I|J): the same squat with the upper arms
-		// at -1.6 / -1.7 / -1.5 and the elbows at +0.35 / +0.5 / +0.45 to seat the hands on the thighs
-		POSES.put("shakeH", new Shape(-1.25F, 0.0F, 0.0F, 0.6F, new float[][] {
-			{ -1.9F, 0, 0 }, { -1.6F, 0, 0.25F }, { 0.35F, 0, 0 }, { -1.6F, 0, -0.25F }, { 0.35F, 0, 0 },
-			{ -2.5F, 0, 0.5F }, { 1.5F, 0, 0 }, { -2.5F, 0, -0.5F }, { 1.5F, 0, 0 } }));
-		POSES.put("shakeI", new Shape(-1.25F, 0.0F, 0.0F, 0.6F, new float[][] {
-			{ -1.9F, 0, 0 }, { -1.7F, 0, 0.25F }, { 0.5F, 0, 0 }, { -1.7F, 0, -0.25F }, { 0.5F, 0, 0 },
-			{ -2.5F, 0, 0.5F }, { 1.5F, 0, 0 }, { -2.5F, 0, -0.5F }, { 1.5F, 0, 0 } }));
-		POSES.put("shakeJ", new Shape(-1.25F, 0.0F, 0.0F, 0.6F, new float[][] {
-			{ -1.9F, 0, 0 }, { -1.5F, 0, 0.25F }, { 0.45F, 0, 0 }, { -1.5F, 0, -0.25F }, { 0.45F, 0, 0 },
-			{ -2.5F, 0, 0.5F }, { 1.5F, 0, 0 }, { -2.5F, 0, -0.5F }, { 1.5F, 0, 0 } }));
+		// Shake (/shake): a wide squat standing on both feet: the torso leaned forward ~50 deg over the hips, the thighs
+		// forward and turned out (yRot: with the thighs pointing forward a zRot would swing the knees IN), the shins
+		// back down to the feet, the hands on the thighs above the knees, elbows out, the head up to look ahead. Fitted
+		// offline (feet the lowest point, the hands on the thighs' tops); ShakeAnim keeps the feet and hands there while
+		// it moves the hips.
+		POSES.put("shake", new Shape(-0.85F, 0.0F, 0.0F, 0.6F, new float[][] {
+			{ -0.75F, 0, 0 }, { 0.21F, -0.94F, 0.39F }, { -1.61F, 0, 0 }, { 0.21F, 0.94F, -0.39F }, { -1.61F, 0, 0 },
+			{ -1.9F, 0.5F, 0 }, { 1.2F, 0, 0 }, { -1.9F, -0.5F, 0 }, { 1.2F, 0, 0 } }));
 
 		// ---- male variants ----
 		// Sitting, knees up and apart, leaning in a little with the forearms resting on the knees, hands hanging past them
@@ -235,10 +226,10 @@ public final class FigurePoses {
 		MALE_POSES.put("overshoulder", new Shape(0.0F, 0.03F, 0.0F, 0.3F, new float[][] {
 			{ 0.05F, 1.1F, 0 }, { 0.12F, 0.12F, 0.16F }, { -0.11F, 0, -0.04F }, { 0.15F, 0.54F, -0.04F }, { -0.53F, 0.06F, 0.11F },
 			{ 0, 0, 0.05F }, { 0, 0, -0.01F }, { -0.1F, 0.04F, -0.14F }, { 0.03F, 0, -0.01F } }));
-		// Shake, male: the same squat, deeper and with the legs set wider, the hands planted on the thighs
-		MALE_POSES.put("shake", new Shape(-1.35F, 0.0F, 0.0F, 0.6F, new float[][] {
-			{ -2.0F, 0, 0 }, { -1.8F, 0, 0.2F }, { 0.3F, 0, 0 }, { -1.8F, 0, -0.2F }, { 0.3F, 0, 0 },
-			{ -2.6F, 0, 0.55F }, { 1.6F, 0, 0 }, { -2.6F, 0, -0.55F }, { 1.6F, 0, 0 } }));
+		// Shake, male: the same squat, leaned a little further, the knees turned out wider (wide arms: their own hand fit)
+		MALE_POSES.put("shake", new Shape(-0.9F, 0.0F, 0.0F, 0.6F, new float[][] {
+			{ -0.8F, 0, 0 }, { 0.37F, -0.98F, 0.21F }, { -1.57F, 0, 0 }, { 0.37F, 0.98F, -0.21F }, { -1.57F, 0, 0 },
+			{ -1.95F, 0.55F, 0 }, { 1.25F, 0, 0 }, { -1.95F, -0.55F, 0 }, { 1.25F, 0, 0 } }));
 	}
 
 	/** A player's pose: which (by name: the body picks the table), mirrored, its blend, where it started, whether it is ending. */
@@ -299,10 +290,30 @@ public final class FigurePoses {
 		return ACTIVE.containsKey(id);
 	}
 
-	/** The weight (0..1) a player's active pose is drawn at, or 0 when they have none: for layers over the pose (ShakeAnim). */
-	public static float weightOf(int id) {
+	/** Whether a player is held in the named pose (and it is not blending out). */
+	public static boolean isPosed(int id, String name) {
 		Entry e = ACTIVE.get(id);
-		return e == null ? 0.0F : e.w;
+		return e != null && !e.ending && e.name.equals(name);
+	}
+
+	/** Set by weightOf: whether the drawn body is a mirror image that swaps left and right. */
+	public static boolean lastFlipped;
+
+	/**
+	 * The weight (0..1) the named pose is drawn at on this render state (the player's own body or a mirror's image of them),
+	 * or 0 when it is not in that pose: for layers over a pose (ShakeAnim). Blending out counts, so the layer fades with it.
+	 */
+	public static float weightOf(AvatarRenderState state, String name) {
+		if (ACTIVE.isEmpty()) {
+			return 0.0F;
+		}
+		Entry e = ACTIVE.get(state.id);
+		lastFlipped = false;
+		if (e == null) {
+			e = reflectionOf(state.id);
+			lastFlipped = reflFlip;
+		}
+		return e == null || !e.name.equals(name) ? 0.0F : e.w;
 	}
 
 	private static void end(Entry e, boolean quick) {

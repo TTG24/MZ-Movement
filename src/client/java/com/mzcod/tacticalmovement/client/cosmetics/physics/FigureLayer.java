@@ -48,6 +48,11 @@ public final class FigureLayer extends RenderLayer<AvatarRenderState, PlayerMode
 		Vector3f r = m.transformDirection(-1, 0, 0, R).normalize();
 		Vector3f u = m.transformDirection(0, -1, 0, U).normalize();
 		Vector3f f = m.transformDirection(0, 0, -1, F).normalize();
+		// the shake's beat drives the bounce too (the hips pop far more than the chest moves)
+		float shake = com.mzcod.tacticalmovement.client.animation.FigurePoses.weightOf(state,
+			com.mzcod.tacticalmovement.client.animation.ShakeAnim.POSE);
+		figure.shake(shake, com.mzcod.tacticalmovement.client.animation.ShakeAnim.phase(state),
+			com.mzcod.tacticalmovement.client.animation.FigurePoses.lastFlipped ? -1.0F : 1.0F);
 		figure.update(System.nanoTime(), px, py, pz, r.x, r.y, r.z, u.x, u.y, u.z, f.x, f.y, f.z, state.walkAnimationPos,
 			state.walkAnimationSpeed);
 

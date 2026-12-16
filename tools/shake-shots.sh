@@ -42,7 +42,7 @@ rm -f run/screenshots/sh_*.png
 		fi
 		echo '/shake'
 		echo '#wait 30'
-		# sideL, sideR, back, front, quarter: six beats of the shake each (the beat is ~6.7 ticks, the shots ~2 ticks
+		# sideL, sideR, back, front, quarter: six beats of the shake each (the beat is ~8.3 ticks, the shots ~2 ticks
 		# apart, so the six tiles cover roughly a full cycle of it)
 		for v in "90 8 2.6 0.55 sideL" "-90 8 2.6 0.55 sideR" "0 12 2.6 0.55 back" "180 5 2.6 0.6 front" "135 8 2.6 0.55 quarter"; do
 			set -- $v
