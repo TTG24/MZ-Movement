@@ -1,6 +1,5 @@
 package com.mzcod.tacticalmovement.client.animation;
 
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mzcod.tacticalmovement.movement.MovementStance;
 import com.mzcod.tacticalmovement.movement.MovementStateAccess;
 import java.util.HashMap;
@@ -8,14 +7,11 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
-import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -28,7 +24,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Held debug poses on the ground (/tacticaledbg pose &lt;name&gt; [left|right] | off): sitting, a leaning back sit, lying on the
+ * Held poses on the ground (/e &lt;name&gt; [left|right] | off, see Emotes): sitting, a leaning back sit, lying on the
  * back or the stomach, kneeling on both knees or on one, and relaxed model-shoot poses: standing with a hand on the hip
  * (pinup), lying on one side propped on an elbow (recline), on the back propped on both elbows (lounge), kneeling up with the
  * hands behind the head (kneelarch), standing and looking back over the shoulder (overshoulder).
@@ -105,7 +101,7 @@ public final class FigurePoses {
 		}
 	}
 
-	/** Poses that have a left and a right variant (/tacticaledbg pose &lt;name&gt; left|right). */
+	/** Poses that have a left and a right variant (/e &lt;name&gt; left|right). */
 	private static final java.util.Set<String> SIDED = java.util.Set.of("kneel1", "pinup", "recline", "lounge", "overshoulder");
 
 	public static final Map<String, Shape> POSES = new LinkedHashMap<>();
@@ -165,7 +161,7 @@ public final class FigurePoses {
 		POSES.put("overshoulder", new Shape(0.0F, 0.06F, 0.0F, 0.3F, new float[][] {
 			{ 0.1F, 1.15F, -0.12F }, { 0.89F, -0.87F, -0.19F }, { -1.19F, -0.01F, 0 }, { 0.19F, 0.42F, -0.13F }, { -0.36F, 0, -0.01F },
 			{ 0, 0, -0.1F }, { 0, 0, -0.02F }, { -0.23F, 0.45F, 0.08F }, { 0.69F, 0, 0 } }));
-		// Shake (/shake): a wide squat standing on both feet: the torso leaned forward ~50 deg over the hips, the thighs
+		// Shake (/e shake): a wide squat standing on both feet: the torso leaned forward ~50 deg over the hips, the thighs
 		// forward and turned out (yRot: with the thighs pointing forward a zRot would swing the knees IN), the shins
 		// back down to the feet, the hands on the thighs above the knees, elbows out, the head up to look ahead. Fitted
 		// offline (feet the lowest point, the hands on the thighs' tops); ShakeAnim keeps the feet and hands there while
@@ -288,6 +284,17 @@ public final class FigurePoses {
 
 	public static boolean isActive(int id) {
 		return ACTIVE.containsKey(id);
+	}
+
+	/** Whether a pose has a left and a right variant. */
+	public static boolean isSided(String name) {
+		return SIDED.contains(name);
+	}
+
+	/** Whether a player's pose is the left-side (mirrored) variant. */
+	public static boolean isMirrored(int id) {
+		Entry e = ACTIVE.get(id);
+		return e != null && e.mirror;
 	}
 
 	/** Whether a player is held in the named pose (and it is not blending out). */
@@ -725,31 +732,6 @@ public final class FigurePoses {
 		if (k > 0.0F) {
 			poseStack.translate(0.0F, 0.0F, slideBack * k * k);
 		}
-	}
-
-	/** /tacticaledbg pose &lt;name&gt; [left|right] | off: the local player (others see nothing: local debug). */
-	public static LiteralArgumentBuilder<FabricClientCommandSource> command() {
-		var cmd = ClientCommands.literal("pose").then(ClientCommands.literal("off").executes(ctx -> {
-			boolean was = stop(ctx.getSource().getPlayer().getId());
-			ctx.getSource().sendFeedback(Component.literal(was ? "pose: off" : "pose: none active"));
-			return 1;
-		}));
-		for (String name : POSES.keySet()) {
-			var lit = ClientCommands.literal(name).executes(ctx -> startCmd(ctx.getSource(), name, false));
-			if (SIDED.contains(name)) {
-				lit.then(ClientCommands.literal("right").executes(ctx -> startCmd(ctx.getSource(), name, false)));
-				lit.then(ClientCommands.literal("left").executes(ctx -> startCmd(ctx.getSource(), name, true)));
-			}
-			cmd.then(lit);
-		}
-		return cmd;
-	}
-
-	private static int startCmd(FabricClientCommandSource src, String name, boolean mirror) {
-		start(src.getPlayer().getId(), name, mirror);
-		src.sendFeedback(Component.literal("pose: " + name + (mirror ? " (left)" : "")
-			+ " (moving, jumping or /tacticaledbg pose off ends it)"));
-		return 1;
 	}
 
 	/** Leaving a world: no pose carries over to the next one. */

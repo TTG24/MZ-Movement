@@ -144,9 +144,9 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		GameHud.register();
 		ChatFeed.register();
 		com.mzcod.tacticalmovement.client.debug.DevCommands.register();
-		// /shake (18+): bend over and shake it on the local player (the held pose plus the beat)
+		// /e: the local player's poses and animations (sit, kneel, lounge, ..., shake), see Emotes
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-			dispatcher.register(com.mzcod.tacticalmovement.client.animation.ShakeAnim.command()));
+			dispatcher.register(com.mzcod.tacticalmovement.client.animation.Emotes.command()));
 		ScreenFx.register();
 		ScopeHud.register();
 		NoclipClient.register();
@@ -645,9 +645,6 @@ public final class TacticalMovementClient implements ClientModInitializer {
 						send(ctx, "your male body: muscle " + m + " (override, any skin; /tacticaledbg male default to undo)");
 						return 1;
 					})))
-				// /tacticaledbg pose <sit|sitopen|sitlean|back|stomach|kneel|kneel1 [left|right]> | off: a held pose on the ground
-				// (local player; moving, jumping or another stance ends it)
-				.then(com.mzcod.tacticalmovement.client.animation.FigurePoses.command())
 				// /tacticaledbg figidle <0-4> [phase 0-1]: debug, every figure player plays that idle on a loop (1 weight shift,
 				// 2 hand on hip, 3 look around, 4 stretch), or frozen at that point of it; 0 = the normal random idles
 				.then(ClientCommands.literal("figidle")

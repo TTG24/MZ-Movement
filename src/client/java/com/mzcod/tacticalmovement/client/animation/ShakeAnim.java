@@ -1,20 +1,14 @@
 package com.mzcod.tacticalmovement.client.animation;
 
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
-import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.client.CameraType;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Shake (/shake, 18+): the local player squats wide and pops the hips to a beat.
+ * Shake (/e shake, 18+): the local player squats wide and pops the hips to a beat.
  *
  * The held stance is the "shake" pose of FigurePoses (feet planted wide, knees out, torso leaned forward, hands on the
  * thighs), so it blends in and out and ends on movement like the other poses. This class layers the beat on top, once a
@@ -230,36 +224,5 @@ public final class ShakeAnim {
 	private static float handDist(float cx, float upper, float e) {
 		float y = upper + handReach * Mth.cos(e), z = handReach * Mth.sin(e);
 		return Mth.sqrt(cx * cx + y * y + z * z);
-	}
-
-	/** /shake [on|off]: the shake on the local player (others see nothing: local, like the debug poses). */
-	public static LiteralArgumentBuilder<FabricClientCommandSource> command() {
-		return ClientCommands.literal("shake")
-			.requires(source -> source.getPlayer() != null)
-			.executes(ctx -> toggle(ctx.getSource(), !isActive(ctx.getSource().getPlayer().getId())))
-			.then(ClientCommands.literal("on").executes(ctx -> toggle(ctx.getSource(), true)))
-			.then(ClientCommands.literal("off").executes(ctx -> toggle(ctx.getSource(), false)));
-	}
-
-	private static int toggle(FabricClientCommandSource src, boolean on) {
-		var player = src.getPlayer();
-		if (player == null) {
-			return 0;
-		}
-		int id = player.getId();
-		if (on == isActive(id)) {
-			src.sendFeedback(Component.literal(on ? "shake: already on" : "shake: not on"));
-			return 1;
-		}
-		if (on) {
-			start(id);
-			// third person back, so the beat can actually be watched
-			Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK);
-			src.sendFeedback(Component.literal("shake: on (move, jump or /shake again ends it)"));
-		} else {
-			stop(id);
-			src.sendFeedback(Component.literal("shake: off"));
-		}
-		return 1;
 	}
 }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# In-game test of the shake (/shake): builds the mod, (re)starts the dev client as Alex, shakes and shoots the shake
+# In-game test of the shake (/e shake): builds the mod, (re)starts the dev client as Alex, shakes and shoots the shake
 # from the sides, behind, in front and in quarter view at several beats of it, bare, in pants and on the male body. Contact
 # sheets go to build/shake-shots/ (sheet_bare.png, sheet_pants.png, sheet_male.png). About three minutes. Pair with
 # tools/run-checks.sh.
@@ -40,7 +40,7 @@ rm -f run/screenshots/sh_*.png
 			# the male body (muscle 0.5 = the default); AlexTest8's slim skin would be female by default, so set it outright
 			echo '/tacticaledbg male 0.5'
 		fi
-		echo '/shake'
+		echo '/e shake'
 		echo '#wait 30'
 		# sideL, sideR, back, front, quarter: six beats of the shake each (the beat is ~8.3 ticks, the shots ~2 ticks
 		# apart, so the six tiles cover roughly a full cycle of it)
@@ -50,7 +50,7 @@ rm -f run/screenshots/sh_*.png
 			echo '#wait 4'
 			for n in 1 2 3 4 5 6; do echo "#shot sh_${pass}_$5_$n"; echo '#wait 2'; done
 		done
-		echo '/shake off'
+		echo '/e off'
 		echo '#wait 20'
 	done
 	echo '#orbit off'
