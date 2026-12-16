@@ -165,6 +165,12 @@ public final class FigurePoses {
 		POSES.put("overshoulder", new Shape(0.0F, 0.06F, 0.0F, 0.3F, new float[][] {
 			{ 0.1F, 1.15F, -0.12F }, { 0.89F, -0.87F, -0.19F }, { -1.19F, -0.01F, 0 }, { 0.19F, 0.42F, -0.13F }, { -0.36F, 0, -0.01F },
 			{ 0, 0, -0.1F }, { 0, 0, -0.02F }, { -0.23F, 0.45F, 0.08F }, { 0.69F, 0, 0 } }));
+		// Shake (/shake): bent over at the hips (the root tilts forward over them), the seat out and up, the thighs
+		// forward and level with the shins folding down so the feet stay under the hips, the hands reaching down toward
+		// the knees, the head cranked up to look back. ShakeAnim shakes it from the hips on top of this.
+		POSES.put("shake", new Shape(-1.25F, 0.0F, 0.0F, 0.6F, new float[][] {
+			{ -1.9F, 0, 0 }, { -1.7F, 0, 0.2F }, { 0.2F, 0, 0 }, { -1.7F, 0, -0.2F }, { 0.2F, 0, 0 },
+			{ -2.5F, 0, 0.3F }, { 1.5F, 0, 0 }, { -2.5F, 0, -0.3F }, { 1.5F, 0, 0 } }));
 
 		// ---- male variants ----
 		// Sitting, knees up and apart, leaning in a little with the forearms resting on the knees, hands hanging past them
@@ -218,6 +224,10 @@ public final class FigurePoses {
 		MALE_POSES.put("overshoulder", new Shape(0.0F, 0.03F, 0.0F, 0.3F, new float[][] {
 			{ 0.05F, 1.1F, 0 }, { 0.12F, 0.12F, 0.16F }, { -0.11F, 0, -0.04F }, { 0.15F, 0.54F, -0.04F }, { -0.53F, 0.06F, 0.11F },
 			{ 0, 0, 0.05F }, { 0, 0, -0.01F }, { -0.1F, 0.04F, -0.14F }, { 0.03F, 0, -0.01F } }));
+		// Shake, male: the same bend, deeper and with the knees set wider, the forearms reaching further down to the knees
+		MALE_POSES.put("shake", new Shape(-1.35F, 0.0F, 0.0F, 0.6F, new float[][] {
+			{ -2.0F, 0, 0 }, { -1.8F, 0, 0.15F }, { 0.15F, 0, 0 }, { -1.8F, 0, -0.15F }, { 0.15F, 0, 0 },
+			{ -2.6F, 0, 0.38F }, { 1.6F, 0, 0 }, { -2.6F, 0, -0.38F }, { 1.6F, 0, 0 } }));
 	}
 
 	/** A player's pose: which (by name: the body picks the table), mirrored, its blend, where it started, whether it is ending. */
@@ -276,6 +286,12 @@ public final class FigurePoses {
 
 	public static boolean isActive(int id) {
 		return ACTIVE.containsKey(id);
+	}
+
+	/** The weight (0..1) a player's active pose is drawn at, or 0 when they have none: for layers over the pose (ShakeAnim). */
+	public static float weightOf(int id) {
+		Entry e = ACTIVE.get(id);
+		return e == null ? 0.0F : e.w;
 	}
 
 	private static void end(Entry e, boolean quick) {

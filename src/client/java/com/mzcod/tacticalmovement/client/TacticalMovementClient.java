@@ -144,6 +144,9 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		GameHud.register();
 		ChatFeed.register();
 		com.mzcod.tacticalmovement.client.debug.DevCommands.register();
+		// /shake (18+): bend over and shake it on the local player (the held pose plus the beat)
+		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+			dispatcher.register(com.mzcod.tacticalmovement.client.animation.ShakeAnim.command()));
 		ScreenFx.register();
 		ScopeHud.register();
 		NoclipClient.register();
