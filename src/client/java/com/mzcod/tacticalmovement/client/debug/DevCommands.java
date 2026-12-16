@@ -26,6 +26,7 @@ import java.util.Deque;
 //  * "#score <name>=<value>" sets a line of the sidebar on this side only (for names /scoreboard will not take)
 //  * "#shots <name> <count> <ticks>" saves <count> screenshots <name>_00.png ... one every <ticks> ticks, while the next
 //    lines go on (a burst through a short animation)
+//  * "#set <class under client.> <field> <value>" sets a public static tuning value (e.g. "#set animation.FigurePoses eye 3")
 public final class DevCommands {
 	private static final Deque<String> QUEUE = new ArrayDeque<>();
 	private static int wait, poll;
@@ -176,6 +177,18 @@ public final class DevCommands {
 			burstTimer = 0;
 			burstIndex = 0;
 			wait = 0;
+		} else if (line.startsWith("#set ")) {
+			// "#set <class under client.> <public static field> <value>": a tuning value changed in place (float, int, boolean)
+			String[] a = line.substring(5).trim().split("\\s+");
+			try {
+				java.lang.reflect.Field f = Class.forName("com.mzcod.tacticalmovement.client." + a[0]).getField(a[1]);
+				Class<?> t = f.getType();
+				f.set(null, t == float.class ? (Object) Float.parseFloat(a[2]) : t == int.class ? (Object) Integer.parseInt(a[2])
+					: t == boolean.class ? (Object) Boolean.parseBoolean(a[2]) : (Object) Double.parseDouble(a[2]));
+				com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] set {}.{} = {}", a[0], a[1], f.get(null));
+			} catch (ReflectiveOperationException | RuntimeException ex) {
+				com.mzcod.tacticalmovement.TacticalMovement.LOGGER.warn("[devcmds] set failed: {}", ex.toString());
+			}
 		} else if (line.startsWith("#shot ")) {
 			String name = line.substring(6).trim();
 			Screenshot.grab(mc.gameDirectory, name + ".png", mc.gameRenderer.mainRenderTarget(), 1,
