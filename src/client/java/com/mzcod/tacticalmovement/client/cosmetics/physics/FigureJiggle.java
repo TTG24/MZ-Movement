@@ -56,6 +56,19 @@ public final class FigureJiggle {
 	private static final float DX_MAX = 0.6f;
 	private static final float DY_MAX = 0.9f;
 
+	// --- shake forcing (ShakeAnim's beat): the hips pop up and drop at the beat, so the seat is driven by the hips'
+	// own acceleration at that phase (lagging down as they pop up, flung up as they stop at the bottom), plus the
+	// sideways circle; the springs turn it into the bounce. Amplitudes in px/s^2 at full weight. ---
+
+	/** Seat drive down the torso at the beat (fundamental) and its second harmonic (the snap of the pop). */
+	private static final float SHAKE_SEAT_Y = 750.0f;
+	private static final float SHAKE_SEAT_Y2 = 380.0f;
+	/** Seat drive across the body from the hips' side to side circle. */
+	private static final float SHAKE_SEAT_X = 320.0f;
+	/** The bust's share of the shake drive. */
+	private static final float SHAKE_BUST = 0.25f;
+	/** How much further the soft bounds reach at full shake weight (1 + this): the bounce can swing wider. */
+	private static final float SHAKE_REACH = 0.6f;
 	// lift = 1 - 0.125*t - 0.025*t*t with t = tanh(dy/DY_MAX) in (-1, 1): pushed fully down (t -> 1) flattens to
 	// 0.85, fully risen (t -> -1) lifts to 1.10, and the whole range stays inside the 0.85..1.15 bound.
 
@@ -76,6 +89,10 @@ public final class FigureJiggle {
 	private float stridePrev; // the phase at the previous update, so this frame's advance is known
 	private float strideSpeed; // walk animation speed 0..1; 0 applies no stride forcing at all
 
+	private float shakeW; // the shake pose's weight 0..1; 0 applies no shake forcing
+	private float shakePhase, shakePrev; // the beat's phase (radians) now and at the previous update
+	private float shakeSide = 1.0f; // -1 for a mirror image (the side to side circle mirrored)
+
 	/** Scales all responses; 0 = no physics. */
 	public float strength = 1.0f;
 
@@ -91,6 +108,22 @@ public final class FigureJiggle {
 		stridePhase = fin(phase);
 		float s = fin(speed);
 		strideSpeed = s < 0.0f ? 0.0f : (s > 1.0f ? 1.0f : s);
+	}
+
+	/**
+	 * Feed this frame's shake beat (ShakeAnim); call every frame BEFORE update(). weight is the shake pose's blend
+	 * weight 0..1 (0: none, the springs as usual), phase the beat's phase in radians (the hips at the top of the pop
+	 * at pi/2), side -1 for a mirror image.
+	 */
+	public void shake(float weight, float phase, float side) {
+		float w = fin(weight);
+		float ph = fin(phase);
+		if (shakeW <= 0.0f || Math.abs(ph - shakePhase) > 2.0f) {
+			shakePrev = ph; // starting, or the phase jumped: no sweep across the gap
+		}
+		shakeW = w < 0.0f ? 0.0f : (w > 1.0f ? 1.0f : w);
+		shakePhase = ph;
+		shakeSide = side < 0.0f ? -1.0f : 1.0f;
 	}
 
 	/**
@@ -174,6 +207,11 @@ public final class FigureJiggle {
 		// Speed 0 (standing) or a phase that did not advance: no stride forcing at all, perfectly calm.
 		boolean strideOn = strideSpeed > 0.0f && dPhi != 0.0f;
 		float strideScale = fin(strength) * strideSpeed;
+		// the shake beat, swept across the substeps the same way
+		float tw0 = shakePrev, dTw = shakePhase - shakePrev;
+		shakePrev = shakePhase;
+		boolean shakeOn = shakeW > 0.0f;
+		float shakeScale = fin(strength) * shakeW;
 
 		for (int i = 0; i < steps; i++) {
 			accX += (aX - accX) * alpha;
@@ -203,6 +241,17 @@ public final class FigureJiggle {
 				bustDriveX += strideScale * BUST_SWAY_A * leg;
 				seatDriveX += strideScale * SEAT_SWAY_A * leg;
 			}
+			if (shakeOn) {
+				// the hips' height goes as sin + snap sin2 and their side shift as cos: the part lags against their
+				// acceleration, so it is driven along those same curves (down as the hips pop up, across against the circle)
+				float ph = tw0 + dTw * ((i + 0.5f) / steps);
+				float y = SHAKE_SEAT_Y * (float) Math.sin(ph) + SHAKE_SEAT_Y2 * (float) Math.sin(2.0f * ph);
+				float x = -SHAKE_SEAT_X * (float) Math.cos(ph) * shakeSide;
+				seatDriveY += shakeScale * y;
+				seatDriveX += shakeScale * x;
+				bustDriveY += shakeScale * SHAKE_BUST * y;
+				bustDriveX += shakeScale * SHAKE_BUST * x;
+			}
 
 			bustVX += (-bustK * bustX - bustC * bustVX + bustDriveX) * h;
 			bustVY += (-bustK * bustY - bustC * bustVY + bustDriveY) * h;
@@ -231,9 +280,9 @@ public final class FigureJiggle {
 		return max * (float) Math.tanh(x / max);
 	}
 
-	/** How far the soft bounds reach (1 at rest). */
+	/** How far the soft bounds reach (1 at rest, wider while shakeing). */
 	private float reach() {
-		return 1.0f;
+		return 1.0f + SHAKE_REACH * shakeW;
 	}
 
 	/** Current offset down the torso along -U, pixels, soft-limited to +-0.9. */
@@ -259,6 +308,8 @@ public final class FigureJiggle {
 		stridePhase = 0.0f;
 		stridePrev = 0.0f;
 		strideSpeed = 0.0f;
+		shakeW = 0.0f;
+		shakePhase = shakePrev = 0.0f;
 		haveLast = false;
 		justRecorded = false;
 	}

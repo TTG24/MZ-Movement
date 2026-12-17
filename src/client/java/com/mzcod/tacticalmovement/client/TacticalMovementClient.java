@@ -145,7 +145,7 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		GameHud.register();
 		ChatFeed.register();
 		com.mzcod.tacticalmovement.client.debug.DevCommands.register();
-		// /e: the local player's poses and animations (sit, kneel, lounge, ...), see Emotes
+		// /e: the local player's poses and animations (sit, kneel, lounge, ..., shake), see Emotes
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
 			dispatcher.register(com.mzcod.tacticalmovement.client.animation.Emotes.command()));
 		ScreenFx.register();
