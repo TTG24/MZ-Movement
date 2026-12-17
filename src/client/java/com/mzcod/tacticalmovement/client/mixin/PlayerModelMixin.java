@@ -221,8 +221,10 @@ public abstract class PlayerModelMixin {
 				"squirt") <= 0.0005F) {
 			PlayerModel pm = (PlayerModel) (Object) this;
 			float r = spreadDeg * Mth.DEG_TO_RAD;
-			pm.rightLeg.yRot = -r;
-			pm.leftLeg.yRot = r;
+			// zRot swings the legs out to the sides (the leg's long axis is -y, so yRot only twists them about
+			// their own axis and reads as closed from the front); right leg opens toward -x, left toward +x
+			pm.rightLeg.zRot = -r;
+			pm.leftLeg.zRot = r;
 			pm.rightLeg.xRot = -0.25F;
 			pm.leftLeg.xRot = -0.25F;
 			if (pm.rightLeg.hasChild("right_shin")) {
