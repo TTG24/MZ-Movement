@@ -588,7 +588,22 @@ public final class BodyRig {
 	 * (under the joined legs only a safety net: their tops cover it).
 	 */
 	private static void meshTorso(Out o, Joints j, float offset, boolean bottomCap, float v0) {
-		emitMapped(o, torso(j), TORSO[detail].get(meshShape), offset, true, bottomCap, 16, v0, 8, false);
+		PartMesh torso = TORSO[detail].get(meshShape);
+		hipSeam(torso, hipSeamMirrorLeft);
+		emitMapped(o, torso(j), torso, offset, true, bottomCap, 16, v0, 8, false);
+	}
+
+	/** Whether this draw's left leg is a mirrored right-leg mesh (old skins and the armour layout), so the hip seam maps
+	 * the torso's left half onto it reflected (set by draw and drawMeshLayer around their draws). */
+	private static boolean hipSeamMirrorLeft;
+
+	/** The hip seam's normal averaging (HipSeam) for this draw's meshes: the torso, and both legs as meshLeg draws them
+	 * (the left one mirrored when this draw mirrors it), their sockets a leg offset apart as legSections places them. */
+	private static void hipSeam(PartMesh torsoMesh, boolean leftMirrored) {
+		PartMesh legR = (LEG_R)[detail].get(legShape(true));
+		PartMesh legL = leftMirrored ? (LEG_LM)[detail].get(legShapeMirrored()) : (LEG_L)[detail].get(legShape(false));
+		HipSeam.apply(torsoMesh, legR, legL,
+			com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET * hipWidth(), leftMirrored);
 	}
 
 	/** One layer of a leg's mesh: the figure's legs carry the seat on down from the torso. mirror: the right leg's texture
@@ -597,6 +612,7 @@ public final class BodyRig {
 		// a mirrored leg (the left one wearing the right one's texture) is LEG_LM drawn mirrored: the left leg's own shape
 		PartMesh mesh = mirror ? (right ? LEG_L : LEG_LM)[detail].get(right ? legShape(false) : legShapeMirrored())
 			: (right ? LEG_R : LEG_L)[detail].get(legShape(right));
+		hipSeam(TORSO[detail].get(meshShape), mirror && !right);
 		if (!joinLimbs || j.pR == null) {
 			emitMapped(o, legSections(j, right), mesh, offset, capTop, true, u0, v0, 4, mirror);
 			return;
@@ -621,7 +637,12 @@ public final class BodyRig {
 		}
 	}
 
-	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend BLEND = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend();
+	/** The legs' hip blend zones (pixels down the leg, the figure's): the front goes over to the thigh within rows 0-2
+	 * and the seat's back within rows 1-4 (LimbBlend's own defaults are 0-1 and 1-3), so the inner and top thigh rows
+	 * wrap up into the pelvis frame over more rows, the way the knee and elbow joins do: no flat cut is left where the
+	 * thigh meets the torso's bottom when the legs swing or spread. */
+	public static final float LEG_FRONT_END = 2F, LEG_BACK_START = 1F, LEG_BACK_END = 4F;
+	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend BLEND = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend().legZones(com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.FRONT_START, LEG_FRONT_END, LEG_BACK_START, LEG_BACK_END);
 	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend MALE_BLEND = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend().legZones(com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.FRONT_START, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.MALE_FRONT_END,
 		com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.MALE_BACK_START, com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend.MALE_BACK_END);
 	private static final float[] THIGH_R = new float[3], THIGH_L = new float[3];
@@ -654,6 +675,209 @@ public final class BodyRig {
 		return PELVIS;
 	}
 	private static final float[] BODY_FRAME = new float[12];
+
+	// ---- the crotch web ----
+	/** How far down (pixels below the torso's bottom row) the web bridges onto the thighs, how far its rim side drops
+	 * per pixel of that bridge (the rest of the drop is the lerp onto the thighs' own front-top edges), and how far
+	 * its top edge stands proud of the torso's bottom rim (in front of the legs' top ring's front edge, so neither
+	 * pokes through the stitch). */
+	private static final float WEB_BRIDGE = 2.5F, WEB_HANG = 0.55F, WEB_TUCK = 0.3F;
+	/** How far up the torso's front the web's top row overlaps it (pixels above the bottom rim), so the stitch hides
+	 * under the torso and the vulva's paint runs on over the web instead of breaking at the rim. */
+	private static final float WEB_UP = 0.8F;
+	/** The web's grid: across the torso's bottom front edge (its ring's front points) and down the bridge. */
+	private static final int WEB_COLS = 33, WEB_ROWS = 8;
+	private static final float[] WEB_POS = new float[WEB_COLS * WEB_ROWS * 3], WEB_NOR = new float[WEB_COLS * WEB_ROWS * 3];
+	private static final float[] WEB_EDGE = new float[6], WEB_TH = new float[6], WEB_TH2 = new float[6], WEB_CX = new float[WEB_COLS];
+	/** One thigh's hip blend for the web, set up exactly as meshLeg sets the drawn leg's (the pelvis frame at its
+	 * socket, the thigh's own posed sections), so the web's lower rows meet the thigh's front-top edge where the leg
+	 * mesh's are. */
+	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend WEB_R = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend();
+	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend WEB_L = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend();
+
+	/**
+	 * The crotch web: a bridge of skin under the pelvis front where the torso's sealed flat bottom
+	 * used to show its rim against the thighs' tops with a gap behind it. Its top edge runs along the torso's bottom
+	 * front edge (the torso's flat front carried on down past row 12 -- no 3D vulva on main, the painted band is the
+	 * only vulva), its lower rows meet the thighs' front-top edges
+	 * through the same hip blend the legs are drawn with: from below and in front the
+	 * skin runs on from the torso over the crotch onto the inner thighs instead of breaking at the cap's rim. Emitted
+	 * after the legs, in the pelvis frame; the torso's flat bottom cap stays behind it as the underside's safety net.
+	 */
+	private static void crotchWeb(Out o, Joints j) {
+		if (meshShape == null || !joinLimbs || j.pR == null || j.hipR == null || j.hipL == null) {
+			return;
+		}
+		PartMesh torso = TORSO[detail].get(meshShape);
+		Section[] secs = torso(j);
+		MAPPER.set(sectionFloats(secs), secs.length);
+		int ring = torso.ringSize(), br = (torso.rows() - 1) * ring;
+		// the torso's front face is a third of the ring (w 8, d 4), its corners included: the web's columns are its
+		// bottom ring's front points, so the web's top edge lands on the torso's bottom rim point for point
+		int cols = ring / 3 + 1;
+		Vec3[] pf = pelvisFrame(j);
+		Vec3 pR = pf[0], pU = pf[1], pF = pf[2];
+		float off = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET * hipWidth();
+		webBlend(WEB_R, j, true, pf);
+		webBlend(WEB_L, j, false, pf);
+		float hw = 4F * hipWidth();
+		for (int c = 0; c < cols; c++) {
+			float mx = torso.x(br + c), mz = torso.z(br + c);
+			float hV0 = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.vulvaWeb(mx,
+				com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.TORSO_ROWS, 0F);
+			// the torso's own bottom front edge (its heights and corner rounding included), placed through the torso's
+			// sections: the web hangs from it
+			MAPPER.map(mx, com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.TORSO_ROWS, mz, torso.nx(br + c),
+					torso.ny(br + c), torso.nz(br + c), WEB_EDGE);
+			WEB_CX[c] = mx;
+			float ex = WEB_EDGE[0], ey = WEB_EDGE[1], ez = WEB_EDGE[2];
+			boolean right = mx >= 0F;
+			com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend lb = right ? WEB_R : WEB_L;
+			com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend other = right ? WEB_L : WEB_R;
+			float lx = right ? mx - off : mx + off;
+			// near the crotch's centre line the two thighs' inner edges meet: the web's lower rows take the other
+			// thigh's edge too there, so the bridge's bottom edge runs on smooth instead of stepping at the middle
+			float mix = Math.max(0F, 1F - Math.abs(mx) / 0.75F) * 0.5F;
+			for (int r = 0; r < WEB_ROWS; r++) {
+				float t = -WEB_UP + (WEB_BRIDGE + WEB_UP) * r / (WEB_ROWS - 1);
+				float w = smooth01(t / WEB_BRIDGE);
+				// the thigh side: the thigh's front-top edge at row t through the hip blend (the crotch web is flat here:
+				// no 3D vulva on main, the painted band is the only vulva)
+				float hV = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.vulvaWeb(mx,
+					com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.TORSO_ROWS + t, t);
+				lb.map(lx, t, -2F, 0F, 0F, -1F, WEB_TH);
+				float hp = hV / 16F;
+				float tx = WEB_TH[0] + WEB_TH[3] * hp, ty = WEB_TH[1] + WEB_TH[4] * hp, tz = WEB_TH[2] + WEB_TH[5] * hp;
+				if (mix > 0F) {
+					other.map(right ? mx + off : mx - off, t, -2F, 0F, 0F, -1F, WEB_TH2);
+					float ox = WEB_TH2[0] + WEB_TH2[3] * hp, oy = WEB_TH2[1] + WEB_TH2[4] * hp, oz = WEB_TH2[2] + WEB_TH2[5] * hp;
+					tx += (ox - tx) * mix;
+					ty += (oy - ty) * mix;
+					tz += (oz - tz) * mix;
+				}
+				// the rim side: the torso's bottom edge carried on down the bridge, standing a touch proud of it over and
+				// above the ones the mesh already carries
+				float dF = (hV - hV0) / 16F + WEB_TUCK / 16F, hang = -t * WEB_HANG / 16F;				float rx = (float) (ex + pF.x * dF + pU.x * hang), ry = (float) (ey + pF.y * dF + pU.y * hang),
+						rz = (float) (ez + pF.z * dF + pU.z * hang);
+				int i = (r * cols + c) * 3;
+				WEB_POS[i] = rx + (tx - rx) * w;
+				WEB_POS[i + 1] = ry + (ty - ry) * w;
+				WEB_POS[i + 2] = rz + (tz - rz) * w;
+			}
+		}
+		// normals: central differences round the grid, oriented down and forward (away from the body), the top rows
+		// leaned further down so the shading runs on from the torso's bottom (whose rim HipSeam has averaged with the
+		// legs' tops) instead of breaking at the stitch
+		for (int r = 0; r < WEB_ROWS; r++) {
+			// leaned down only below the rim (above it the web lies on the torso's front, whose own normal stands)
+			float tr = -WEB_UP + (WEB_BRIDGE + WEB_UP) * r / (WEB_ROWS - 1);
+			float lean = 0.9F * smooth01(tr / WEB_BRIDGE);
+			for (int c = 0; c < cols; c++) {
+				int i = (r * cols + c) * 3;
+				int c0 = r * cols * 3 + Math.max(0, c - 1) * 3, c1 = r * cols * 3 + Math.min(cols - 1, c + 1) * 3;
+				int r0 = Math.max(0, r - 1) * cols * 3 + c * 3, r1 = Math.min(WEB_ROWS - 1, r + 1) * cols * 3 + c * 3;
+				float ax = WEB_POS[c1] - WEB_POS[c0], ay = WEB_POS[c1 + 1] - WEB_POS[c0 + 1], az = WEB_POS[c1 + 2] - WEB_POS[c0 + 2];
+				float bx = WEB_POS[r1] - WEB_POS[r0], by = WEB_POS[r1 + 1] - WEB_POS[r0 + 1], bz = WEB_POS[r1 + 2] - WEB_POS[r0 + 2];
+				float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+				float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+				if (!(l > 1e-9F)) {
+					nx = (float) pF.x;
+					ny = (float) pF.y;
+					nz = (float) pF.z;
+					l = 1;
+				}
+				nx /= l;
+				ny /= l;
+				nz /= l;
+				if (nx * (pF.x - pU.x) + ny * (pF.y - pU.y) + nz * (pF.z - pU.z) < 0) {
+					nx = -nx;
+					ny = -ny;
+					nz = -nz;
+				}
+				nx += (float) (-pU.x * lean);
+				ny += (float) (-pU.y * lean);
+				nz += (float) (-pU.z * lean);
+				l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+				WEB_NOR[i] = nx / l;
+				WEB_NOR[i + 1] = ny / l;
+				WEB_NOR[i + 2] = nz / l;
+			}
+		}
+		// the quads: u across like the torso's front face (it is emitted at u0 16, d 4, tw 8), v on down past the front
+		// face into the skin's seat-and-vulva band (v 32 .. 36), the bridge's rows spread over it. The winding (which side
+		// of a quad faces out) follows the grid's normals, worked out on the first quad: the thighs hanging and raised
+		// (the squirt's) tilt the bridge the other way, and the game culls the winding's back side
+		float uBase = 20F, vBase = 32F;
+		float vSpan = 4F / (WEB_BRIDGE + WEB_UP);
+		int a = 0, b = cols * 3, c2 = (cols + 1) * 3;
+		float wx = WEB_POS[b] - WEB_POS[a], wy = WEB_POS[b + 1] - WEB_POS[a + 1], wz = WEB_POS[b + 2] - WEB_POS[a + 2];
+		float vx = WEB_POS[c2] - WEB_POS[a], vy = WEB_POS[c2 + 1] - WEB_POS[a + 1], vz = WEB_POS[c2 + 2] - WEB_POS[a + 2];
+		float gx = wy * vz - wz * vy, gy = wz * vx - wx * vz, gz = wx * vy - wy * vx;
+		boolean flip = gx * WEB_NOR[a] + gy * WEB_NOR[a + 1] + gz * WEB_NOR[a + 2] < 0F;
+		for (int r = 0; r + 1 < WEB_ROWS; r++) {
+			float ta = -WEB_UP + (WEB_BRIDGE + WEB_UP) * r / (WEB_ROWS - 1);
+			float tb = -WEB_UP + (WEB_BRIDGE + WEB_UP) * (r + 1) / (WEB_ROWS - 1);
+			float va = vBase + ta * vSpan, vb = vBase + tb * vSpan;
+			for (int c = 0; c + 1 < cols; c++) {
+				float x0 = WEB_CX[c], x1 = WEB_CX[c + 1];
+				int i00 = (r * cols + c) * 3, i01 = ((r + 1) * cols + c) * 3, i10 = (r * cols + c + 1) * 3,
+					i11 = ((r + 1) * cols + c + 1) * 3;
+				float ua = uBase + (hw - x0), ub = uBase + (hw - x1);
+				if (flip) {
+					webVertex(o, i00, ua, va);
+					webVertex(o, i10, ub, va);
+					webVertex(o, i11, ub, vb);
+					webVertex(o, i01, ua, vb);
+				} else {
+					webVertex(o, i00, ua, va);
+					webVertex(o, i01, ua, vb);
+					webVertex(o, i11, ub, vb);
+					webVertex(o, i10, ub, va);
+				}
+			}
+		}
+	}
+
+	/** One web grid point into the buffer, in the joints' space with its soft-skin colour and the game's lights. */
+	private static void webVertex(Out o, int i, float u, float v) {
+		VIEW_IN[0] = WEB_POS[i];
+		VIEW_IN[1] = WEB_POS[i + 1];
+		VIEW_IN[2] = WEB_POS[i + 2];
+		VIEW_IN[3] = WEB_NOR[i];
+		VIEW_IN[4] = WEB_NOR[i + 1];
+		VIEW_IN[5] = WEB_NOR[i + 2];
+		int c = o.view(VIEW_IN, VIEW_OUT);
+		o.emit(VIEW_OUT[0], VIEW_OUT[1], VIEW_OUT[2], u, v, VIEW_OUT[3], VIEW_OUT[4], VIEW_OUT[5], c);
+	}
+
+	/** One thigh's blend for the crotch web (see WEB_R / WEB_L). */
+	private static void webBlend(com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend lb, Joints j, boolean right,
+		Vec3[] pf) {
+		Section[] leg = shapeLimb(
+				right ? limb(j.hipR, j.kneeR, j.footR, j.kneePoleR) : limb(j.hipL, j.kneeL, j.footL, j.kneePoleL), true);
+		Vec3 socket = j.pelvis
+				.add(pf[0].scale((right ? 1 : -1) * com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET
+						* hipWidth() / 16.0));
+		BODY_FRAME[0] = (float) socket.x;
+		BODY_FRAME[1] = (float) socket.y;
+		BODY_FRAME[2] = (float) socket.z;
+		BODY_FRAME[3] = (float) pf[0].x;
+		BODY_FRAME[4] = (float) pf[0].y;
+		BODY_FRAME[5] = (float) pf[0].z;
+		BODY_FRAME[6] = (float) pf[1].x;
+		BODY_FRAME[7] = (float) pf[1].y;
+		BODY_FRAME[8] = (float) pf[1].z;
+		BODY_FRAME[9] = (float) pf[2].x;
+		BODY_FRAME[10] = (float) pf[2].y;
+		BODY_FRAME[11] = (float) pf[2].z;
+		lb.set(BODY_FRAME, sectionFloats(leg), leg.length, 2 * legDepth(0));
+	}
+
+	private static float smooth01(float x) {
+		float e = x < 0F ? 0F : (x > 1F ? 1F : x);
+		return e * e * (3F - 2F * e);
+	}
+
 	/** The blend emitPlaced maps through (a joined leg's or arm's), or null for MAPPER. */
 	private static com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend blend;
 
@@ -712,8 +936,8 @@ public final class BodyRig {
 		fpArm = isMale ? figure.arm : null;
 		maleSkin = isMale;
 		try {
-			meshArm(new Out(pose, vc, Vec3.ZERO, light, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF, textureHeight), FP_JOINTS,
-				shapeLimb(limb(shoulder, elbow, hand, front), false), right, aw, offset, u0, v0, tw, mirror);
+			Out o = new Out(pose, vc, Vec3.ZERO, light, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF, textureHeight);
+			meshArm(o, FP_JOINTS, shapeLimb(limb(shoulder, elbow, hand, front), false), right, aw, offset, u0, v0, tw, mirror);
 		} finally {
 			humanBody = was;
 			detail = wasDetail;
@@ -777,7 +1001,7 @@ public final class BodyRig {
 	}
 
 	/** Emits a built mesh's layer through the mapper set up (MAPPER, or BLEND for a joined leg). */
-	private static void emitPlaced(Out o, PartMesh mesh, float offset, boolean capTop, boolean capBottom, float u0, float v0, float tw,
+	static void emitPlaced(Out o, PartMesh mesh, float offset, boolean capTop, boolean capBottom, float u0, float v0, float tw,
 		boolean mirror) {
 		// every grid point placed once (PartMesh.emitPlaced), not once per quad corner: the placement (frames, the hip's blend)
 		// is most of a figure's cost
@@ -821,7 +1045,10 @@ public final class BodyRig {
 
 		@Override
 		public int crease(int c, float amount) {
-			return softSkin && maleSkin && o.textureHeight == 64 ? creaseMale(c, amount) : c;
+			if (o.textureHeight != 64) {
+				return c;
+			}
+			return maleSkin ? creaseMale(c, amount) : softSkin ? creaseFemale(c, amount) : c;
 		}
 	}
 
@@ -866,6 +1093,7 @@ public final class BodyRig {
 	public static void drawMeshLayer(PoseStack.Pose pose, VertexConsumer vc, Joints j, float offset, boolean bottomCap, int light,
 		int overlay, int color) {
 		uprightNormals = true;
+		hipSeamMirrorLeft = false;
 		try {
 			meshTorso(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, offset, bottomCap, 16);
 		} finally {
@@ -958,7 +1186,7 @@ public final class BodyRig {
 	}
 
 	/** Where vertices go; textureHeight: 64 for skins, 32 for clothing (both are 64 wide). */
-	private record Out(PoseStack.Pose pose, VertexConsumer vc, Vec3 origin, int light, int overlay, int color, float textureHeight) {
+	record Out(PoseStack.Pose pose, VertexConsumer vc, Vec3 origin, int light, int overlay, int color, float textureHeight) {
 		Out(PoseStack.Pose pose, VertexConsumer vc, Vec3 origin, int light, int overlay, int color) {
 			this(pose, vc, origin, light, overlay, color, 64);
 		}
@@ -1066,6 +1294,10 @@ public final class BodyRig {
 	 */
 	public static final float MALE_CREASE = 0.2F, MALE_CREASE_G = 0.06F, MALE_CREASE_B = 0.12F;
 
+	/** The female figure's creases (the sternum's groove, the seat's cleft): the same channel ratios as
+	 * the male body's, at a gentler depth (FEM_CREASE at a full crease). */
+	public static final float FEM_CREASE = 0.16F;
+
 	private static int creaseMale(int argb, float amount) {
 		int a = argb >>> 24, r = argb >> 16 & 0xFF, g = argb >> 8 & 0xFF, b = argb & 0xFF;
 		float k = 1 - MALE_CREASE * amount;
@@ -1073,6 +1305,16 @@ public final class BodyRig {
 		g = Math.round(g * k * (1 - MALE_CREASE_G * amount));
 		b = Math.round(b * k * (1 - MALE_CREASE_B * amount));
 		return a << 24 | r << 16 | g << 8 | b;
+	}
+
+	/** creaseMale at the female figure's gentler depth (the same channel ratios). */
+	private static int creaseFemale(int argb, float amount) {
+		return creaseMale(argb, amount * (FEM_CREASE / MALE_CREASE));
+	}
+
+	/** The crease shading for a point of the skin: the male body's grooves or the female figure's creases. */
+	static int creaseSkin(int argb, float amount, boolean male) {
+		return male ? creaseMale(argb, amount) : creaseFemale(argb, amount);
 	}
 
 	/** warm() for the male body: a lighter warm tint, and the shadowed side a little darker overall. */
@@ -1106,7 +1348,7 @@ public final class BodyRig {
 	static boolean uprightNormals;
 
 	/** A cross-section of a box: its centre, its frame, and how far down the box (pixels) it is. */
-	private record Section(Vec3 c, Vec3 r, Vec3 u, Vec3 f, float row) {
+	record Section(Vec3 c, Vec3 r, Vec3 u, Vec3 f, float row) {
 	}
 
 	private static Section[] mirror(Section[] in) {
@@ -1119,6 +1361,7 @@ public final class BodyRig {
 
 	private static void draw(Out o, Joints j, Pose p, Look s) {
 		float aw = j.armWidth;
+		hipSeamMirrorLeft = s.mirrorLeft();
 		Section[] torso = torso(j);
 		// the torso's bottom joins the legs when the limbs are joined: no cap there
 		if (!p.hideBody) {
@@ -1205,6 +1448,7 @@ public final class BodyRig {
 					meshLeg(o, j, false, JACKET_OFFSET, legTop, 0, 48, false);
 				}
 			}
+			crotchWeb(o, j);
 			return;
 		}
 		if (!p.hideLegR) {
@@ -1234,8 +1478,10 @@ public final class BodyRig {
 	public static boolean joinLimbs;
 	/** Pixels the torso / legs are drawn smaller this draw (set by PlayerRig under a cloth shirt or pants, else 0). */
 	public static float torsoInset, legInset;
-	/** How many pixels down a limb the bend from the body's frame into the limb's own takes. */
-	public static final float JOIN_ROWS = 4;
+	/** How many pixels down the leg the bend from the pelvis into the thigh takes (the box body's joined legs; the mesh
+	 * body's is the LimbBlend's leg zones): longer than the arms' join rows, so the top thigh rows wrap up into the
+	 * pelvis frame over more rows, the way the knee and elbow joins do. */
+	public static final float JOIN_ROWS = 6;
 	/** The arm's bend: over how many pixels, and the share of a forward / back swing its top takes (see join). */
 	public static final float ARM_JOIN_ROWS = 4F;
 	public static final double ARM_TILT = 0.55;

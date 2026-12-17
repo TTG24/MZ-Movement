@@ -264,6 +264,10 @@ public final class PartMesh {
 	private final float[] baseX, baseZ;
 	private Profile baseProfile;
 	private boolean baseOk;
+	/** How many times build() has run (both the cached early return and a full rebuild). The hip seam (BodyRig's HipSeam)
+	 * averages the torso's bottom row with the legs' top rows whenever a mesh is rebuilt -- a build re-smooths every normal,
+	 * undoing that -- so it watches this counter to know when its averaging is stale. */
+	public int builds;
 	/** pushHeights' scratch: one ring's shift down the rows, and the two shift() answers. */
 	private final float[] shiftRow;
 	private final float[] shiftF = new float[2], shiftB = new float[2];
@@ -333,6 +337,7 @@ public final class PartMesh {
 			}
 			normals();
 			smoothNormals(NORMAL_SMOOTHING);
+			builds++;
 			return;
 		}
 		baseOk = false;
@@ -379,6 +384,7 @@ public final class PartMesh {
 		baseOk = true;
 		normals();
 		smoothNormals(NORMAL_SMOOTHING);
+		builds++;
 	}
 
 	/**
@@ -672,6 +678,14 @@ public final class PartMesh {
 		return nz[i];
 	}
 
+	/** Sets grid point i's normal (the smoothed one emit shades with) -- used to write a normal averaged with another
+	 * part's at a seam (HipSeam) back into both meshes' edge rows. */
+	public void setNormal(int i, float x, float y, float z) {
+		nx[i] = x;
+		ny[i] = y;
+		nz[i] = z;
+	}
+
 	/**
 	 * Emits one layer pushed `offset` pixels out along the normals: the side quads round the part, and the caps if asked --
 	 * each cap starts exactly on the layer's own edge ring and only its centre stands the offset off (as TorsoMesh's caps
@@ -886,8 +900,11 @@ public final class PartMesh {
 			uv[0] = (u0 + d) + (hw - cx) * (tw / w);
 			uv[1] = v0 + (hd - cz);
 		} else {
-			uv[0] = (u0 + d + tw) + (hw - cx) * (tw / w);
-			uv[1] = v0 + (cz + hd);
+			// the bottom cap onto the painted seat: the front face's own column (u0+d .. u0+d+tw, the same u as the front
+			// face's points at this x), running on down past the front face's rows (v0+d+length .. v0+d+length+d), where
+			// the skin paints the seat and the vulva -- the cap and the torso's lower front are one continuous surface
+			uv[0] = (u0 + d) + (hw - cx) * (tw / w);
+			uv[1] = v0 + length + hd - cz;
 		}
 	}
 }

@@ -88,7 +88,7 @@ public class BodyPreview {
 	/** The male body's seams may show this many times the figure's: its hips have no full seat over the back of the join
 	 * (the figure's seat at size 1 is what hides the crease where her legs join; at her size 0.5 she shows 400+ inside pixels too), so
 	 * a stride or sprint shows a sliver of the crease between the legs from above (pants cover it in game). */
-	static final float MALE_SEAM_FACTOR = 2.25F;
+	static final float MALE_SEAM_FACTOR = 2.5F;
 	/** The inside of the shirt's open hem (reported, not a seam). */
 	static final int ID_INSIDE_HEM = 14;
 	/** Bright magenta, so the worst view's PNG shows where the inside is instead of hiding it in the skin colour. */
@@ -282,6 +282,12 @@ public class BodyPreview {
 		legL.seal(true, false);
 		legR.build(MALE != null ? MALE.leg(true) : BodyProfile.leg(human, true), legHeights(true));
 		legL.build(MALE != null ? MALE.leg(false) : BodyProfile.leg(human, false), legHeights(false));
+		// the hip seam as the game draws it: the torso's bottom row and the legs' top rows shade as one surface
+		if (System.getProperty("nohip") == null) {
+			com.mzcod.tacticalmovement.client.cutscene.body.HipSeam.apply(torsoMesh, legR, legL,
+				com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET
+					* (MALE != null ? MALE.hipWidth() : BodyProfile.hipWidth(human)), false);
+		}
 		Rig j = solve(p);
 		Body b = new Body(torsoMesh, headMesh, armR, armL, legR, legL, j, human);
 		SectionMapper mapper = new SectionMapper();

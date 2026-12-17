@@ -35,6 +35,10 @@ public abstract class AvatarRenderStateMixin {
 		// we must not drive another player's head with our own camera pitch.
 		Minecraft mc = Minecraft.getInstance();
 		access.tacticalMovement$setLocalPlayer(mc.player != null && entity == mc.player);
+		// Dev skin override (#skin in devcmds.txt): the nude test skins etc. on the local player only
+		if (entity == mc.player && com.mzcod.tacticalmovement.client.debug.DevSkins.override != null) {
+			state.skin = com.mzcod.tacticalmovement.client.debug.DevSkins.override;
+		}
 
 		double dx = entity.getDeltaMovement().x;
 		double dz = entity.getDeltaMovement().z;

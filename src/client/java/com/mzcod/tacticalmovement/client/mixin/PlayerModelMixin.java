@@ -213,6 +213,25 @@ public abstract class PlayerModelMixin {
 		// Shake (/e shake): the beat over the held "shake" pose (its weight fades in and out with the pose's blend)
 		com.mzcod.tacticalmovement.client.animation.ShakeAnim.apply(state, (PlayerModel) (Object) this);
 		com.mzcod.tacticalmovement.client.debug.IdleTrace.record(state, (PlayerModel) (Object) this);
+		// #spread <deg> (dev, DevCommands): the legs pinned spread wide over everything (after the pose pass), to inspect
+		// the torso's underside and the hip join; yields while the "squirt" pose is held (its own spread), this is the
+		// idle / standing pose
+		float spreadDeg = com.mzcod.tacticalmovement.client.animation.FigurePoses.debugSpreadDeg;
+		if (spreadDeg >= 0.0F && com.mzcod.tacticalmovement.client.animation.FigurePoses.weightOf(state,
+				"squirt") <= 0.0005F) {
+			PlayerModel pm = (PlayerModel) (Object) this;
+			float r = spreadDeg * Mth.DEG_TO_RAD;
+			pm.rightLeg.yRot = -r;
+			pm.leftLeg.yRot = r;
+			pm.rightLeg.xRot = -0.25F;
+			pm.leftLeg.xRot = -0.25F;
+			if (pm.rightLeg.hasChild("right_shin")) {
+				pm.rightLeg.getChild("right_shin").xRot = 0.1F;
+			}
+			if (pm.leftLeg.hasChild("left_shin")) {
+				pm.leftLeg.getChild("left_shin").xRot = 0.1F;
+			}
+		}
 	}
 
 	// Last stand, layered on the prone pose: the gun arm is raised off the ground and aimed ahead, the support arm stays

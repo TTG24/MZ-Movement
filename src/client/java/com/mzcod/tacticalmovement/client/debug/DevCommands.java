@@ -26,6 +26,8 @@ import java.util.Deque;
 //  * "#score <name>=<value>" sets a line of the sidebar on this side only (for names /scoreboard will not take)
 //  * "#shots <name> <count> <ticks>" saves <count> screenshots <name>_00.png ... one every <ticks> ticks, while the next
 //    lines go on (a burst through a short animation)
+//  * "#spread <deg>" pins the legs spread wide open (thighs turned out +-deg, a little forward) over every pose, to
+//    inspect the torso's underside and the hip join; "#spread off" lets the animation take the legs back
 //  * "#set <class under client.> <field> <value>" sets a public static tuning value (e.g. "#set animation.FigurePoses eye 3")
 public final class DevCommands {
 	private static final Deque<String> QUEUE = new ArrayDeque<>();
@@ -40,6 +42,11 @@ public final class DevCommands {
 	private static int burstLeft, burstEvery, burstTimer, burstIndex;
 
 	private DevCommands() {
+	}
+
+	/** Queue a line from outside the file poll (chat input typed by the player). */
+	public static void enqueue(String line) {
+		QUEUE.add(line);
 	}
 
 	public static void register() {
@@ -115,6 +122,11 @@ public final class DevCommands {
 			} else {
 				orbit = new float[] {Float.parseFloat(a[0]), Float.parseFloat(a[1]), a.length > 2 ? Float.parseFloat(a[2]) : 3,
 					a.length > 3 ? Float.parseFloat(a[3]) : 0.9F};
+				if (mc.player != null) {
+					mc.player.sendSystemMessage(net.minecraft.network.chat.Component
+						.literal("Camera parked round the player: '#orbit off' returns to the normal camera.")
+						.withStyle(net.minecraft.ChatFormatting.GRAY));
+				}
 			}
 		} else if (line.startsWith("#spin ")) {
 			String[] a = line.substring(6).trim().split("\\s+");
@@ -169,6 +181,12 @@ public final class DevCommands {
 			String[] xy = line.substring(7).trim().split("\\s+");
 			com.mzcod.tacticalmovement.client.ChatFeed.devMouseX = xy[0].equals("off") ? -1 : Integer.parseInt(xy[0]);
 			com.mzcod.tacticalmovement.client.ChatFeed.devMouseY = xy[0].equals("off") ? -1 : Integer.parseInt(xy[1]);
+		} else if (line.startsWith("#spread ")) {
+			// "#spread <deg>" / "#spread off": the legs pinned spread wide (FigurePoses.debugSpreadDeg) to inspect the
+			// torso's underside; squirt keeps its own clip's spread
+			String v = line.substring(8).trim();
+			com.mzcod.tacticalmovement.client.animation.FigurePoses.debugSpreadDeg = v.equals("off") ? -1F : Float.parseFloat(v);
+			com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] spread {}", v);
 		} else if (line.startsWith("#shots ")) {
 			String[] a = line.substring(7).trim().split("\\s+");
 			burstName = a[0];
@@ -177,6 +195,10 @@ public final class DevCommands {
 			burstTimer = 0;
 			burstIndex = 0;
 			wait = 0;
+		} else if (line.startsWith("#skin ")) {
+			// "#skin <name>": the mod's textures/entity/<name>.png as the local player's slim skin (dev: nude test skins);
+			// "#skin off" back to the real one
+			com.mzcod.tacticalmovement.client.debug.DevSkins.set(line.substring(6).trim());
 		} else if (line.startsWith("#set ")) {
 			// "#set <class under client.> <public static field> <value>": a tuning value changed in place (float, int, boolean)
 			String[] a = line.substring(5).trim().split("\\s+");

@@ -385,6 +385,8 @@ public final class Figure {
 			if (male) {
 				return MaleSurface.chest(s, row, maleBody.muscle);
 			}
+			// the bust on the front (no 3D vulva on main: the crotch is the torso's flat front carried on by BodyRig's
+			// crotch web, the painted vulva band on the skin being the only vulva)
 			return FigureSurface.bust(s, row, bust, 0, 0, jiggle.lift(FigureJiggle.Part.BUST));
 		}
 
@@ -396,15 +398,19 @@ public final class Figure {
 			return FigureSurface.seat(s, row, hips, 0, 0, jiggle.lift(FigureJiggle.Part.SEAT));
 		}
 
-		/** The male body's chest and stomach grooves, for the skin's soft crease shading (BodyRig). */
+		/** The male body's chest and stomach grooves, for the skin's soft crease shading (BodyRig); the female figure's
+		 * sternum groove and the seat's cleft. */
 		@Override
 		public boolean creases() {
-			return male;
+			return true;
 		}
 
 		@Override
 		public float crease(float s, float row, boolean front) {
-			return male && front ? MaleSurface.chestCrease(s, row, maleBody.muscle) : 0;
+			if (male) {
+				return front ? MaleSurface.chestCrease(s, row, maleBody.muscle) : 0;
+			}
+			return front ? FigureSurface.creaseFront(s, row) : FigureSurface.creaseBack(s, row);
 		}
 
 		@Override
@@ -433,7 +439,11 @@ public final class Figure {
 			return new PartMesh.Heights() {
 				@Override
 				public float front(float s, float row) {
-					return male ? MaleSurface.legFront(s, row, maleBody.muscle) : 0;
+					if (male) {
+						return MaleSurface.legFront(s, row, maleBody.muscle);
+					}
+					// no 3D vulva on main: the leg's front is flat (the painted vulva band on the skin is the only vulva)
+					return 0;
 				}
 
 				@Override
@@ -442,6 +452,23 @@ public final class Figure {
 						return MaleSurface.legBack(s, row, right, maleBody.muscle);
 					}
 					return FigureSurface.seatOnLeg(s, row, right, hips, 0, 0, jiggle.lift(FigureJiggle.Part.SEAT));
+				}
+
+				@Override
+				public boolean creases() {
+					return true;
+				}
+
+				@Override
+				public float crease(float s, float row, boolean front) {
+					if (male) {
+						return 0;
+					}
+					if (front) {
+						return 0;
+					}
+					return FigureSurface.creaseBack(right ? s + FigureSurface.LEG_OFFSET : s - FigureSurface.LEG_OFFSET,
+						FigureSurface.TORSO_ROWS + row);
 				}
 
 				@Override

@@ -84,6 +84,13 @@ public final class FigurePoses {
 	public static float slideBack = 0.8F;
 	/** How far above its rounded sole an upright foot's contact may stay (keeps the bent-shin poses on the capsule). */
 	public static float soleMargin = 0.4F;
+	/**
+	 * Debug (#spread &lt;deg&gt;, DevCommands): &gt;= 0 pins the legs spread wide open over every pose and animation (thighs
+	 * turned out +- this many degrees, a little forward, the shins a little bent), for inspecting the torso's underside
+	 * and the hip join; -1 leaves the legs to the animation. Squirt keeps its own clip's spread: this is the idle /
+	 * standing inspection pose.
+	 */
+	public static float debugSpreadDeg = -1F;
 
 	/** Part order in a pose's angle table. */
 	private static final int HEAD = 0, RARM = 1, RFORE = 2, LARM = 3, LFORE = 4, RLEG = 5, RSHIN = 6, LLEG = 7, LSHIN = 8;
@@ -169,6 +176,18 @@ public final class FigurePoses {
 		POSES.put("shake", new Shape(-0.85F, 0.0F, 0.0F, 0.6F, new float[][] {
 			{ -0.75F, 0, 0 }, { 0.21F, -0.94F, 0.39F }, { -1.61F, 0, 0 }, { 0.21F, 0.94F, -0.39F }, { -1.61F, 0, 0 },
 			{ -1.9F, 0.5F, 0 }, { 1.2F, 0, 0 }, { -1.9F, -0.5F, 0 }, { 1.2F, 0, 0 } }));
+		// Squirt (/e squirt): sat on the floor with the seat the low point (the body rests on the ground), the thighs out
+		// and forward with the knees up beside them, the shins down to the feet flat on the floor ahead of the knees
+		// (fitted with tools/models/squirt_fk.py: seat and feet on the same plane). The head down over the crotch; the
+		// right arm reaches down between the legs with the fingertip AT the vulva (the elbow out and back, the forearm
+		// folded in; SquirtAnim strokes it in and out); the left arm braced straight down and back with the palm on the
+		// floor behind the seat, holding the body up. The base the fingering, the orgasm's arch and the squirt's
+		// timeline (SquirtAnim) ride on.
+		POSES.put("squirt", new Shape(0.25F, 0.0F, 0.35F, new float[][] {
+			{ -0.25F, 0, 0 }, { -0.214F, 0.058F, -0.528F }, { 0.0F, 0.0F, 0.0F }, { 0.136F, 0.0F, -0.148F },
+			{ -2.008F, 1.213F, -1.874F }, { -1.095F, -1.105F, 1.582F }, { 0.479F, 0.025F, 0.1F }, { -1.095F, 1.105F,
+				-1.582F }, { 0.479F, -0.025F, -0.1F } }));
+
 
 		// ---- male variants ----
 		// Sitting, knees up and apart, leaning in a little with the forearms resting on the knees, hands hanging past them
@@ -387,6 +406,7 @@ public final class FigurePoses {
 	/** True when the player has moved, jumped or taken another stance since the pose started (the local player: as soon
 	 * as a movement or jump key is down). */
 	private static boolean ends(Minecraft mc, Entity ent, Entry e) {
+		// moving or jumping ends it, like every other pose
 		if (ent == mc.player && mc.player.input != null) {
 			Input in = mc.player.input.keyPresses;
 			if (in.forward() || in.backward() || in.left() || in.right() || in.jump()) {

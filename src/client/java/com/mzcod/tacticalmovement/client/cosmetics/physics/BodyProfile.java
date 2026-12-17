@@ -92,7 +92,7 @@ public final class BodyProfile {
 	}
 
 	/** How many pixels down a limb its corners facing the body ease from sharp (lying flat on the body) to fully rounded. */
-	public static final float JOIN_CORNER_ROWS = 3;
+	public static final float JOIN_CORNER_ROWS = 4;
 
 	/** One side's arm (right: the wearer's right arm): rounded, but the corners against the torso sharp at the shoulder. */
 	public static PartMesh.Profile arm(boolean human, boolean right) {

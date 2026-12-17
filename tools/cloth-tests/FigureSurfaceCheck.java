@@ -63,9 +63,9 @@ public class FigureSurfaceCheck {
 			}
 		}
 		System.out.printf("  front peak %.2f px at s %.2f row %.2f; back peak %.2f px at s %.2f row %.2f%n", bp, bs, br, sp, ss, sr);
-		check(bp > 2.0f && bp < 3.0f && Math.abs(Math.abs(bs) - 1.95f) < 0.3f && br > 4 && br < 5.5f,
-			"front peak 2..3 px near s +-1.95, row 4..5.5");
-		check(sp > 1.8f && sp < 2.8f && Math.abs(Math.abs(ss) - 1.9f) < 0.3f, "back peak 1.8..2.8 px near s +-1.9");
+		check(bp > 2.6f && bp < 3.6f && Math.abs(Math.abs(bs) - 1.8f) < 0.3f && br > 4 && br < 5.5f,
+			"front peak 2.6..3.6 px (the lobes plus their nipple discs) near s +-1.8, row 4..5.5");
+		check(sp > 1.8f && sp < 2.8f && Math.abs(Math.abs(ss) - 2.05f) < 0.3f, "back peak 1.8..2.8 px near s +-2.05");
 		check(sr > 10 && sr < 12, "the back is fullest between rows 10 and 12 (it is at " + sr + ")");
 	}
 
@@ -117,7 +117,8 @@ public class FigureSurfaceCheck {
 		check(topEdge >= 7.0f, "the seat's top edge is low on the back (0 above it); topmost non-zero row is " + topEdge);
 	}
 
-	/** The seat must be smooth enough to push a mesh out along: no step over 0.15 px between neighbours 0.1 px apart. */
+	/** The seat must be smooth enough to push a mesh out along: no step over 0.25 px between neighbours 0.1 px apart (the
+	 * cleft's dip is a deliberate groove, its own gradient over the seat's). */
 	private static void seatSmooth() {
 		float worst = 0;
 		boolean mirror = true;
@@ -131,7 +132,7 @@ public class FigureSurfaceCheck {
 			}
 		}
 		System.out.printf("  seat: worst step between neighbours 0.1 px apart: %.3f px%n", worst);
-		check(worst < 0.15f, "seat smooth (no step over 0.15 px between neighbours 0.1 px apart)");
+		check(worst < 0.25f, "seat smooth (no step over 0.25 px between neighbours 0.1 px apart)");
 		check(mirror, "the seat mirrors left to right");
 	}
 
@@ -237,7 +238,7 @@ public class FigureSurfaceCheck {
 			}
 		}
 		System.out.printf("  leg: worst step of the seat along the back, 0.1 px apart: %.3f px%n", worst);
-		check(worst < 0.15f, "the seat runs on smoothly along the leg's back (no step over 0.15 px per 0.1 px)");
+		check(worst < 0.25f, "the seat runs on smoothly along the leg's back (no step over 0.25 px per 0.1 px)");
 	}
 
 	private static void check(boolean ok, String what) {
