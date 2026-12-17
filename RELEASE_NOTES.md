@@ -9,8 +9,8 @@ Every pose and animation under one command, and idles that actually play on the 
 
 - **`/e` for emotes.** `/e` lists every pose and animation in chat (click one to fill it in). `/e <pose>` holds a
   pose on the ground: `sit`, `sitopen`, `sitlean`, `back`, `stomach`, `kneel`, `kneel1`, `pinup`, `recline`, `lounge`,
-  `kneelarch` and `overshoulder` (the ones marked with a `*` also take `left` or `right`). `/e shake` plays the shake.
-  The same emote again, `/e off`, moving or jumping ends it. `/e` replaces `/shake` and `/tacticaledbg pose`. Only
+  `kneelarch` and `overshoulder` (the ones marked with a `*` also take `left` or `right`).
+  The same emote again, `/e off`, moving or jumping ends it. `/e` replaces `/tacticaledbg pose`. Only
   you see emotes for now.
 - **Idles play smoothly on the server.** The idle animations (weight shifts, a hand on the hip, looking around,
   stretching, crossed arms) are timed off the world's clock, and on a world as old as the server's that clock only
@@ -22,14 +22,10 @@ Every pose and animation under one command, and idles that actually play on the 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.26,
 MZMovementPlugin 0.4.16 and Cosmetics 1.4.0.
 
-A new dance emote, and knees and elbows that hold together however far they bend.
+Knees and elbows that hold together however far they bend.
 
 ## New since 1.11.3
 
-- **`/shake`: a dance emote.** Squat wide on both feet with your hands on your thighs and pop your hips to the beat.
-  Your feet stay planted and your hands stay on your thighs while the hips move, the female figure's soft-body bounce
-  follows the beat, and the camera switches to third person so you can watch. `/shake` again, moving or jumping ends
-  it. Only you see it for now.
 - **Knees and elbows stay one piece.** Bent past a right angle (sitting, kneeling, crouching, aiming with the arms up)
   a knee or elbow used to twist on itself: a crack across the outside of the joint on the smooth bodies, a pinched,
   upside-down box on the plain one. The joint now turns with the bend at any angle.

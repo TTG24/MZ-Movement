@@ -206,8 +206,6 @@ public abstract class PlayerModelMixin {
 		com.mzcod.tacticalmovement.client.animation.GunAnim.applyCrack(state, (PlayerModel) (Object) this);
 		// Held poses (/e <pose>): last, over everything while active (the arms take the pose, items stay in hand)
 		com.mzcod.tacticalmovement.client.animation.FigurePoses.apply(state, (PlayerModel) (Object) this);
-		// Shake (/e shake): the beat over the held "shake" pose (its weight fades in and out with the pose's blend)
-		com.mzcod.tacticalmovement.client.animation.ShakeAnim.apply(state, (PlayerModel) (Object) this);
 		com.mzcod.tacticalmovement.client.debug.IdleTrace.record(state, (PlayerModel) (Object) this);
 	}
 

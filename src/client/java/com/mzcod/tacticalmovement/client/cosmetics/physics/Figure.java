@@ -354,11 +354,6 @@ public final class Figure {
 		 * and walkSpeed are the model's walk animation (the legs' swing and how hard they swing): the torso itself barely
 		 * moves while walking, so each step gives its own small bounce and sway.
 		 */
-		/** This frame's shake beat for the bounce (FigureJiggle.shake); before update. */
-		void shake(float weight, float phase, float side) {
-			jiggle.shake(weight, phase, side);
-		}
-
 		void update(long now, float px, float py, float pz, float rx, float ry, float rz, float ux, float uy, float uz, float fx, float fy,
 			float fz, float walkPos, float walkSpeed) {
 			if (male || now - lastUpdate <= 1_000_000L) {
