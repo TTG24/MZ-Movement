@@ -183,7 +183,7 @@ public final class DevCommands {
 			com.mzcod.tacticalmovement.client.ChatFeed.devMouseY = xy[0].equals("off") ? -1 : Integer.parseInt(xy[1]);
 		} else if (line.startsWith("#spread ")) {
 			// "#spread <deg>" / "#spread off": the legs pinned spread wide (FigurePoses.debugSpreadDeg) to inspect the
-			// torso's underside; squirt keeps its own clip's spread
+			// torso's underside; the pin overrides every held pose's own spread
 			String v = line.substring(8).trim();
 			com.mzcod.tacticalmovement.client.animation.FigurePoses.debugSpreadDeg = v.equals("off") ? -1F : Float.parseFloat(v);
 			com.mzcod.tacticalmovement.TacticalMovement.LOGGER.info("[devcmds] spread {}", v);

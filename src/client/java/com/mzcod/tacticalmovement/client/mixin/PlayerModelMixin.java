@@ -214,11 +214,10 @@ public abstract class PlayerModelMixin {
 		com.mzcod.tacticalmovement.client.animation.ShakeAnim.apply(state, (PlayerModel) (Object) this);
 		com.mzcod.tacticalmovement.client.debug.IdleTrace.record(state, (PlayerModel) (Object) this);
 		// #spread <deg> (dev, DevCommands): the legs pinned spread wide over everything (after the pose pass), to inspect
-		// the torso's underside and the hip join; yields while the "squirt" pose is held (its own spread), this is the
-		// idle / standing pose
+		// the torso's underside and the hip join; this is the idle / standing pose, and the pin overrides whatever
+		// spread a held pose carries
 		float spreadDeg = com.mzcod.tacticalmovement.client.animation.FigurePoses.debugSpreadDeg;
-		if (spreadDeg >= 0.0F && com.mzcod.tacticalmovement.client.animation.FigurePoses.weightOf(state,
-				"squirt") <= 0.0005F) {
+		if (spreadDeg >= 0.0F) {
 			PlayerModel pm = (PlayerModel) (Object) this;
 			float r = spreadDeg * Mth.DEG_TO_RAD;
 			// zRot swings the legs out to the sides (the leg's long axis is -y, so yRot only twists them about

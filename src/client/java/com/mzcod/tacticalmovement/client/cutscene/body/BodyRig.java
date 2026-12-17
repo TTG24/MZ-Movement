@@ -806,7 +806,7 @@ public final class BodyRig {
 		// the quads: u across like the torso's front face (it is emitted at u0 16, d 4, tw 8), v on down past the front
 		// face into the skin's seat-and-vulva band (v 32 .. 36), the bridge's rows spread over it. The winding (which side
 		// of a quad faces out) follows the grid's normals, worked out on the first quad: the thighs hanging and raised
-		// (the squirt's) tilt the bridge the other way, and the game culls the winding's back side
+		// (the floor-sit pose's) tilt the bridge the other way, and the game culls the winding's back side
 		float uBase = 20F, vBase = 32F;
 		float vSpan = 4F / (WEB_BRIDGE + WEB_UP);
 		int a = 0, b = cols * 3, c2 = (cols + 1) * 3;

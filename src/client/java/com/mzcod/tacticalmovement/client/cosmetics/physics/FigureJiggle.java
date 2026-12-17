@@ -68,17 +68,6 @@ public final class FigureJiggle {
 	/** The bust's share of the shake drive. */
 	private static final float SHAKE_BUST = 0.25f;
 
-	// --- squirt forcing (SquirtAnim's orgasm): the hips spasm at spasmRate and thrust along the body, so the bust
-	// gets the fundamental plus its second harmonic and a side shake, and the seat the fundamental: hard bounce
-	private static final float SQUIRT_BUST_Y = 900.0f;
-	private static final float SQUIRT_BUST_Y2 = 420.0f;
-	private static final float SQUIRT_BUST_X = 380.0f;
-	private static final float SQUIRT_SEAT_Y = 420.0f;
-	private static final float SQUIRT_RATE = 2.1f; // rad per tick, SquirtAnim.spasmRate's default
-	/** Set by SquirtAnim each client tick: the blend weight times the orgasm envelope (0 outside the window), and
-	 * the timeline phase in ticks; negative weight = no squirt this frame. */
-	public static float squirtWeight = -1.0f;
-	public static float squirtTick = -1.0f;
 	/** How much further the soft bounds reach at full shake weight (1 + this): the bounce can swing wider. */
 	private static final float SHAKE_REACH = 0.6f;
 	// lift = 1 - 0.125*t - 0.025*t*t with t = tanh(dy/DY_MAX) in (-1, 1): pushed fully down (t -> 1) flattens to
@@ -102,7 +91,6 @@ public final class FigureJiggle {
 	private float strideSpeed; // walk animation speed 0..1; 0 applies no stride forcing at all
 
 	private float shakeW; // the shake pose's weight 0..1; 0 applies no shake forcing
-	private float squirtPrev;
 	private float shakePhase, shakePrev; // the beat's phase (radians) now and at the previous update
 	private float shakeSide = 1.0f; // -1 for a mirror image (the side to side circle mirrored)
 
@@ -225,17 +213,6 @@ public final class FigureJiggle {
 		shakePrev = shakePhase;
 		boolean shakeOn = shakeW > 0.0f;
 		float shakeScale = fin(strength) * shakeW;
-		// the squirt's spasm sweep: ticks advanced since the last update, clamped so a freeze or a jump does not
-		// sweep the sine across a whole cycle in one frame
-		float sqNow = squirtTick;
-		float dSq = sqNow - squirtPrev;
-		squirtPrev = sqNow;
-		if (Math.abs(dSq) > 40.0f) {
-			dSq = 0.0f;
-		}
-		boolean squirtOn = squirtWeight > 0.0f;
-		float squirtScale = fin(strength) * (squirtWeight < 0.0f ? 0.0f : (squirtWeight > 1.0f ? 1.0f : squirtWeight));
-		float sq0 = squirtPrev - dSq;
 
 		for (int i = 0; i < steps; i++) {
 			accX += (aX - accX) * alpha;
@@ -275,15 +252,6 @@ public final class FigureJiggle {
 				seatDriveX += shakeScale * x;
 				bustDriveY += shakeScale * SHAKE_BUST * y;
 				bustDriveX += shakeScale * SHAKE_BUST * x;
-			}
-			if (squirtOn) {
-				float ph = sq0 + dSq * ((i + 0.5f) / steps);
-				float y = SQUIRT_BUST_Y * (float) Math.sin(ph * SQUIRT_RATE)
-					+ SQUIRT_BUST_Y2 * (float) Math.sin(2.0f * ph * SQUIRT_RATE);
-				float x = SQUIRT_BUST_X * (float) Math.cos(ph * SQUIRT_RATE * 0.5f);
-				bustDriveY += squirtScale * y;
-				bustDriveX += squirtScale * x;
-				seatDriveY += squirtScale * (SQUIRT_SEAT_Y / SQUIRT_BUST_Y) * y;
 			}
 
 			bustVX += (-bustK * bustX - bustC * bustVX + bustDriveX) * h;

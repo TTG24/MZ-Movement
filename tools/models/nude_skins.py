@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-# Nude test skins for the squirt (/e squirt) and other body work: 64x64 slim-layout skins painted bare, so the female
+# Nude test skins for the floor-sit emote and other body work: 64x64 slim-layout skins painted bare, so the female
 # figure (BodyRig) draws the whole body naked, vulva included.
 #
 # Painted per face of the standard unwrap with smooth shading instead of flat blocks:
