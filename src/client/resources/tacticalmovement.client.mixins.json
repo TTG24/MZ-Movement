@@ -54,7 +54,10 @@
 		"LivingEntityBusClimbMixin",
 		"GameRendererBusViewMixin",
 		"PlayerBusPoseMixin",
-		"LivingEntityBurnMixin"
+		"LivingEntityBurnMixin",
+		"KnifeEditMouseMixin",
+		"KnifeEditItemMixin",
+		"KnifeEditChatMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
