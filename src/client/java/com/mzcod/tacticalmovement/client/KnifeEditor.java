@@ -26,7 +26,7 @@ public final class KnifeEditor {
 		if (active) { yaw = pitch = roll = tx = ty = tz = 0; scale = 1; }
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null) mc.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-			active ? "Knife editor ON - mouse rotate, shift/ctrl drag move, WASD move, space Y, Q/E roll, F flip, wheel scale, C copy, K off"
+			active ? "Knife editor ON - mouse rotate, shift/ctrl drag move, WASD move, space up / V down, Q/E roll, F flip, wheel scale, C copy, K off"
 				: "Knife editor OFF"));
 	}
 
@@ -65,6 +65,7 @@ public final class KnifeEditor {
 		if (down(InputConstants.KEY_A)) tx -= 0.01;
 		if (down(InputConstants.KEY_D)) tx += 0.01;
 		if (down(InputConstants.KEY_SPACE)) ty += 0.01;
+		if (down(InputConstants.KEY_V)) ty -= 0.01;
 		if (down(InputConstants.KEY_Q)) roll -= 1.5f;
 		if (down(InputConstants.KEY_E)) roll += 1.5f;
 		boolean f = down(InputConstants.KEY_F);
