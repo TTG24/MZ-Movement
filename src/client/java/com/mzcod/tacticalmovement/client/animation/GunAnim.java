@@ -101,8 +101,10 @@ public final class GunAnim {
 		boolean pickup;
 		/** The gun the I key's inspect is of (each has its own: GunInspect). */
 		String lookGun;
-		/** The gun the reload under way is of (null: unknown, e.g. the entity was not visible when it started). */
+		/** The gun the reload under way is of (null: unknown, e.g. the plugin did not say and the entity was not visible). */
 		String reloadGun;
+		/** The gun the shot's recoil is of (null: unknown): switched to another weapon and the kick is over. */
+		String shotGun;
 	}
 
 	private static final Map<Integer, Anim> ANIMS = new HashMap<>();
@@ -126,6 +128,8 @@ public final class GunAnim {
 					a.shotAt = now;
 					a.shotTicks = payload.ticks();
 					a.lookAt = -1000; // firing ends an inspect
+					// the kick belongs to the gun that was fired (see checkReload)
+					a.shotGun = payload.gun() != null ? payload.gun() : heldGunId(mc, payload.entityId());
 				}
 				case GunAnimPayload.DRINK -> {
 					a.drinkAt = now;
@@ -136,13 +140,15 @@ public final class GunAnim {
 					a.lookAt = now;
 					a.lookTicks = Math.max(1, payload.ticks());
 					a.pickup = true;
+					// the look-over belongs to the gun just picked up: switched away and it is over (see checkReload)
+					a.lookGun = payload.gun() != null ? payload.gun() : heldGunId(mc, payload.entityId());
 				}
 				default -> {
 					a.reloadAt = now;
 					a.reloadTicks = Math.max(1, payload.ticks());
 					a.lookAt = -1000;
-					// the reload belongs to the gun held when it started (see checkReload)
-					a.reloadGun = heldGunId(mc, payload.entityId());
+					// the reload belongs to the gun it started on, as the plugin says it (see checkReload)
+					a.reloadGun = payload.gun() != null ? payload.gun() : heldGunId(mc, payload.entityId());
 				}
 			}
 		});
@@ -412,17 +418,23 @@ public final class GunAnim {
 	}
 
 	/**
-	 * A reload belongs to the gun it started on: switched to another weapon (or put the gun down) and it is over, not kept
-	 * playing on whatever is held now. Called every tick for the local player, and for everyone being rendered.
+	 * A reload, a shot's kick and an inspect belong to the gun they started on: switched to another weapon (or put the gun
+	 * down) and they are over, not kept playing on whatever is held now. Called every tick for the local player, and for
+	 * everyone being rendered.
 	 */
 	public static void checkReload(int entityId, String gunId) {
 		Anim a = ANIMS.get(entityId);
-		if (a == null || a.reloadGun == null || reload(entityId) < 0) {
+		if (a == null) {
 			return;
 		}
-		if (!a.reloadGun.equals(gunId)) {
+		if (a.reloadGun != null && reload(entityId) >= 0 && !a.reloadGun.equals(gunId)) {
 			a.reloadAt = -1000;
 			a.reloadGun = null;
+		}
+		// the shot's recoil and bolt work last a few ticks past the shot; within that they belong to the gun fired
+		if (a.shotGun != null && now() - a.shotAt < Math.max(14, a.shotTicks + 2) && !a.shotGun.equals(gunId)) {
+			a.shotAt = -1000;
+			a.shotGun = null;
 		}
 	}
 

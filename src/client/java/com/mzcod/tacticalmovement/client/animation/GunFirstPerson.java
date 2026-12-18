@@ -647,8 +647,8 @@ public final class GunFirstPerson {
 		// (firing brings a sprinting gun back up)
 		float run = sprint * (1 - aim) * (1 - GunAnim.firing(id));
 		String gunId = GunAnim.gunId(stack);
-		// an inspect (the I key) of another gun: the gun in hand was changed, it's over
-		if (GunAnim.look(id) >= 0 && !GunAnim.lookIsPickup(id) && !java.util.Objects.equals(GunAnim.lookGun(id), gunId)) {
+		// an inspect (the I key, or a gun just picked up) of another gun: the gun in hand was changed, it's over
+		if (GunAnim.look(id) >= 0 && !java.util.Objects.equals(GunAnim.lookGun(id), gunId)) {
 			GunAnim.stopLook(id);
 		}
 		float[] look = GunAnim.lookPose(id);

@@ -296,7 +296,6 @@ public final class TacticalMovementClient implements ClientModInitializer {
 			String held = com.mzcod.tacticalmovement.client.animation.GunAnim.gunId(client.player.getMainHandItem());
 			com.mzcod.tacticalmovement.client.animation.GunAnim.checkReload(me, held);
 			if (com.mzcod.tacticalmovement.client.animation.GunAnim.look(me) >= 0
-					&& !com.mzcod.tacticalmovement.client.animation.GunAnim.lookIsPickup(me)
 					&& !java.util.Objects.equals(com.mzcod.tacticalmovement.client.animation.GunAnim.lookGun(me), held)) {
 				com.mzcod.tacticalmovement.client.animation.GunAnim.stopLook(me);
 			}
