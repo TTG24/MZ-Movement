@@ -289,6 +289,19 @@ public final class TacticalMovementClient implements ClientModInitializer {
 			return;
 		}
 
+		// A reload and an inspect belong to the gun they started on: switched to another weapon (or put the gun down)
+		// and they are over, not kept playing on whatever is held now
+		{
+			int me = client.player.getId();
+			String held = com.mzcod.tacticalmovement.client.animation.GunAnim.gunId(client.player.getMainHandItem());
+			com.mzcod.tacticalmovement.client.animation.GunAnim.checkReload(me, held);
+			if (com.mzcod.tacticalmovement.client.animation.GunAnim.look(me) >= 0
+					&& !com.mzcod.tacticalmovement.client.animation.GunAnim.lookIsPickup(me)
+					&& !java.util.Objects.equals(com.mzcod.tacticalmovement.client.animation.GunAnim.lookGun(me), held)) {
+				com.mzcod.tacticalmovement.client.animation.GunAnim.stopLook(me);
+			}
+		}
+
 		if (((MovementStateAccess) client.player).tacticalMovement$isExhausted()) {
 			com.mzcod.tacticalmovement.movement.SprintLock.locked = true;
 		} else if (com.mzcod.tacticalmovement.movement.SprintLock.locked && !client.options.keySprint.isDown()) {

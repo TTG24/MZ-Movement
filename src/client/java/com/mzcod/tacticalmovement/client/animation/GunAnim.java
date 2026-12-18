@@ -101,6 +101,8 @@ public final class GunAnim {
 		boolean pickup;
 		/** The gun the I key's inspect is of (each has its own: GunInspect). */
 		String lookGun;
+		/** The gun the reload under way is of (null: unknown, e.g. the entity was not visible when it started). */
+		String reloadGun;
 	}
 
 	private static final Map<Integer, Anim> ANIMS = new HashMap<>();
@@ -139,6 +141,8 @@ public final class GunAnim {
 					a.reloadAt = now;
 					a.reloadTicks = Math.max(1, payload.ticks());
 					a.lookAt = -1000;
+					// the reload belongs to the gun held when it started (see checkReload)
+					a.reloadGun = heldGunId(mc, payload.entityId());
 				}
 			}
 		});
@@ -398,6 +402,30 @@ public final class GunAnim {
 		return p < 0 || p >= 1 ? -1 : p;
 	}
 
+	/** The gun `entityId` holds right now (null when it is not visible, or holds no gun). */
+	private static String heldGunId(Minecraft mc, int entityId) {
+		if (mc.player != null && mc.player.getId() == entityId) {
+			return gunId(mc.player.getMainHandItem());
+		}
+		return mc.level != null && mc.level.getEntity(entityId) instanceof net.minecraft.world.entity.LivingEntity holder
+			? gunId(holder.getMainHandItem()) : null;
+	}
+
+	/**
+	 * A reload belongs to the gun it started on: switched to another weapon (or put the gun down) and it is over, not kept
+	 * playing on whatever is held now. Called every tick for the local player, and for everyone being rendered.
+	 */
+	public static void checkReload(int entityId, String gunId) {
+		Anim a = ANIMS.get(entityId);
+		if (a == null || a.reloadGun == null || reload(entityId) < 0) {
+			return;
+		}
+		if (!a.reloadGun.equals(gunId)) {
+			a.reloadAt = -1000;
+			a.reloadGun = null;
+		}
+	}
+
 	/**
 	 * How a gun is reloaded: as its style, except a bolt-action with a magazine of its own (the DSR 50), which changes
 	 * magazines like a rifle (its bolt held open meanwhile) instead of feeding rounds in at the top.
@@ -539,6 +567,7 @@ public final class GunAnim {
 	/** Both arms on the gun in third person (called after the player model's own setupAnim). */
 	public static void applyModel(AvatarRenderState state, PlayerModel model, float sprint) {
 		ItemStack held = state.mainArm == net.minecraft.world.entity.HumanoidArm.LEFT ? state.leftHandItemStack : state.rightHandItemStack;
+		checkReload(state.id, gunId(held));
 		Style style = style(held);
 		if (style == null) {
 			return;
