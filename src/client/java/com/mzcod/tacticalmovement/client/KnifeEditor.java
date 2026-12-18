@@ -39,12 +39,15 @@ public final class KnifeEditor {
 		return true;
 	}
 
+	// Same operation order as vanilla ItemTransform.apply (26.4): translate, rotate(rotationXYZ), scale, with the
+	// identical degrees->radians conversion (d * (float)(Math.PI/180)) and x=pitch, y=yaw, z=roll rotation order,
+	// so the editor pose and a JSON display transform compose to the same matrix.
 	public static void applyPose(PoseStack.Pose pose) {
 		if (!active) return;
 		pose.translate(tx, ty, tz);
-		Quaternionf q = new Quaternionf().rotationXYZ((float) Math.toRadians(pitch), (float) Math.toRadians(yaw), (float) Math.toRadians(roll));
+		Quaternionf q = new Quaternionf().rotationXYZ(pitch * (float) (Math.PI / 180.0), yaw * (float) (Math.PI / 180.0), roll * (float) (Math.PI / 180.0));
 		pose.mulPose(new Matrix4f().rotation(q));
-		if (scale != 1) pose.scale(scale, scale, scale);
+		pose.scale(scale, scale, scale);
 	}
 
 	public static boolean shiftHeld() { return InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) || InputConstants.isKeyDown(InputConstants.KEY_RSHIFT); }
@@ -77,13 +80,18 @@ public final class KnifeEditor {
 	}
 
 	private static void copy(Minecraft mc) {
-		String j = String.format(
-			"{\"firstperson_righthand\":{\"rotation\":[%.3f,%.3f,%.3f],\"translation\":[%.3f,%.3f,%.3f],\"scale\":[%.3f,%.3f,%.3f]}}",
-			pitch, yaw, roll, tx, ty, tz, scale, scale, scale);
+		// Full round-trip float precision via Float.toString. JSON display translation is in 1/16-block units
+		// (ItemTransform.Deserializer multiplies by 0.0625), so print tx*16 to cancel it out and reproduce the
+		// editor pose verbatim. Rotation stays in degrees, x=pitch, y=yaw, z=roll.
+		String j = "{\"firstperson_righthand\":{\"rotation\":[" + f(pitch) + "," + f(yaw) + "," + f(roll)
+			+ "],\"translation\":[" + f(tx * 16) + "," + f(ty * 16) + "," + f(tz * 16)
+			+ "],\"scale\":[" + f(scale) + "," + f(scale) + "," + f(scale) + "]}}";
 		try {
 			java.awt.datatransfer.Clipboard cb = java.awt.Toolkit.getDefaultToolkit().getSystemClipboard();
 			cb.setContents(new java.awt.datatransfer.StringSelection(j), null);
 		} catch (Throwable ignored) {}
 		mc.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(j));
 	}
+
+	private static String f(float v) { return Float.toString(v); }
 }
