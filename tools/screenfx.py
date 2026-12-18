@@ -19,7 +19,7 @@ FOG_NEAR = 5.2
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'main', 'resources', 'assets',
                    'tacticalmovement', 'post_effect', 'screenfx')
 
-BLIT = {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': 'minecraft:post/blit',
+BLIT = {'vertex_shader': 'minecraft:core/screentriangle', 'fragment_shader': 'minecraft:post/blit',
         'inputs': [{'sampler_name': 'In', 'target': 'swap'}], 'output': 'minecraft:main',
         'uniforms': {'BlitConfig': [{'name': 'ColorModulate', 'type': 'vec4', 'value': [1.0, 1.0, 1.0, 1.0]}]}}
 
@@ -28,7 +28,7 @@ def config(effect, strength):
     return {
         'targets': {'swap': {}},
         'passes': [
-            {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': 'tacticalmovement:post/fx_' + effect,
+            {'vertex_shader': 'minecraft:core/screentriangle', 'fragment_shader': 'tacticalmovement:post/fx_' + effect,
              'inputs': [{'sampler_name': 'In', 'target': 'minecraft:main'}], 'output': 'swap',
              'uniforms': {'FxConfig': [{'name': 'Strength', 'type': 'float', 'value': round(strength, 4)}]}},
             BLIT,
@@ -46,11 +46,11 @@ def fog(rung, vanilla):
     return {
         'targets': {'swap': {}, 'light_small': {'width': 64, 'height': 36}, 'light': {'width': 1, 'height': 1}},
         'passes': [
-            {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': 'tacticalmovement:post/fx_fog_light',
+            {'vertex_shader': 'minecraft:core/screentriangle', 'fragment_shader': 'tacticalmovement:post/fx_fog_light',
              'inputs': [{'sampler_name': 'In', 'target': 'minecraft:main', 'bilinear': True}], 'output': 'light_small'},
-            {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': 'tacticalmovement:post/fx_fog_light',
+            {'vertex_shader': 'minecraft:core/screentriangle', 'fragment_shader': 'tacticalmovement:post/fx_fog_light',
              'inputs': [{'sampler_name': 'In', 'target': 'light_small', 'bilinear': True}], 'output': 'light'},
-            {'vertex_shader': 'minecraft:core/screenquad', 'fragment_shader': 'tacticalmovement:post/fx_fog',
+            {'vertex_shader': 'minecraft:core/screentriangle', 'fragment_shader': 'tacticalmovement:post/fx_fog',
              'inputs': [{'sampler_name': 'In', 'target': 'minecraft:main'},
                         {'sampler_name': 'Depth', 'target': 'minecraft:main', 'use_depth_buffer': True},
                         {'sampler_name': 'Light', 'target': 'light'}],
