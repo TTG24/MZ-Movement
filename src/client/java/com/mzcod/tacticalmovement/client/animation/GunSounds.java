@@ -124,6 +124,13 @@ public final class GunSounds {
 		}
 	}
 
+	/** Drops the handling sounds still waiting in the queue for an entity. Called when its gun is switched away from
+	 *  mid-reload, mid-inspect or mid-pickup: the rest of that gun's magazine/bolt/shell work must not be heard on
+	 *  whatever is held now. */
+	public static void cancel(int entity) {
+		QUEUE.removeIf(d -> d.entity == entity);
+	}
+
 	/** The I key's inspect: the gun's own (GunInspect): a rattle as it's turned, and its magazine, bolt, cylinder... */
 	public static void inspect(int entity) {
 		Minecraft mc = Minecraft.getInstance();

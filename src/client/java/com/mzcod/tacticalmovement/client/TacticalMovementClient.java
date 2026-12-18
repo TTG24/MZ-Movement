@@ -49,6 +49,8 @@ public final class TacticalMovementClient implements ClientModInitializer {
 	private static boolean sprintWasDown;
 	private static int stanceHeldTicks;
 	private static boolean textureRegistered;
+	/** The gun held on the previous client tick, to notice a weapon switch and drop the old gun's queued handling sounds. */
+	private static String lastHeldGun;
 
 	@Override
 	public void onInitializeClient() {
@@ -290,10 +292,17 @@ public final class TacticalMovementClient implements ClientModInitializer {
 		}
 
 		// A reload and an inspect belong to the gun they started on: switched to another weapon (or put the gun down)
-		// and they are over, not kept playing on whatever is held now
+		// and they are over, not kept playing on whatever is held now. The gun's handling sounds that were still queued
+		// (magazine, bolt, shells...) are dropped at the same moment, so they aren't heard on the gun held now.
 		{
 			int me = client.player.getId();
 			String held = com.mzcod.tacticalmovement.client.animation.GunAnim.gunId(client.player.getMainHandItem());
+			if (!java.util.Objects.equals(lastHeldGun, held)) {
+				if (lastHeldGun != null) {
+					com.mzcod.tacticalmovement.client.animation.GunSounds.cancel(me);
+				}
+				lastHeldGun = held;
+			}
 			com.mzcod.tacticalmovement.client.animation.GunAnim.checkReload(me, held);
 			if (com.mzcod.tacticalmovement.client.animation.GunAnim.look(me) >= 0
 					&& !java.util.Objects.equals(com.mzcod.tacticalmovement.client.animation.GunAnim.lookGun(me), held)) {
