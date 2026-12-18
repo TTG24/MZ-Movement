@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 // and downed poses bend them themselves and are left alone):
 //  * walking: each knee folds as its leg swings through (the foot lifting off the ground); the elbows bend a little more
 //    as each arm swings forward
-//  * sprinting: high knee drive, elbows bent and pumping
+//  * sprinting: high knee drive, elbows bent and thrust-stroking
 //  * idle: soft knees and elbows, breathing
 //  * holding the sword: the sword arm's elbow bent at the ready (straightening through a slash)
 @Mixin(value = PlayerModel.class, priority = 1500)
@@ -93,7 +93,7 @@ public abstract class PlayerLimbAnimMixin {
 		float knee = (0.9F * spd + 0.9F * sprint * spd) * com.mzcod.tacticalmovement.client.animation.FigureLocomotion.kneeScale(state, sprint);
 		shinR.xRot += upright * (0.06F + Math.max(0.0F, s) * knee);
 		shinL.xRot += upright * (0.06F + Math.max(0.0F, -s) * knee);
-		// Elbows (the forearm coming up): a relaxed bend, more on the forward swing, pumping at ~70 deg sprinting
+		// Elbows (the forearm coming up): a relaxed bend, more on the forward swing, thrust-stroking at ~70 deg sprinting
 		float relax = 0.18F + breathe;
 		float walkR = Math.max(0.0F, -c) * 0.45F * spd, walkL = Math.max(0.0F, c) * 0.45F * spd;
 		float bendR = Mth.lerp(sprint, relax + walkR, 1.15F + 0.25F * c);
@@ -102,7 +102,7 @@ public abstract class PlayerLimbAnimMixin {
 		if (t.tacticalMovement$isHoldingSword()) {
 			float slash = Mth.sin(Math.clamp(state.swingAnimation, 0.0F, 1.0F) * Mth.PI);
 			float ready = Mth.lerp(slash, 0.55F, 0.1F);
-			// (sprinting it doesn't pump: it stays at the ready, swinging with the stride)
+			// (sprinting it doesn't thrust-stroke: it stays at the ready, swinging with the stride)
 			if (state.mainArm == HumanoidArm.RIGHT) {
 				bendR = Math.max(Mth.lerp(sprint, bendR, ready) * (1.0F - slash), ready);
 			} else {

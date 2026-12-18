@@ -363,7 +363,7 @@ def blood_gush(seed):
     rng = random.Random(seed)
     sec = 1.5
     out = zeros(sec)
-    # Spurting: low-passed noise pulsing like a heartbeat pump, dying off
+    # Spurting: low-passed noise pulsing like a heartbeat thrust-stroke, dying off
     sp = biquad(biquad(noise(sec, rng), 'lp', 1400), 'hp', 120)
     L = len(sp)
     rate = rng.uniform(2.6, 3.4)

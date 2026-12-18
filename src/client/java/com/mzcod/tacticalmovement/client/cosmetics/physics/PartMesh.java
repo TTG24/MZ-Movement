@@ -286,6 +286,10 @@ public final class PartMesh {
 		return diff;
 	}
 
+	/** Whether the bottom cap takes the front face's column below its rows (the torso's painted seat) instead of the box's
+	 * own bottom face (every other part: on a head that column is the face). */
+	public boolean bottomOnFront;
+
 	/** Whether the top / bottom edge row is a seam to another part's mesh (the torso's bottom onto the legs' tops). */
 	private boolean sealTop, sealBottom;
 
@@ -307,7 +311,7 @@ public final class PartMesh {
 	 * Builds the mesh: each point of the box goes onto the profile's cross-section (the box point scaled to the row's width
 	 * and depth, each of its four corners rounded by that corner's corner(row, right, back) like BodyProfile.crossSection),
 	 * then the heights move it straight out along the outline's horizontal normal (as TorsoMesh.build does, so the bust and
-	 * seat ride on the shaped torso); normals from the neighbours round and down, smoothed NORMAL_SMOOTHING passes. profile
+	 * seat bounce on the shaped torso); normals from the neighbours round and down, smoothed NORMAL_SMOOTHING passes. profile
 	 * null = plain box; heights null = none. NaN profile values are clamped (width/depth to [0.2, 3], each corner to [0,
 	 * half]), so nothing can come out NaN.
 	 */
@@ -782,6 +786,175 @@ public final class PartMesh {
 		}
 	}
 
+	// ---- the outer layer in 3D: voxel walls ----
+
+	/** Whether the texture's texel (u, v), in whole texture pixels, is painted (not transparent). */
+	public interface Opacity {
+		boolean opaque(int u, int v);
+	}
+
+	/** Per cell (row r, ring k: r * ring + k) whether its texel is painted, worked out per emitVoxelWalls. */
+	private boolean[] cellOpaque;
+	/** The walls' placed corners, cached per grid point, inner/outer and wall direction (8 slots a point, 6 floats each),
+	 * valid while wallStamp matches wallFrame: two walls in a row share their corner, placed once. */
+	private float[] wallPlaced;
+	private int[] wallStamp, wallColor;
+	private int wallFrame;
+	private final float[] wIn = new float[3], wOut = new float[3], wIn2 = new float[3], wDir = new float[3];
+	private final int[] wSlot = new int[4];
+
+	/**
+	 * The layer `outer` pixels out as voxels, the way the skin's outer layer is a shell of pixels standing off the body: the
+	 * shell itself is the layer emitPlaced draws at `outer` (its unpainted texels cut out by the texture), and this adds the
+	 * pixels' sides -- a wall from `inner` up to `outer` along every grid edge between a painted cell and an unpainted one
+	 * (round the ring and down the rows), and along the part's open top / bottom rims (not sealed ones) under a painted cell.
+	 * Each wall takes its painted texel's colour (the texel's centre, as a voxel's side). Same (u0, v0, tw) layout as the
+	 * emitPlaced call for this layer, through the same placer and sink (4 vertex() calls a wall).
+	 */
+	public void emitVoxelWalls(float inner, float outer, float u0, float v0, float tw, Opacity op, Placer placer, Sink out) {
+		this.u0 = u0;
+		this.v0 = v0;
+		this.tw = tw;
+		int cellRows = rowCount - 1, n = rowCount * ring;
+		if (cellOpaque == null) {
+			cellOpaque = new boolean[cellRows * ring];
+			wallPlaced = new float[n * 8 * 6];
+			wallStamp = new int[n * 8];
+			wallColor = new int[n * 8];
+		}
+		boolean any = false;
+		for (int k = 0; k < ring; k++) {
+			int k1 = k + 1 == ring ? 0 : k + 1, f = face(k);
+			int tu = (int) Math.floor((u(k, f) + u(k1, f)) * 0.5F);
+			for (int r = 0; r < cellRows; r++) {
+				boolean o = op.opaque(tu, (int) Math.floor(v0 + d + (r + 0.5F) * rowStep));
+				cellOpaque[r * ring + k] = o;
+				any |= o;
+			}
+		}
+		if (!any) {
+			return;
+		}
+		if (++wallFrame == 0) {
+			java.util.Arrays.fill(wallStamp, 0);
+			wallFrame = 1;
+		}
+		ColorPlacer cp = placer instanceof ColorPlacer c && out instanceof ColorSink ? c : null;
+		ColorSink cs = cp != null ? (ColorSink) out : null;
+		for (int r = 0; r < cellRows; r++) {
+			for (int k = 0; k < ring; k++) {
+				int k0 = k == 0 ? ring - 1 : k - 1;
+				boolean here = cellOpaque[r * ring + k], left = cellOpaque[r * ring + k0];
+				// round the ring: the edge at ring point k, between cell k-1 and cell k, faces the unpainted one
+				if (here != left) {
+					int painted = here ? k : k0;
+					wall(r * ring + k, r, (r + 1) * ring + k, r + 1, 0, here, inner, outer, r, painted, placer, cp, cs, out);
+				}
+				// down the rows: the edge at row r, between cell r-1 and cell r (or the open rim above row 0)
+				int k1 = k + 1 == ring ? 0 : k + 1;
+				if (r == 0) {
+					if (here && !sealTop) {
+						wall(k, 0, k1, 0, 1, true, inner, outer, 0, k, placer, cp, cs, out);
+					}
+				} else if (here != cellOpaque[(r - 1) * ring + k]) {
+					wall(r * ring + k, r, r * ring + k1, r, 1, here, inner, outer, here ? r : r - 1, k, placer, cp, cs, out);
+				}
+				if (r == cellRows - 1 && here && !sealBottom) {
+					wall(rowCount * ring - ring + k, rowCount - 1, rowCount * ring - ring + k1, rowCount - 1, 1, false, inner, outer, r, k,
+						placer, cp, cs, out);
+				}
+			}
+		}
+	}
+
+	/**
+	 * One voxel wall along the grid edge p (row rp) .. q (row rq), from the layer `inner` out to `outer`. type 0: the edge
+	 * runs down the rows and the wall faces round the ring; 1: it runs round the ring and the wall faces down the rows. neg:
+	 * it faces the other way (back round the ring / up the rows). Textured with cell (cr, ck)'s texel centre.
+	 */
+	private void wall(int p, int rp, int q, int rq, int type, boolean neg, float inner, float outer, int cr, int ck, Placer placer,
+		ColorPlacer cp, ColorSink cs, Sink out) {
+		int f = face(ck), ck1 = ck + 1 == ring ? 0 : ck + 1;
+		float tu = (float) Math.floor((u(ck, f) + u(ck1, f)) * 0.5F) + 0.5F;
+		float tv = (float) Math.floor(v0 + d + (cr + 0.5F) * rowStep) + 0.5F;
+		// which way round: the quad's own normal (as the side quads': edge 1 x edge 2) must face the wall's direction
+		wallDir(p, rp, type, neg, wDir);
+		float fx = wDir[0], fy = wDir[1], fz = wDir[2];
+		wallDir(q, rq, type, neg, wDir);
+		fx += wDir[0];
+		fy += wDir[1];
+		fz += wDir[2];
+		layer(p, rp, inner, wIn);
+		layer(p, rp, outer, wOut);
+		layer(q, rq, inner, wIn2);
+		float ax = wOut[0] - wIn[0], ay = wOut[1] - wIn[1], az = wOut[2] - wIn[2];
+		float bx = wIn2[0] - wIn[0], by = wIn2[1] - wIn[1], bz = wIn2[2] - wIn[2];
+		float nxq = ay * bz - az * by, nyq = az * bx - ax * bz, nzq = ax * by - ay * bx;
+		boolean flip = nxq * fx + nyq * fy + nzq * fz < 0;
+		int dir = type * 2 + (neg ? 1 : 0);
+		// corners: inner p, outer p, outer q, inner q (or reversed)
+		wSlot[0] = wallVertex(p, rp, false, dir, inner, outer, placer, cp);
+		wSlot[flip ? 3 : 1] = wallVertex(p, rp, true, dir, inner, outer, placer, cp);
+		wSlot[2] = wallVertex(q, rq, true, dir, inner, outer, placer, cp);
+		wSlot[flip ? 1 : 3] = wallVertex(q, rq, false, dir, inner, outer, placer, cp);
+		float[] m = wallPlaced;
+		for (int c = 0; c < 4; c++) {
+			int s = wSlot[c], i = s * 6;
+			if (cs != null) {
+				cs.vertex(m[i], m[i + 1], m[i + 2], m[i + 3], m[i + 4], m[i + 5], tu, tv, wallColor[s]);
+			} else {
+				out.vertex(m[i], m[i + 1], m[i + 2], m[i + 3], m[i + 4], m[i + 5], tu, tv);
+			}
+		}
+	}
+
+	/** Grid point i (row r) of a wall placed (once a frame for each slot): inner or outer, its own wall direction as the
+	 * normal. Returns its slot in wallPlaced / wallColor. */
+	private int wallVertex(int i, int r, boolean outerSide, int dir, float inner, float outer, Placer placer, ColorPlacer cp) {
+		int slot = i * 8 + (outerSide ? 4 : 0) + dir;
+		if (wallStamp[slot] == wallFrame) {
+			return slot;
+		}
+		wallStamp[slot] = wallFrame;
+		layer(i, r, outerSide ? outer : inner, la);
+		wallDir(i, r, dir >> 1, (dir & 1) != 0, wDir);
+		placer.place(la[0], la[1], la[2], wDir[0], wDir[1], wDir[2], place6);
+		System.arraycopy(place6, 0, wallPlaced, slot * 6, 6);
+		if (cp != null) {
+			wallColor[slot] = cp.color();
+		}
+		return slot;
+	}
+
+	/** The unit direction a wall at grid point i (row r) faces: type 0 round the ring (toward growing k), 1 down the rows
+	 * (toward growing row); neg turns it round. */
+	private void wallDir(int i, int r, int type, boolean neg, float[] out) {
+		int k = i - r * ring;
+		float x, y, z;
+		if (type == 0) {
+			int a = r * ring + (k == 0 ? ring - 1 : k - 1), b = r * ring + (k + 1 == ring ? 0 : k + 1);
+			x = px[b] - px[a];
+			y = py[b] - py[a];
+			z = pz[b] - pz[a];
+		} else {
+			int a = Math.max(0, r - 1) * ring + k, b = Math.min(rowCount - 1, r + 1) * ring + k;
+			x = px[b] - px[a];
+			y = py[b] - py[a];
+			z = pz[b] - pz[a];
+		}
+		float l = (float) Math.sqrt(x * x + y * y + z * z);
+		if (!(l > 1e-9F)) {
+			x = type == 0 ? 1 : 0;
+			y = type == 0 ? 0 : 1;
+			z = 0;
+			l = 1;
+		}
+		float sg = neg ? -1F / l : 1F / l;
+		out[0] = x * sg;
+		out[1] = y * sg;
+		out[2] = z * sg;
+	}
+
 	/** cap, placed: the rim points re-placed with the cap's own normal (once each), the centre once (cp / cs: the colouring
 	 * placer and its sink, or null). */
 	private void capPlaced(int r, float offset, Placer placer, ColorPlacer cp, ColorSink cs, Sink out) {
@@ -899,12 +1072,17 @@ public final class PartMesh {
 		if (top) {
 			uv[0] = (u0 + d) + (hw - cx) * (tw / w);
 			uv[1] = v0 + (hd - cz);
-		} else {
-			// the bottom cap onto the painted seat: the front face's own column (u0+d .. u0+d+tw, the same u as the front
-			// face's points at this x), running on down past the front face's rows (v0+d+length .. v0+d+length+d), where
-			// the skin paints the seat and the vulva -- the cap and the torso's lower front are one continuous surface
+		} else if (bottomOnFront) {
+			// the torso's bottom cap onto the painted seat: the front face's own column (u0+d .. u0+d+tw, the same u as the
+			// front face's points at this x), running on down past the front face's rows (v0+d+length .. v0+d+length+d),
+			// where the skin paints the seat -- the cap and the torso's lower front are one continuous surface
 			uv[0] = (u0 + d) + (hw - cx) * (tw / w);
 			uv[1] = v0 + length + hd - cz;
+		} else {
+			// the box's own bottom face (u0+d+tw .. u0+d+2tw, v0 front .. v0+d back), as Minecraft maps it. Every part but
+			// the torso: the front column below the face rows is the FACE on a head (a second face painted under the chin)
+			uv[0] = (u0 + d + tw) + (hw - cx) * (tw / w);
+			uv[1] = v0 + (cz + hd);
 		}
 	}
 }

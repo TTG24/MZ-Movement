@@ -26,7 +26,7 @@ import java.util.UUID;
  * cutscene bodies keep all of it.
  *
  * The rule is FakePlayerRule; it is asked once per draw, when the render state is extracted (AvatarRenderStateMixin), and
- * the answer rides on the state (NPC): every layer asks {@link #is(AvatarRenderState)}. Nothing is cached between frames, so
+ * the answer bounces on the state (NPC): every layer asks {@link #is(AvatarRenderState)}. Nothing is cached between frames, so
  * a player whose tab-list entry changes is drawn by the new answer at once.
  */
 public final class FakePlayers {

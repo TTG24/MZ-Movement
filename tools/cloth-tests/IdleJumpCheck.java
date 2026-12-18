@@ -66,7 +66,7 @@ public class IdleJumpCheck {
 		jitter = 0.12f;
 		attempt(() -> runCloak(0f, "cloak/120fps"));
 		attempt(() -> runTube(0f, "tube/120fps"));
-		// walking at 120 and 60 fps: measured against the body, the cloth must ride along without a frame-to-frame
+		// walking at 120 and 60 fps: measured against the body, the cloth must bounce along without a frame-to-frame
 		// jolt (a solver that skips a frame leaves the cloth a whole frame of walking behind)
 		walk = 4.3f;
 		attempt(() -> runCloak(0f, "cloak/walk120"));
@@ -431,7 +431,7 @@ public class IdleJumpCheck {
 			if (worstRatio > MEDIAN_MULTIPLIER)
 				throw new AssertionError("FAIL " + tag + ": frame " + worstRatioF + " moved " + worstRatio
 						+ "x its neighbours' speed while walking (a kick, not sustained motion)");
-			System.out.println("OK " + tag + " rides the walking body (median " + String.format("%.6f", median)
+			System.out.println("OK " + tag + " bounces the walking body (median " + String.format("%.6f", median)
 					+ ", max " + String.format("%.6f", worst[0]) + " blocks/frame against it, worst jump "
 					+ String.format("%.2f", worstRatio) + "x)");
 			return;

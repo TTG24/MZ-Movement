@@ -70,7 +70,7 @@ public final class ClothSim {
 	/**
 	 * Simulated time owed to the sheet (s), always under one substep after a step(): frames are spent as whole,
 	 * fixed 1/120 s substeps, because the solver's sag and stiffness depend on the substep size, and a size that
-	 * followed the frame time made a hanging cloak pump at every wobble of a 120 fps cap (one 8.3 ms substep, then
+	 * followed the frame time made a hanging cloak thrust-stroke at every wobble of a 120 fps cap (one 8.3 ms substep, then
 	 * two 4.2 ms ones). The sheet therefore runs up to one substep behind the frame: the pins are placed at each
 	 * substep's own moment, and the drawn positions (drawX) are carried forward over what is still owed.
 	 */
@@ -307,7 +307,7 @@ public final class ClothSim {
 				writeNormal(i, scratchN, i * 3);
 		}
 		float maxStep = MAX_SPEED * sub, maxStep2 = maxStep * maxStep;
-		// the pinned row rides the anchors exactly, with no velocity of its own
+		// the pinned row bounces the anchors exactly, with no velocity of its own
 		for (int c = 0; c < cols; c++) {
 			x[c] = holdX[c];
 			y[c] = holdY[c];

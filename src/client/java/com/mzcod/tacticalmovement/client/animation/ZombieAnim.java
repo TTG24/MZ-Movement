@@ -7,7 +7,7 @@ import net.minecraft.util.Mth;
 // Call of Duty-style zombie body language, layered from vanilla's walk data:
 //  * idle:   hunched over, head hanging and tilted, arms dangling, slow sway and the odd twitch
 //  * walk:   a lurching shamble with a dragged leg, both arms reaching forward, swaying side to side
-//  * sprint: leaned far forward, arms pumping wildly, long strides (fast "sprinter" zombies)
+//  * sprint: leaned far forward, arms thrust-stroking wildly, long strides (fast "sprinter" zombies)
 //  * attack: both arms rear up and claw down across the target, the body lunging in
 // "Sprint" is picked from how fast the walk animation runs (walkAnimationSpeed), tunable with
 // /tacticaledbg zombie sprint <from> <to>. /tacticaledbg zombie on|off toggles the whole thing.

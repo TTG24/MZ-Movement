@@ -7,7 +7,7 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
  * and wind, but may stray from it only up to a per-point MAX DISTANCE, is pulled back by a per-point SPRING, and may
  * never sink inside the body: it must stay on the outer side of its rest point's tangent plane. It also damps each
  * point's velocity RELATIVE TO ITS REST POINT'S velocity (see {@link #relativeDamping}), so a garment on a walking
- * body rides the body instead of keeping world-space momentum and bouncing inside its max-distance spheres. Pure Java
+ * body bounces the body instead of keeping world-space momentum and bouncing inside its max-distance spheres. Pure Java
  * on purpose: no Minecraft types, so the self-check in tools/cloth-tests can run it standalone.
  *
  * <p>Units are blocks, time is seconds, +Y up. Point i is row * cols + col; row 0 is the top of the part. When wrap is
@@ -75,7 +75,7 @@ public final class SkinCloth {
 	public final float[] spring;
 	/**
 	 * Damps each point's velocity RELATIVE TO ITS REST POINT'S velocity, in 1/s: every substep the point's sway
-	 * away from the body decays like exp(-relativeDamping * t), so a garment rides a walking body instead of keeping
+	 * away from the body decays like exp(-relativeDamping * t), so a garment bounces a walking body instead of keeping
 	 * world-space momentum and bouncing inside its max-distance spheres (the walking-leg jiggle). 0 = off;
 	 * non-finite values are treated as 0. Wind, gravity and the spring still act normally, so a loose hem still
 	 * trails and swings, just without the high-frequency bounce. The rest points are written once per frame; they
@@ -411,7 +411,7 @@ public final class SkinCloth {
 			}
 	}
 
-	/** The per-point constraints, in the brief's order: glued points ride their rest point exactly; points never sink
+	/** The per-point constraints, in the brief's order: glued points bounce their rest point exactly; points never sink
 	 * inside the body (they stay on the outer side of the rest point's tangent plane); and no point leaves its
 	 * max-distance sphere. */
 	private void project() {

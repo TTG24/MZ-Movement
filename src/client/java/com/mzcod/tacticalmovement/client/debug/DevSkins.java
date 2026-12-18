@@ -8,8 +8,8 @@ import net.minecraft.world.entity.player.PlayerSkin;
 
 /**
  * Dev-only skin override for the local player ("#skin &lt;name&gt;" in devcmds.txt): the mod's own
- * textures/entity/&lt;name&gt;.png (e.g. the nude test skins, tools/models/nude_skins.py) drawn as a slim skin,
- * so the female figure and every pose / animation can be checked bare. "#skin off" goes back to the real skin.
+ * textures/entity/&lt;name&gt;.png (e.g. ref, a reference skin with every outer layer) drawn as a slim skin,
+ * so the female figure and every pose / animation can be checked on a known skin. "#skin off" goes back to the real skin.
  */
 public final class DevSkins {
 	/** The override, or null for the player's own skin. */

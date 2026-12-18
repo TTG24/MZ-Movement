@@ -53,7 +53,7 @@ public final class FigureIdleStance {
 	/** Walk speed (state.walkAnimationSpeed) above which the stance is gone at once / below which it may build. */
 	public static float walkGate = 0.12F;
 	public static float walkStill = 0.03F;
-	/** Vertical speed (blocks per second) that counts as jumping / falling / riding up. */
+	/** Vertical speed (blocks per second) that counts as jumping / falling / bouncing up. */
 	public static float climbSpeed = 0.35F;
 	/** How long (s) the player must have been still before the stance builds. */
 	public static float settle = 0.05F;
@@ -474,7 +474,7 @@ public final class FigureIdleStance {
 
 	/**
 	 * Look around: the head turns to one side, holds, sweeps to the other, then back to the front (keys in prog); with
-	 * both hands empty the shoulders turn a share of it (the arms' pivots ride round with the torso, as vanilla's swing does).
+	 * both hands empty the shoulders turn a share of it (the arms' pivots bounce round with the torso, as vanilla's swing does).
 	 */
 	private static void look(PlayerModel m, float w, float armsOk) {
 		float f = prog;

@@ -200,7 +200,7 @@ public final class Figure {
 	 * frame's bounce); legR / legL / legLMirrored are the same player's legs, so a mesh is never built from one player's
 	 * torso and another's legs.
 	 */
-	public static final class Shape implements PartMesh.Heights {
+	public static final class Shape implements PartMesh.Heights, FigureSurface.Sizes {
 		private float bust = -1, hips = -1;
 		private final FigureJiggle jiggle = new FigureJiggle();
 		private long lastUpdate;
@@ -385,8 +385,7 @@ public final class Figure {
 			if (male) {
 				return MaleSurface.chest(s, row, maleBody.muscle);
 			}
-			// the bust on the front (no 3D vulva on main: the crotch is the torso's flat front carried on by BodyRig's
-			// crotch web, the painted vulva band on the skin being the only vulva)
+			// the bust on the front; below it the torso's front stays flat
 			return FigureSurface.bust(s, row, bust, 0, 0, jiggle.lift(FigureJiggle.Part.BUST));
 		}
 
@@ -442,7 +441,7 @@ public final class Figure {
 					if (male) {
 						return MaleSurface.legFront(s, row, maleBody.muscle);
 					}
-					// no 3D vulva on main: the leg's front is flat (the painted vulva band on the skin is the only vulva)
+					// the leg's front is flat
 					return 0;
 				}
 
@@ -511,6 +510,14 @@ public final class Figure {
 			SCRATCH.set(torso).scale(1.0F / 16).get(TORSO16);
 			FigureColliders.add(col, TORSO16, 0, hips, 0, 0, 1, jiggle.dx(FigureJiggle.Part.SEAT), jiggle.dy(FigureJiggle.Part.SEAT),
 				jiggle.lift(FigureJiggle.Part.SEAT));
+			// the seat carried onto the thighs: a sphere on each upper-thigh back at the seatOnLeg height, so the
+			// cloak rests on the seat over the legs instead of crossing it
+			float sLift = jiggle.lift(FigureJiggle.Part.SEAT);
+			for (int right = 0; right < 2; right++) {
+				float peak = FigureSurface.seatOnLeg(0.0F, 1.2F, right == 0, hips, jiggle.dx(FigureJiggle.Part.SEAT),
+					jiggle.dy(FigureJiggle.Part.SEAT), sLift);
+				FigureColliders.addThigh(col, TORSO16, right == 0 ? -2.0F : 2.0F, 12.8F, 1.5F, peak);
+			}
 		}
 	}
 

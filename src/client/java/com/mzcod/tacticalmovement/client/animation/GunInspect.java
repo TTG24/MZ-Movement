@@ -8,7 +8,7 @@ import net.minecraft.util.Mth;
 
 /**
  * The I key's inspect, each gun its own (a table by gun id): how the gun is turned and brought in to look at, and what's
- * done with it on the way: a magazine pulled a little way out and pushed home, a bolt or a pump worked, a revolver's
+ * done with it on the way: a magazine pulled a little way out and pushed home, a bolt or a thrust-stroke worked, a revolver's
  * cylinder swung out, a break-action opened, the charging handle or slide pulled, a pistol spun in the hand or flipped.
  * <p>
  * An inspect is a few key poses (eased from one to the next, from and back to the usual hold) and actions over parts of
@@ -22,7 +22,7 @@ public final class GunInspect {
 	public static final int CHARGE = 6;
 	/** The other hand on the magazine (0..1), and how far the magazine is pulled out (0..1). */
 	public static final int MAG_HAND = 7, MAG_PULL = 8;
-	/** The working part opened (0..1: bolt drawn, pump back, cylinder out, barrels broken), and the other hand on it. */
+	/** The working part opened (0..1: bolt drawn, thrust-stroke back, cylinder out, barrels broken), and the other hand on it. */
 	public static final int WORK = 9, WORK_HAND = 10;
 	/** The gun alone spun (degrees, the gun hand keeps its hold): end over end (pitch) or about its barrel (roll). */
 	public static final int SPIN_PITCH = 11, SPIN_ROLL = 12;
@@ -258,12 +258,12 @@ public final class GunInspect {
 			.key(0.48F, 24, 8, -42, -0.1F, 0.05F, 0.08F).key(0.84F, 24, 10, -44, -0.1F, 0.05F, 0.08F)
 			.work(0.5F, 0.82F, 1);
 
-		// ---- pumps: racked part way to see the shell
-		// Trench gun: the pump drawn half back and forward again, the heat shield turned to the light
+		// ---- thrust-strokes: racked part way to see the shell
+		// Trench gun: the thrust-stroke drawn half back and forward again, the heat shield turned to the light
 		def("trench_gun", 50).key(0.18F, 20, 10, -36, -0.1F, 0.05F, 0.08F).key(0.46F, 22, 12, -38, -0.1F, 0.05F, 0.08F)
 			.key(0.62F, -26, 16, 44, -0.1F, 0.06F, 0.09F).key(0.84F, -26, 16, 44, -0.1F, 0.06F, 0.09F)
 			.work(0.2F, 0.46F, 0.5F);
-		// R870: rolled to show its top and right side, the pump eased back, then its left side
+		// R870: rolled to show its top and right side, the thrust-stroke eased back, then its left side
 		def("r870", 50).key(0.18F, 12, -4, -32, -0.1F, 0.0F, 0.04F).key(0.48F, 14, -5, -34, -0.1F, 0.0F, 0.04F)
 			.key(0.64F, -22, 12, 46, -0.1F, 0.06F, 0.09F).key(0.84F, -22, 12, 46, -0.1F, 0.06F, 0.09F)
 			.work(0.2F, 0.48F, 0.7F);
@@ -416,7 +416,7 @@ public final class GunInspect {
 							out.add(new Cue(a.from + 0.02F, "bolt_open"));
 							out.add(new Cue(a.to - 0.06F, "bolt_close"));
 						}
-						case PUMP -> out.add(new Cue(a.to - 0.06F, "pump"));
+						case THRUST -> out.add(new Cue(a.to - 0.06F, "pump"));
 						case REVOLVER -> {
 							out.add(new Cue(a.from + 0.03F, "cyl_open"));
 							out.add(new Cue(a.to - 0.05F, "cyl_close"));

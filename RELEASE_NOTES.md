@@ -1,3 +1,22 @@
+# MZ-Movement 1.11.8
+
+Fabric mod for Minecraft 26.4. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.27,
+MZMovementPlugin 0.4.17 and Cosmetics 1.4.0.
+
+Minecraft 26.4, and your skin's outer layer in 3D.
+
+## New since 1.11.7
+
+- **Minecraft 26.4.** The mod now runs on Minecraft 26.4 (Fabric API for 26.4).
+- **The outer skin layer in 3D.** The hat, jacket, sleeve and pants layers of your skin are drawn as real raised pixels
+  sitting close over the body, like a voxel skin layer: hair, collars, cuffs and hems have their own depth and edges
+  instead of a flat sheet. Under cosmetic shirts and pants the layer stays flat so it never pokes through the cloth.
+  First-person sleeves too.
+- **Smoother body.** The female figure's hips run into the thighs without a seam, the legs join the body cleanly
+  from every angle (walking, sneaking, from below), and the shape sits more naturally.
+- **Fixed:** a second copy of the face showed on the underside of the head (players and mesh zombies alike); it now
+  shows the head's own bottom texture, as in vanilla.
+
 # MZ-Movement 1.11.7
 
 Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.26,
@@ -179,7 +198,7 @@ move, and flames on the screen while you burn.
   sound (mz:aim_in / mz:aim_out), heard only by you, once each time. Switching items stays silent. Without those
   sounds on the server it falls back to the gear rustle from the guns pack, never both.
 - **Every gun its own inspect.** Each gun has its own inspect with its own handling sounds: checking the magazine,
-  working the bolt, pump, cylinder or break action, pulling the charging handle, spinning a pistol or flipping the
+  working the bolt, thrust-stroke, cylinder or break action, pulling the charging handle, spinning a pistol or flipping the
   Ray Gun.
 - **Reloads take the whole magazine.** The S12's magazine comes out with its floorplate, and the M1 Garand's clip
   and the B23R, Five-seven and Kap-40 magazines now come out at all. Top-fed magazines (PDW-57, Garand) lift off over
@@ -271,9 +290,9 @@ Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server'
   over the rail as it turns to face in; then on at the players. One leads with the right leg, one with the left, one is
   quicker and wilder. A sprinter dives over instead, hands planted on the rail, knees tucked, landing running
   (barrier_vault, act 17). Checked against the fence's rails and the window's top: nothing passes through them.
-- **Each gun's own handling sounds.** Reloads, the bolt or pump between shots, inspecting and picking a gun up play that
+- **Each gun's own handling sounds.** Reloads, the bolt or thrust-stroke between shots, inspecting and picking a gun up play that
   gun's own sounds from the guns pack (mzguns:handling.<gun>.<sound>), the shared ones when the pack has none for it.
-  A gun picked up is made ready the way it's worked: a bolt closed, a pump racked, a break-action or cylinder shut.
+  A gun picked up is made ready the way it's worked: a bolt closed, a thrust-stroke racked, a break-action or cylinder shut.
 
 # MZ-Movement 1.8.12
 
@@ -291,10 +310,10 @@ MZMovementPlugin 0.4.5).
 
 ## New since 1.8.6
 
-- **Riding the bus.** On the MinecraftZombies bus you stand and walk about while it drives: in at its doors and up its
+- **Bouncing the bus.** On the MinecraftZombies bus you stand and walk about while it drives: in at its doors and up its
   steps, along the aisle, up the ladder at the back onto its roof. It carries you with it, your view turning as it
   turns; its walls, seats and roof are solid; when it drives into you, you're pushed out of its way; and you keep its
-  speed when you jump or step off. (Without the mod, players ride in its seats.)
+  speed when you jump or step off. (Without the mod, players bounce in its seats.)
 - **Zombies breaking into the bus.** A zombie at one of the bus's boarded windows hangs on by one hand on the sill, its
   feet braced on the side, and tears the planks off one by one with the other, reaching up to each plank where it is,
   yanking it away and flinging it aside as it comes off. With the boards gone it hauls itself up and dives in head
@@ -324,7 +343,7 @@ Fabric mod for Minecraft 26.3. Install it with Fabric API. Goes with the server'
 ## New since 1.7.2
 
 - **Denizens.** The new fog creatures have their own model: a small, big-headed crawler that scuttles on all fours,
-  leaps, and rides on a player's head. Other players see it on that player's head as they move; the player it is on
+  leaps, and bounces on a player's head. Other players see it on that player's head as they move; the player it is on
   sees claws raking across their screen, flaring with each scratch. A dead one collapses with its own death animation.
 - **Burning zombies.** Zombies set alight by the Nuke thrash in the flames (crawlers writhe on the ground) and char
   black as they burn; the bodies they leave stay charred.
@@ -541,7 +560,7 @@ Fabric mod for Minecraft 26.3. Install it with Fabric API. Needs the server's Mi
 
 - **Held in both hands**, in first and third person, with animations for each kind of gun. Pistols are one-handed.
 - **Kick** on every shot, and firing while sprinting brings the gun back up.
-- **Reloads move the gun itself:** magazines come out and go back in, double-barrels break open, bolts and pumps are
+- **Reloads move the gun itself:** magazines come out and go back in, double-barrels break open, bolts and thrust-strokes are
   worked, revolver cylinders swing out.
 - **Aim down the sights** with sneak or right click, standing, crouched or prone.
 - **Inspect** your gun with I. A new gun from the wall or the box is looked over when you pick it up.

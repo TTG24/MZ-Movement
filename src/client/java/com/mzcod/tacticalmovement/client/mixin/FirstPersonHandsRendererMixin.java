@@ -154,7 +154,7 @@ public abstract class FirstPersonHandsRendererMixin {
 			// Prone: the sword arm crawls (and pushes you up when you get up)
 			com.mzcod.tacticalmovement.client.animation.FpCrawl.applyArm(poseStack, side, true, env);
 			// Sprinting: the sword arm drops and swings down and in, the blade trailing low, bouncing with the stride;
-			// the elbow bends more (the arm pumps). Walking bends it with each step; standing still it breathes.
+			// the elbow bends more (the arm thrust-strokes). Walking bends it with each step; standing still it breathes.
 			float ph = SwordSway.phase();
 			if (sprint > 0.001F) {
 				// Sprinting: the arm swings side to side across the body with each stride (no lifting), dipping a little

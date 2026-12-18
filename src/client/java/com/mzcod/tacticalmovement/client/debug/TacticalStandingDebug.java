@@ -75,7 +75,7 @@ public final class TacticalStandingDebug {
 	static final P SPRINT_TWIST = new P("sprintTwist", 1.9F);  // torso twist multiplier
 	static final P SPRINT_ROCK = new P("sprintRock", 1.6F);
 	static final P SPRINT_OUT = new P("sprintOut", 0.12F);     // arms drive out a little
-	static final P SPRINT_SWORD_X = new P("sprintSwordX", -0.55F); // sword arm pumped, held tucked low
+	static final P SPRINT_SWORD_X = new P("sprintSwordX", -0.55F); // sword arm thrust-stroked, held tucked low
 	static final P SPRINT_SWORD_SWING = new P("sprintSwordSwing", 0.75F);
 	static final P SPRINT_SWORD_Y = new P("sprintSwordY", 0.35F);
 
@@ -219,7 +219,7 @@ public final class TacticalStandingDebug {
 				float bob = stride2 * SWORD_BOB.v * m + breath * READY_SWAY.v * idle;
 				float x = READY_X.v + bob - bounce * 0.04F * m;
 				float y = -main * READY_Y.v;
-				// Sprint: sword arm tucked low and pumping with the stride; sneak: held low and close.
+				// Sprint: sword arm tucked low and thrust-stroking with the stride; sneak: held low and close.
 				x = lerp(x, SPRINT_SWORD_X.v - stride * main * SPRINT_SWORD_SWING.v * m, sp);
 				y = lerp(y, -main * SPRINT_SWORD_Y.v, sp);
 				x = lerp(x, SNEAK_SWORD_X.v, sn);

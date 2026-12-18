@@ -540,7 +540,7 @@ class LabCoat(Look):
             if col in (2, 5) and row <= 3:
                 c = shade(c, 0.8)  # lapels
             if col == 6 and row == 3:
-                c = grain((30, 30, 40), x, y, self.seed)  # pens in the breast pocket
+                c = grain((30, 30, 40), x, y, self.seed)  # pens in the chest pocket
             if col in (5, 6) and row == 4:
                 c = shade(c, 0.85)
             # The blood that ran from its mouth, soaked down the front

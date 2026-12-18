@@ -64,7 +64,7 @@ public class FigureSurfaceCheck {
 		}
 		System.out.printf("  front peak %.2f px at s %.2f row %.2f; back peak %.2f px at s %.2f row %.2f%n", bp, bs, br, sp, ss, sr);
 		check(bp > 2.6f && bp < 3.6f && Math.abs(Math.abs(bs) - 1.8f) < 0.3f && br > 4 && br < 5.5f,
-			"front peak 2.6..3.6 px (the lobes plus their nipple discs) near s +-1.8, row 4..5.5");
+			"front peak 2.6..3.6 px (the lobes) near s +-1.8, row 4..5.5");
 		check(sp > 1.8f && sp < 2.8f && Math.abs(Math.abs(ss) - 2.05f) < 0.3f, "back peak 1.8..2.8 px near s +-2.05");
 		check(sr > 10 && sr < 12, "the back is fullest between rows 10 and 12 (it is at " + sr + ")");
 	}

@@ -24,7 +24,7 @@ import net.minecraft.world.entity.player.Player;
  *
  * Why the entity: the render state carries no on-ground flag, and the height alone cannot tell a jump from a step up a
  * stair, so the player's entity (looked up by id in the client level, every player drawn has one) gives onGround and
- * its vertical speed. It works for every player the client draws. Weight 0 while swimming, gliding, riding, flying,
+ * its vertical speed. It works for every player the client draws. Weight 0 while swimming, gliding, bouncing, flying,
  * climbing, in water, in custom poses; the crouch / prone / sneak blends take it out as they come in.
  *
  * Model space: y down, -z forward; -xRot = forward; a right leg / arm goes out on +zRot, a left one on -zRot.
@@ -161,7 +161,7 @@ public final class FigureJump {
 		if (wa > 0.001F) {
 			boolean rightLeads = state.mainArm == HumanoidArm.LEFT; // the off-hand leg leads
 			// A walk / sprint jump keeps the gait swinging in the air: the thighs stay on the gait cycle and the
-			// air pose rides on top as knee lift, leg spread and an arm lift. Only a standing jump (walk speed
+			// air pose bounces on top as knee lift, leg spread and an arm lift. Only a standing jump (walk speed
 			// near zero) freezes into the full static air pose.
 			float moving = Math.clamp((state.walkAnimationSpeed - 0.1F) / 0.5F, 0.0F, 1.0F);
 			float hold = 1.0F - moving; // the static pose's share

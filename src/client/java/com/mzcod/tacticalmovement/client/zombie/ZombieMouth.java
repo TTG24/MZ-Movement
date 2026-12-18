@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * How far a mesh zombie's jaw drops beyond what its animation does (degrees, ZombieBody.Look.jaw): a slack gape that
- * drifts open and shut while it idles, wide as it claws or bites (its swing), a groan or moan when it makes one
+ * drifts open and shut while it idles, wide as it claws or bites (its swing), a groan or cry when it makes one
  * (ZombieSounds tells voice() which zombie a sound came from), wider for a scream or screech, and a flinch when it is hurt.
  */
 public final class ZombieMouth {
@@ -65,7 +65,7 @@ public final class ZombieMouth {
 			if (s > v.seconds) {
 				VOICES.remove(entityId);
 			} else {
-				// opens fast, holds with a waver (the moan's syllables), closes over the last third
+				// opens fast, holds with a waver (the cry's syllables), closes over the last third
 				float env = Math.min(1, s / 0.15F) * Math.min(1, (v.seconds - s) / (v.seconds * 0.35F));
 				float waver = 1 - v.flutter * (0.5F + 0.5F * (float) Math.sin(s * 11 + phase));
 				open = Math.max(open, v.open * env * waver);

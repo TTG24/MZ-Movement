@@ -170,12 +170,19 @@ public final class PlayerRig {
 			if (BodyRig.meshShape != null) {
 				BodyRig.legInset = 0;
 			}
+			// the skin's outer layer in 3D: its painted texels (SkinAlpha), and not under cloth hugging the body
+			BodyRig.skinMask = state != null && state.skin != null ? SkinAlpha.of(state.skin.body().texturePath()) : null;
+			BodyRig.voxelTorso = !shirt;
+			BodyRig.voxelLegs = !pants;
 			try {
 				BodyRig.drawPlayer(poseStack.last(), vc, j, show, light, overlay, color);
 			} finally {
 				BodyRig.torsoInset = 0;
 				BodyRig.legInset = 0;
 				BodyRig.meshShape = null;
+				BodyRig.skinMask = null;
+				BodyRig.voxelTorso = true;
+				BodyRig.voxelLegs = true;
 			}
 		}
 	}

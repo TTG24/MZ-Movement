@@ -578,7 +578,7 @@ public class SkinClothCheck {
 		ringRests(c, 5.05, 0, 0, 0.3, 1.2, 0.15, 0);
 		c.step(DT, f);
 		assertFinite(c, "teleport-after");
-		for (int i = 0; i < c.cols; i++) { // the glued waistband still rides its rest point exactly
+		for (int i = 0; i < c.cols; i++) { // the glued waistband still bounces its rest point exactly
 			float dx = c.x[i] - c.tx[i], dy = c.y[i] - c.ty[i], dz = c.z[i] - c.tz[i];
 			if (dx * dx + dy * dy + dz * dz > 1e-12f)
 				throw new AssertionError("teleport-after: glued point " + i + " not on its rest point");

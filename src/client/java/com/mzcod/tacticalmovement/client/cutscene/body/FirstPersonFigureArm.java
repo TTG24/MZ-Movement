@@ -45,17 +45,19 @@ public final class FirstPersonFigureArm {
 		// the arm's profile as third person draws this player (the human one for a figure, unless forced either way)
 		Figure.Shape figure = Figure.of(state);
 		boolean human = Figure.human(figure);
+		ResourceKey<EquipmentAsset> asset = state == null ? null : Clothing.asset(state.chestEquipment);
+		// the sleeve layer in 3D as in third person (SkinAlpha), unless a cosmetic shirt's sleeve hugs the arm over it
+		long[] mask = asset == null ? SkinAlpha.of(skin) : null;
 		collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(skin), (pose, vc) -> {
 			BodyRig.drawFirstPersonArm(pose, vc, a.shoulder(), a.elbow(), a.hand(), a.front(), a.width(), right, 0, right ? 40 : 32,
 				right ? 16 : 48, a.width(), false, light, 64, human, figure);
 			if (sleeve) {
-				BodyRig.drawFirstPersonArm(pose, vc, a.shoulder(), a.elbow(), a.hand(), a.front(), a.width(), right, BodyRig.JACKET_OFFSET,
-					right ? 40 : 48, right ? 32 : 48, a.width(), false, light, 64, human, figure);
+				BodyRig.drawFirstPersonSleeve(pose, vc, a.shoulder(), a.elbow(), a.hand(), a.front(), a.width(), right,
+					right ? 40 : 48, right ? 32 : 48, light, human, figure, mask);
 			}
 		});
 		// A cosmetic shirt's sleeve over it: the arm mesh at the shirt's offset (as the figure's shirt torso), so it covers the
 		// skin and its sleeve layer everywhere. The armour texture paints one 4-wide arm, the left one mirrored.
-		ResourceKey<EquipmentAsset> asset = state == null ? null : Clothing.asset(state.chestEquipment);
 		if (asset == null || assets == null) {
 			return;
 		}

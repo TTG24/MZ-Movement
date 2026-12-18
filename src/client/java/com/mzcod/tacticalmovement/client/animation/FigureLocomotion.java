@@ -17,13 +17,13 @@ import net.minecraft.world.entity.Pose;
  * A feminine walk and sprint for female figure players, layered on the mod's standing walk (TacticalStandingDebug, which
  * runs on the vanilla walk cycle): the feet land nearer the centre line, the steps are shorter, the hips sway over the
  * standing leg (the shoulders counter a touch, the head stays level), and the arms swing closer to the body with the
- * hands a little forward. Sprinting keeps a longer, driving stride with pumping arms and only a small sway.
+ * hands a little forward. Sprinting keeps a longer, driving stride with thrust-stroking arms and only a small sway.
  *
  * Why a separate layer: everyone else keeps the shared walk exactly as it is; this only changes figure players, only on
  * their feet in the plain standing stance. Everything is driven from the render state (walk position / speed, the
  * smoothed sprint / sneak / crouch / prone blends), so it works for every player drawn, and every change scales with the
  * walk speed, so starting and stopping blend in and out with the stride (no pop). A per-player weight eases it off in any
- * other stance (crouch, prone, sneak, swim, ride, elytra, custom poses), which own those poses.
+ * other stance (crouch, prone, sneak, swim, bounce, elytra, custom poses), which own those poses.
  *
  * The knees are bent afterwards by PlayerLimbAnimMixin (swing leg folding through); the body height here already counts
  * them, so the standing foot reaches the ground (partly, see {@link #groundWalk}).

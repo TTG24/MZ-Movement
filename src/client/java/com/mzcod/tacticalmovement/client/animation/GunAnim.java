@@ -18,7 +18,7 @@ import org.joml.Vector3f;
 
 /**
  * Gun animations, for the MinecraftZombies guns with their models (mzguns:..., tools/gun_models in MinecraftZombies):
- * shooting (recoil, and working the bolt or pump between shots), reloading (the gun tilts, the other hand goes down
+ * shooting (recoil, and working the bolt or thrust-stroke between shots), reloading (the gun tilts, the other hand goes down
  * to the magazine and back, or feeds shells / rounds one by one) and sprinting (the gun lowered across the body). Both
  * hands hold the gun, in first person (GunFirstPerson) and third person (arms here, the gun in ItemInHandLayerMixin).
  * <p>
@@ -31,7 +31,7 @@ import org.joml.Vector3f;
 public final class GunAnim {
 	/** How a gun is worked. */
 	public enum Style {
-		PISTOL(0.0F), REVOLVER(0.0F), SMG(0.30F), RIFLE(0.40F), BOLT(0.42F), PUMP(0.36F), DOUBLE(0.38F), LMG(0.44F);
+		PISTOL(0.0F), REVOLVER(0.0F), SMG(0.30F), RIFLE(0.40F), BOLT(0.42F), THRUST(0.36F), DOUBLE(0.38F), LMG(0.44F);
 
 		/** How far ahead of the grip the other hand holds it (blocks, along the gun); 0: both hands on the grip. */
 		public final float fore;
@@ -51,7 +51,7 @@ public final class GunAnim {
 			"m1_garand", "m1_carbine", "svu", "barrett", "m1216", "s12", "ptrs41");
 		// (the PTRS-41 is a semi-automatic anti-tank rifle: no bolt to work)
 		put(Style.BOLT, "kar98k", "springfield", "arisaka", "dsr50");
-		put(Style.PUMP, "trench_gun", "r870");
+		put(Style.THRUST, "trench_gun", "r870");
 		put(Style.DOUBLE, "double_barrel", "olympia", "sawed_off");
 		put(Style.LMG, "bar", "hamr", "lsat", "rpd");
 	}
@@ -357,7 +357,7 @@ public final class GunAnim {
 			case SMG -> 0.7F;
 			case RIFLE -> 1.1F;
 			case BOLT -> 1.9F;
-			case PUMP, DOUBLE -> 2.2F;
+			case THRUST, DOUBLE -> 2.2F;
 			case LMG -> 0.9F;
 		};
 	}
@@ -375,10 +375,10 @@ public final class GunAnim {
 		return Mth.sin(t * 1.3F) * (float) Math.exp(-t * 0.33F);
 	}
 
-	/** Working the action between shots (the bolt or the pump), 0..1..0 over the fire delay; 0 for other guns. */
+	/** Working the action between shots (the bolt or the thrust-stroke), 0..1..0 over the fire delay; 0 for other guns. */
 	public static float cycle(int entityId, Style style) {
 		Anim a = ANIMS.get(entityId);
-		if (a == null || (style != Style.BOLT && style != Style.PUMP)) {
+		if (a == null || (style != Style.BOLT && style != Style.THRUST)) {
 			return 0;
 		}
 		float t = (now() - a.shotAt) / Math.max(6, a.shotTicks);
@@ -413,7 +413,7 @@ public final class GunAnim {
 
 	/**
 	 * Where the other hand is in a reload, 0 (on the gun as usual) .. 1 (down at the magazine / feeding a round), and
-	 * 2 (away below, fetching the next magazine): magazine guns go 0 -> 1 -> 2 -> 1 -> 0; the bolt, pump and double
+	 * 2 (away below, fetching the next magazine): magazine guns go 0 -> 1 -> 2 -> 1 -> 0; the bolt, thrust-stroke and double
 	 * guns go to the gun's top and back again and again (a round at a time); a revolver's hand stays at the cylinder.
 	 */
 	public static float reloadHand(float p, Style style) {
@@ -421,7 +421,7 @@ public final class GunAnim {
 			return 0;
 		}
 		switch (style) {
-			case BOLT, PUMP, DOUBLE -> {
+			case BOLT, THRUST, DOUBLE -> {
 				float e = reloadWeight(p);
 				return e * (0.5F + 0.5F * Mth.sin(p * Mth.PI * 2 * (style == Style.DOUBLE ? 2 : 4) - Mth.HALF_PI));
 			}
@@ -564,7 +564,7 @@ public final class GunAnim {
 		// Reloading: the other hand down to the magazine and away (or up to the top, feeding rounds)
 		if (p >= 0) {
 			float down = Math.min(1, hand), away = Math.max(0, hand - 1);
-			boolean top = reloadAs == Style.BOLT || reloadAs == Style.PUMP || reloadAs == Style.DOUBLE;
+			boolean top = reloadAs == Style.BOLT || reloadAs == Style.THRUST || reloadAs == Style.DOUBLE;
 			otherArm.xRot = Mth.lerp(down, otherArm.xRot, top ? -1.25F : -0.55F) + 0.45F * away;
 			otherArm.yRot = Mth.lerp(down, otherArm.yRot, side * (top ? 0.45F : 0.3F)) - side * 0.2F * away;
 		}
@@ -628,15 +628,15 @@ public final class GunAnim {
 		if (style.fore == 0) {
 			at.add(new Vector3f(r).mul(-0.03F));
 		}
-		if (style == Style.PUMP) {
-			at.add(new Vector3f(f).mul(-0.12F * c)); // working the pump
+		if (style == Style.THRUST) {
+			at.add(new Vector3f(f).mul(-0.12F * c)); // working the thrust-stroke
 		}
 		float charge = lookPose(entityId)[6];
 		if (charge > 0) {
 			at.lerp(new Vector3f(grip).add(new Vector3f(u).mul(0.09F)).add(new Vector3f(f).mul(0.06F)).add(new Vector3f(r).mul(0.04F)), charge);
 		}
 		if (p >= 0) {
-			boolean top = style == Style.BOLT || style == Style.PUMP || style == Style.DOUBLE;
+			boolean top = style == Style.BOLT || style == Style.THRUST || style == Style.DOUBLE;
 			Vector3f mag = new Vector3f(grip).add(new Vector3f(f).mul(style.fore * 0.35F + 0.04F))
 				.add(new Vector3f(u).mul(top ? 0.06F : -0.12F));
 			if (magAt != null && !top) {

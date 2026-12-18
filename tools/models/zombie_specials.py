@@ -1,7 +1,7 @@
 """The special zombies: the same jointed body as mz_zombie (the same bones, so every one of its animations plays on them),
 each with its own look, extra parts and a few animations of its own. zombie_body.py builds them (--specials).
 
-  screamer  gaunt, pale and half naked, ribs and spine showing, a swollen green throat sac and long black claws.
+  screamer  gaunt, pale and half bare, ribs and spine showing, a swollen green throat sac and long black claws.
             Its own: scream (rears back, arms out, the sac swelling; alerts the zombies round it) and spit (a glob of
             bile at a player within 5 blocks). Never sprints.
   giant     a big scarred brute (drawn 1.2x by both renderers: the mod scales it, BetterModel's tracker does), bulked out:
@@ -638,7 +638,7 @@ def smash_fn(s):
 
 
 # ------------------------------------------------------------------------------------------------- the denizen
-# It crawls with its legs on: the arms scramble as the crawler's do (zombie_anims.crawl_fn), the body rides a little
+# It crawls with its legs on: the arms scramble as the crawler's do (zombie_anims.crawl_fn), the body bounces a little
 # higher, and the legs, splayed out like a frog's with the feet up, kick back in turn with the opposite arm.
 DENIZEN_CRAWLS = {
     # name: (loop seconds, arm kind, intensity): crawl_* when it creeps, crawl_fast_* (most of the time) when it runs
@@ -657,7 +657,7 @@ DENIZEN_CRAWLS = {
     # leaping along: both arms flung forward at once, legs tucked
     'crawl_fast_5': (0.46, 'lunge', 2.1, 26.0),
 }
-DEN_LIFT = 2.2  # how much higher the body rides than a legless crawler's (pixels)
+DEN_LIFT = 2.2  # how much higher the body bounces than a legless crawler's (pixels)
 
 
 def _den_legs(p, w, power, splay=34.0):

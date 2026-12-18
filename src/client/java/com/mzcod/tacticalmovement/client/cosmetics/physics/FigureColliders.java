@@ -90,7 +90,7 @@ public final class FigureColliders {
 			return;
 		}
 		// Seat (back, +z) first, then bust (front, -z): at most two spheres each, four total. bump() picks the
-		// face's own offsets internally, so all six ride along everywhere.
+		// face's own offsets internally, so all six bounce along everywhere.
 		addFace(col, torso16, scale, FigureShape.Face.BACK, b, h, bustDx, bustDy, bustLift, seatDx, seatDy, seatLift);
 		addFace(col, torso16, scale, FigureShape.Face.FRONT, b, h, bustDx, bustDy, bustLift, seatDx, seatDy, seatLift);
 	}
@@ -195,6 +195,20 @@ public final class FigureColliders {
 	}
 
 	/** One lobe sphere: centre on the peak, DEPTH inside the face plane, radius peak + DEPTH, transformed to world. */
+	/** A sphere on the upper thigh's back where the seat is carried down (FigureSurface.seatOnLeg): same world-space
+	 * placement as the face spheres, peak = the seat height at that thigh row, so a cloak cannot cross it. */
+	public static void addThigh(ClothColliders col, float[] m, float lx, float ly, float cz, float peak) {
+		if (m == null || col == null || !(peak > 0.0f)) {
+			return;
+		}
+		float scale = Math.max(len(m, 0), Math.max(len(m, 4), len(m, 8)));
+		if (!(scale > 1.0e-6f)) {
+			return;
+		}
+		col.addSphere(m[12] + m[0] * lx + m[4] * ly + m[8] * cz, m[13] + m[1] * lx + m[5] * ly + m[9] * cz,
+			m[14] + m[2] * lx + m[6] * ly + m[10] * cz, (peak + DEPTH) * scale);
+	}
+
 	private static void addSphere(ClothColliders col, float[] m, float scale, FigureShape.Face face, float lx,
 			float ly, float peak) {
 		float cz = face == FigureShape.Face.BACK ? 2.0f - DEPTH : -2.0f + DEPTH;

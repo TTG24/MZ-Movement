@@ -196,7 +196,7 @@ public final class DevCommands {
 			burstIndex = 0;
 			wait = 0;
 		} else if (line.startsWith("#skin ")) {
-			// "#skin <name>": the mod's textures/entity/<name>.png as the local player's slim skin (dev: nude test skins);
+			// "#skin <name>": the mod's textures/entity/<name>.png as the local player's slim skin (dev: test skins such as ref);
 			// "#skin off" back to the real one
 			com.mzcod.tacticalmovement.client.debug.DevSkins.set(line.substring(6).trim());
 		} else if (line.startsWith("#set ")) {

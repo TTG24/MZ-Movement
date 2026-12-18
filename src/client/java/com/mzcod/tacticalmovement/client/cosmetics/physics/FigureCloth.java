@@ -11,7 +11,7 @@ package com.mzcod.tacticalmovement.client.cosmetics.physics;
  * rest normal is never negative), so the shirt (0.75 px out) stays outside the pants' layer (0.5) and both stay outside the
  * skin's layers (0 and 0.25), whatever the cloth does. The cloth may not widen the part sideways either (the arms hang
  * against the torso's sides and the thighs against each other), nor slide far along the part (a hem dropping below the torso
- * would meet a striding thigh, a cuff riding up would bare the skin).
+ * would meet a striding thigh, a cuff bouncing up would bare the skin).
  *
  * <p>The displacement drawn is the one the cloth had after the previous frame's step (applied to this frame's rest points):
  * the rest points are only known while the layer is drawn. One frame of lag in the cloth's own sway does not show; the
@@ -26,8 +26,11 @@ public final class FigureCloth {
 	private static final float NODE_PX = 1.5F;
 	/** How far (pixels) the cloth may push a part out sideways, and slide along it. */
 	private static final float SIDE_PX = 0.15F, SLIDE_PX = 0.35F;
-	/** A shirt's torso is tight over the bust: its looseness eases in between these rows (pixels down). */
-	private static final float SHIRT_LOOSE_FROM = 6F, SHIRT_LOOSE_TO = 9F;
+	/** A shirt's torso is tight over the bust: its looseness eases in between these rows (pixels down). The bust's real
+	 * span (FigureSurface): rows ~1.4 to ~8.6, its apex (the sagging lobes' fullest point) at ~4.55 -- tight from the
+	 * shoulders through the apex (the shirt rests on the bust at its fullest), easing loose across the bust's underside
+	 * and hanging free below it. */
+	private static final float SHIRT_LOOSE_FROM = 4.55F, SHIRT_LOOSE_TO = 8.6F;
 	/** A pants leg is glued at its top (the seam onto the pants' torso layer, the seat) and eases loose over these rows. */
 	private static final float LEG_GLUED_TO = 1F, LEG_LOOSE_TO = 4F;
 	/** Pant legs: sway relative to the leg dies three times as fast as other cloth's, and they hang closer (as the box path's). */

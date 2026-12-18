@@ -20,8 +20,6 @@ public final class FigureSurface {
 	// kept full -- a bust that hangs rather than one that stands to attention.
 	static final float BUST_CX = 1.8F, BUST_CY = 5.0F, BUST_AX = 2.7F, BUST_AY_UP = 3.6F, BUST_AY_DOWN = 2.9F, BUST_HEIGHT = 3.1F,
 		BUST_SAG = 0.45F;
-	/** The nipple discs' geometry: a small raised dome at each lobe's apex (the painted areola pixels stay under it). */
-	static final float NIP_H = 0.22F, NIP_R = 0.55F;
 	// The back pair: low, fullest just above where the legs join (row 12), running on down over the top of the thighs (the legs'
 	// meshes carry it on: seatOnLeg) to about 2.5 pixels down them. The two lobes join with the 3-norm (deeper than the front's
 	// 6-norm) and a bell dip down the middle: a cleft rather than one mound.
@@ -36,25 +34,9 @@ public final class FigureSurface {
 	static final float LIFT_MIN = 0.7F, LIFT_MAX = 1.3F, OFFSET_LIMIT = 6F;
 
 	/** The front's height at s (pixels round the torso from the front's centre, + toward the wearer's left) and row: the pair
-	 * of sagging lobes with a small raised nipple disc at each one's apex. */
+	 * of softly sagging lobes. */
 	public static float bust(float s, float row, float size, float dx, float dy, float lift) {
-		float sz = clampSize(size);
-		float h = pair(s, row, size, dx, dy, lift, BUST_CX, BUST_CY, BUST_AX, BUST_AY_UP, BUST_AY_DOWN, BUST_HEIGHT, BUST_SAG, 6);
-		if (sz == 0 || !Float.isFinite(s) || !Float.isFinite(row)) {
-			return h;
-		}
-		// the nipple discs ride the bounce's offsets with their lobes
-		float ox = clampOffset(dx), oy = clampOffset(dy), nip = 0;
-		float apex = BUST_CY - BUST_SAG;
-		for (int side = -1; side <= 1; side += 2) {
-			float ds = s - ox - side * BUST_CX, dr = row - oy - apex;
-			float r = (float) Math.sqrt(ds * ds + dr * dr) / NIP_R;
-			if (r < 1) {
-				float k = 1 - r * r;
-				nip = Math.max(nip, sz * NIP_H * k * k);
-			}
-		}
-		return h + nip;
+		return pair(s, row, size, dx, dy, lift, BUST_CX, BUST_CY, BUST_AX, BUST_AY_UP, BUST_AY_DOWN, BUST_HEIGHT, BUST_SAG, 6);
 	}
 
 	/** The back's height at s (pixels round the torso from the back's centre, + toward the wearer's right) and row: the pair
@@ -144,9 +126,9 @@ public final class FigureSurface {
 		return k * k;
 	}
 
-	/** The tallest either pair stands at size 1 (with the bounce's largest lift): the bust's lobe plus its nipple disc. */
+	/** The tallest either pair stands at size 1 (with the bounce's largest lift). */
 	public static float maxHeight() {
-		return Math.max(BUST_HEIGHT + NIP_H, SEAT_HEIGHT) * LIFT_MAX;
+		return Math.max(BUST_HEIGHT, SEAT_HEIGHT) * LIFT_MAX;
 	}
 
 	private static float pair(float s, float row, float size, float dx, float dy, float lift, float cx, float cy, float ax, float ayUp,
@@ -200,18 +182,206 @@ public final class FigureSurface {
 		return (float) Math.pow(a3 + b3, 1.0 / 3);
 	}
 
-	// ------------------------------------------------------------------ the crotch web
+	// ------------------------------------------------------------------ the outer layers' fitted silhouette
 
-	// No 3D vulva on main: the crotch is a flat continuation of the torso's front (the painted vulva band on the skin
-	// carries the look -- tools/models/nude_skins.py paints it on the torso front's bottom rows, the bottom cap and the
-	// inner thighs). The web (BodyRig.crotchWeb) bridges the torso's bottom rim onto the thighs' front-top edges at
-	// height 0, so the skin runs on from the torso over the crotch onto the inner thighs with no labia domes.
+	/** How much of the figure's own push an outer layer's shell keeps: a jacket holds 80% of the bust's and 85% of the
+	 * seat's, the rest softened into the garment's own domes below -- so a jacket reads as bulk over the figure instead of
+	 * a second skin, and the pants' seat runs on over the thighs a touch softer than the skin's. */
+	public static final float FIT_BUST = 1.0F, FIT_SEAT = 1.0F;
+	/** The garment's own domes over each pair: the pair's centres, but wider, sag-free (their apexes level with the
+	 * centres' rows -- the fabric does not hang the way the skin does), no cleft: fabric over a bust is
+	 * one smoother mass. Heights at size 1. */
+	static final float FIT_BUST_AX = 3.3F, FIT_BUST_AY_UP = 4.1F, FIT_BUST_AY_DOWN = 3.5F, FIT_BUST_HEIGHT = 0.06F,
+		FIT_BUST_CY = 4.9F;
+	static final float FIT_SEAT_AX = 3.1F, FIT_SEAT_AY_UP = 4.2F, FIT_SEAT_AY_DOWN = 3.9F, FIT_SEAT_HEIGHT = 0.06F,
+		FIT_SEAT_CY = 11.2F;
+	/** The sleeves' own slight bulk over the upper arm (a sleeve is never quite skin-tight): one soft dome, front and
+	 * back alike. */
+	static final float FIT_ARM_HEIGHT = 0.06F, FIT_ARM_AX = 2.2F, FIT_ARM_AY_UP = 3.4F, FIT_ARM_AY_DOWN = 3.8F, FIT_ARM_CY = 4.2F;
+	/** The groin carry: the jacket's and the pants' shell stands a little proud over the groin web's top (the web is
+	 * flat; a shell drawn straight over it would slice it), easing from row ~9 down past the torso's bottom. */
+	static final float FIT_GROIN_HEIGHT = 0.06F, FIT_GROIN_AX = 2.8F, FIT_GROIN_AY_UP = 2.6F, FIT_GROIN_AY_DOWN = 3.2F,
+		FIT_GROIN_CY = 11.6F;
 
-	/** The crotch web's surface (BodyRig.crotchWeb) under the torso's bottom front edge: a plain continuation of the
-	 * torso's front (which is flat below the bust here) carried on down past row TORSO_ROWS, height 0 -- the painted
-	 * vulva band is the only vulva. (t = pixels below the torso's bottom row, kept in the signature for BodyRig.) */
-	public static float vulvaWeb(float s, float row, float t) {
-		return 0;
+	/** Where a fitted heights gets the figure's current bust and seat sizes: its own domes scale with them, so the fit
+	 * follows the figure's resize and bounce without being rebuilt. */
+	public interface Sizes {
+		float bust();
+
+		float hips();
+	}
+
+	/** The outer layers' heights for the torso: the figure's own push scaled by FIT_BUST / FIT_SEAT, plus the garment's
+	 * own smoothed domes over each pair and the groin carry (torso: the bust on the front, the seat on the back). */
+	public static PartMesh.Heights fitHeights(PartMesh.Heights shape, Sizes sizes, boolean torso) {
+		return new Fitted(shape, sizes, torso, false, false, false);
+	}
+
+	/** The same for one leg's heights (the pants' leg layer): the seat's fit carried on down the thigh exactly as
+	 * seatOnLeg carries it, the garment's seat dome over it, the groin carry on the inner front top; nothing else on
+	 * the leg's front. right: which leg (the seat's s maps +-LEG_OFFSET along the torso's). */
+	public static PartMesh.Heights fitLegHeights(PartMesh.Heights shape, Sizes sizes, boolean right) {
+		return new Fitted(shape, sizes, false, right, true, false);
+	}
+
+	/** The same for the left leg's heights reflected (legLMirrored: the right-leg mesh drawn mirrored), so a mirrored
+	 * pants leg wears the same fit: the seat's dome maps as the reflection of the left leg's (s -> -s). */
+	public static PartMesh.Heights fitLegHeightsMirrored(PartMesh.Heights shape, Sizes sizes) {
+		return new Fitted(shape, sizes, false, false, true, false, true);
+	}
+
+	/** The same for one arm's heights (the sleeve layer): the arm's own push kept as it is (the male body's biceps and
+	 * triceps), plus the sleeve's slight bulk. */
+	public static PartMesh.Heights fitArmHeights(PartMesh.Heights shape) {
+		return new Fitted(shape, null, false, false, false, true);
+	}
+
+	/** One fitted layer's heights: the wrapped shape's push scaled (FIT_BUST / FIT_SEAT, or kept whole on an arm), plus
+	 * the garment's own domes -- the bust's and the seat's on the torso, the seat's carried on down one leg (as
+	 * seatOnLeg), the sleeve's on an arm, the groin carry on the torso's front. The bounce carries the domes with the
+	 * skin (the shape's shift), so a bouncing bust takes its fabric with it. Pure delegation: no allocation per call. */
+	private static final class Fitted implements PartMesh.Heights {
+		private final PartMesh.Heights shape;
+		private final Sizes sizes;
+		private final boolean torso, leg, arm, mirrored;
+		private final boolean right;
+		private final float[] shiftOut = new float[2];
+
+		Fitted(PartMesh.Heights shape, Sizes sizes, boolean torso, boolean right, boolean leg, boolean arm) {
+			this(shape, sizes, torso, right, leg, arm, false);
+		}
+
+		Fitted(PartMesh.Heights shape, Sizes sizes, boolean torso, boolean right, boolean leg, boolean arm, boolean mirrored) {
+			this.shape = shape;
+			this.sizes = sizes;
+			this.torso = torso;
+			this.right = right;
+			this.leg = leg;
+			this.arm = arm;
+			this.mirrored = mirrored;
+		}
+
+		private float size(boolean bustSide) {
+			if (sizes == null) {
+				return 0;
+			}
+			float s = bustSide ? sizes.bust() : sizes.hips();
+			return clampSize(s);
+		}
+
+		/** The garment dome's sample point at s, row: the seat's on a leg maps as seatOnLeg does (and as its reflection
+		 * on the mirrored left leg), the bust's and the sleeve's are the torso's and the arm's own. */
+		private void domeAt(float s, float row, boolean front, float[] out) {
+			if (leg) {
+				// the leg's own arc to the torso's: the seat's back maps +-LEG_OFFSET as seatOnLeg; the mirrored left leg
+				// (the right-leg mesh drawn reflected) maps as the reflection of the left leg's
+				float ts = mirrored ? -s - LEG_OFFSET : (right ? s + LEG_OFFSET : s - LEG_OFFSET);
+				float gate = mirrored || right ? -LEG_OFFSET - 1e-3F : LEG_OFFSET + 1e-3F;
+				if (mirrored || right ? s < gate : s > gate) {
+					out[0] = 0;
+					out[1] = 0;
+					return;
+				}
+				out[0] = ts;
+				out[1] = TORSO_ROWS + row;
+				return;
+			}
+			out[0] = s;
+			out[1] = row;
+		}
+
+		@Override
+		public float front(float s, float row) {
+			float h = shape == null ? 0 : shape.front(s, row);
+			if (arm) {
+				return h + fitArmDome(s, row);
+			}
+			float sz = size(true);
+			float dome = sz * FIT_BUST_HEIGHT * fitBustDome(s, row);
+			if (torso) {
+				dome += FIT_GROIN_HEIGHT * fitGroinDome(s, row);
+			}
+			if (dome > 0 && shape != null && shape.shifts()) {
+				// the bounce carries the dome with the skin over it
+				shape.shift(s, row, true, shiftOut);
+				dome = sz * FIT_BUST_HEIGHT * fitBustDome(s - shiftOut[0], row - shiftOut[1])
+					+ (torso ? FIT_GROIN_HEIGHT * fitGroinDome(s - shiftOut[0], row - shiftOut[1]) : 0);
+			}
+			return h * (torso ? FIT_BUST : 1) + dome;
+		}
+
+		@Override
+		public float back(float s, float row) {
+			float h = shape == null ? 0 : shape.back(s, row);
+			if (arm) {
+				return h + fitArmDome(s, row);
+			}
+			float sz = size(false);
+			float[] at = new float[2];
+			domeAt(s, row, false, at);
+			float dome = sz * FIT_SEAT_HEIGHT * fitSeatDome(at[0], at[1]);
+			if (dome > 0 && shape != null && shape.shifts()) {
+				shape.shift(s, row, false, shiftOut);
+				domeAt(s - shiftOut[0], row - shiftOut[1], false, at);
+				dome = sz * FIT_SEAT_HEIGHT * fitSeatDome(at[0], at[1]);
+			}
+			return h * (torso || leg ? FIT_SEAT : 1) + dome;
+		}
+
+		@Override
+		public boolean shifts() {
+			return shape != null && shape.shifts();
+		}
+
+		@Override
+		public void shift(float s, float row, boolean front, float[] out) {
+			if (shape == null) {
+				out[0] = 0;
+				out[1] = 0;
+				return;
+			}
+			shape.shift(s, row, front, out);
+		}
+
+		@Override
+		public int version() {
+			return shape == null ? 0 : shape.version();
+		}
+
+		@Override
+		public boolean creases() {
+			return shape != null && shape.creases();
+		}
+
+		@Override
+		public float crease(float s, float row, boolean front) {
+			return shape == null ? 0 : shape.crease(s, row, front);
+		}
+	}
+
+	/** The garment's bust dome: the pair's lobes, wider and sag-free (their apexes at FIT_BUST_CY). */
+	private static float fitBustDome(float s, float row) {
+		float a = lobe(s - BUST_CX, row - FIT_BUST_CY, FIT_BUST_AX, FIT_BUST_AY_UP, FIT_BUST_AY_DOWN, FIT_BUST_HEIGHT, 0);
+		float b = lobe(s + BUST_CX, row - FIT_BUST_CY, FIT_BUST_AX, FIT_BUST_AY_UP, FIT_BUST_AY_DOWN, FIT_BUST_HEIGHT, 0);
+		return smax6(a, b);
+	}
+
+	/** The garment's seat dome: the pair's lobes joined by the 3-norm as the skin's, but wider, higher-set and without
+	 * the cleft's dip. */
+	private static float fitSeatDome(float s, float row) {
+		float a = lobe(s - SEAT_CX, row - FIT_SEAT_CY, FIT_SEAT_AX, FIT_SEAT_AY_UP, FIT_SEAT_AY_DOWN, FIT_SEAT_HEIGHT, 0);
+		float b = lobe(s + SEAT_CX, row - FIT_SEAT_CY, FIT_SEAT_AX, FIT_SEAT_AY_UP, FIT_SEAT_AY_DOWN, FIT_SEAT_HEIGHT, 0);
+		return smax3(a, b);
+	}
+
+	/** The sleeve's bulk: one soft dome over the upper arm, front and back alike. */
+	private static float fitArmDome(float s, float row) {
+		return lobe(s, row - FIT_ARM_CY, FIT_ARM_AX, FIT_ARM_AY_UP, FIT_ARM_AY_DOWN, FIT_ARM_HEIGHT, 0);
+	}
+
+	/** The groin carry: the shell's slight bulge over the groin web's top, down the torso front's middle. */
+	private static float fitGroinDome(float s, float row) {
+		return lobe(s, row - FIT_GROIN_CY, FIT_GROIN_AX, FIT_GROIN_AY_UP, FIT_GROIN_AY_DOWN, FIT_GROIN_HEIGHT, 0);
 	}
 
 	// ------------------------------------------------------------------ the creases (the soft shading term)

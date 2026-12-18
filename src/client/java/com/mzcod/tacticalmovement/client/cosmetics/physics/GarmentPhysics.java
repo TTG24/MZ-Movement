@@ -36,7 +36,7 @@ public final class GarmentPhysics {
 	private static final float PANTS_UNDER_SHIRT_INFLATE = 0.1F;
 	/** Pant legs: sway relative to the leg dies three times as fast as other cloth's (SkinCloth.relativeDamping 10). */
 	private static final float LEG_RELATIVE_DAMPING = 30F;
-	/** Pant legs may hang this share of their usual distance from the leg, so a cuff cannot ride up off it. */
+	/** Pant legs may hang this share of their usual distance from the leg, so a cuff cannot bounce up off it. */
 	private static final float LEG_FIT = 0.7F;
 	/** Not drawn for longer than this: the garment snaps onto the body instead of stepping from where it was left. */
 	private static final long GAP_NS = 250_000_000L;

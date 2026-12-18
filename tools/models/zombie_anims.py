@@ -56,7 +56,7 @@ STYLE_1 = {
     'twist': (0.10, 0.12),                 # hip twist: walk, sprint
     'idle_arms': (-0.30, -0.18),           # right, left (vanilla x: - = raised forward)
     'walk_arms': ((-1.40, 0.28), (-1.10, -0.34)),  # (base, swing * speed) right, left
-    'sprint_arms': (-0.35, 1.55),          # base, pump amplitude (opposite each other)
+    'sprint_arms': (-0.35, 1.55),          # base, thrust-stroke amplitude (opposite each other)
     'arm_out': ((0.10, -0.14), (0.05, -0.05), (0.30, -0.30)),  # arm z: idle, walk, sprint (right, left)
     'walk_arm_in': (-0.15, 0.18),
     'legs': ((1.0, 0.8), 1.35),            # walk (right, left: the left a shorter, dragging step), sprint
@@ -155,7 +155,7 @@ SPRINTS = {
     # Both arms clawing forward, reaching high, flailing
     'sprint_3': style(sprint_arms=(-1.65, 0.85), flail=0.35, lean=(0.22, 0.32, 0.50), head=(0.38, 0.18, -0.35),
                       jaw=(0.40, 0.12)),
-    # Lopsided gallop: one arm clawing forward the whole time, the other pumping; uneven strides
+    # Lopsided gallop: one arm clawing forward the whole time, the other thrust-stroking; uneven strides
     'sprint_4': style(sprint_arms=(-0.35, 1.55), limp_arm=None, legs=((1.0, 0.62), 1.15), knee=((0.28, 0.12), 0.60),
                       roll=(0.05, 0.13, 0.16), lean=(0.22, 0.32, 0.55), jaw=(0.30, 0.0), _claw='right'),
     # Berserk: arms windmilling wide, head thrown back, mouth wide open
@@ -180,7 +180,7 @@ SPRINTS = {
     'sprint_10': style(lean=(0.22, 0.32, 0.28), sprint_arms=(-2.80, 0.45), flail=0.65,
                        arm_out=((0.10, -0.14), (0.05, -0.05), (0.40, -0.40)), elbow=(0.05, 0.0), head=(0.38, 0.18, -0.15),
                        head_loll=0.30, sprint_stagger=0.10, roll=(0.05, 0.13, 0.10), jaw=(0.60, 0.12)),
-    # A leaning charge: shoulder first, turned side-on, one arm folded across its chest, the other pumping, long strides
+    # A leaning charge: shoulder first, turned side-on, one arm folded across its chest, the other thrust-stroking, long strides
     'sprint_11': style(lean=(0.22, 0.32, 0.78), body_yaw=0.50, tuck_arm='right', sprint_arms=(-0.20, 1.60),
                        head=(0.38, 0.18, -0.40), legs=((1.0, 0.62), 1.55), knee=((0.28, 0.12), 0.60),
                        roll=(0.05, 0.13, 0.04), jaw=(0.30, 0.0)),
@@ -281,7 +281,7 @@ def stand_pose(t, pos, spd, st=STYLE_1, swing=0.0):
     # The lean is shared between the lower back and the chest (a curved spine); together they turn as v1's torso did
     p['torso'] = {'rot': bb(lean * 0.6, twist * 0.5 + body_yaw * 0.6, roll * 0.6)}
     p['chest'] = {'rot': bb(lean * 0.4, twist * 0.5 + body_yaw * 0.4, roll * 0.4)}
-    # The head rides the leaning torso: its own pitch is what the rig gives the world (drop, minus half the lean) less
+    # The head bounces the leaning torso: its own pitch is what the rig gives the world (drop, minus half the lean) less
     # the lean the torso already gave it.
     p['hi_head'] = {'rot': bb(head_drop - 1.5 * lean, head_yaw, head_roll)}
     p['jaw'] = {'rot': bb(-jaw, 0, 0)}
@@ -1103,7 +1103,7 @@ def barrier_vault_fn(s):
         return {'root': about_hips(pitch), 'torso': {'rot': (torso, 0, 0)}, 'chest': {'rot': (chest, 0, 0)},
                 'hi_head': {'rot': (head, 0, 0)}, 'jaw': {'rot': (jaw, 0, 0)}}
 
-    # running in: leant right over, arms pumping back
+    # running in: leant right over, arms thrust-stroking back
     a = body(-18, -14, -6, 34)
     for side, sx in (('right', 1), ('left', -1)):
         hang_arm(a, side, sx, -40 if sx > 0 else 25, -10 if sx > 0 else 70, 12)

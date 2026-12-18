@@ -58,7 +58,7 @@ public final class GunFirstPerson {
 			case PISTOL, REVOLVER -> new Dirs(new Vector3f(0.3F, -0.85F, 0.35F), new Vector3f(0.4F, -0.9F, 0.15F));
 			// gun arm tucked down and back, other arm reaching forward from below
 			case SMG -> new Dirs(new Vector3f(0.35F, -0.9F, 0.2F), new Vector3f(0.3F, -0.95F, 0.0F));
-			case RIFLE, BOLT, PUMP, DOUBLE -> new Dirs(new Vector3f(0.4F, -0.9F, 0.15F), new Vector3f(0.25F, -0.95F, -0.05F));
+			case RIFLE, BOLT, THRUST, DOUBLE -> new Dirs(new Vector3f(0.4F, -0.9F, 0.15F), new Vector3f(0.25F, -0.95F, -0.05F));
 			case LMG -> new Dirs(new Vector3f(0.4F, -0.9F, 0.1F), new Vector3f(0.2F, -0.97F, 0.0F));
 		};
 	}
@@ -70,7 +70,7 @@ public final class GunFirstPerson {
 			// tucked in, the stock at the shoulder, held a little lower
 			case SMG -> new Hold(0.22F, -0.28F, -0.62F, 0.45F, 0.35F);
 			// shouldered: the grip close to the face, the other arm reaching far forward under the fore-end
-			case RIFLE, BOLT, PUMP, DOUBLE -> new Hold(0.24F, -0.26F, -0.56F, 0.55F, 0.25F);
+			case RIFLE, BOLT, THRUST, DOUBLE -> new Hold(0.24F, -0.26F, -0.56F, 0.55F, 0.25F);
 			// heavy, from the hip: lower and further out, the other arm under it
 			case LMG -> new Hold(0.3F, -0.38F, -0.6F, 0.5F, 0.45F);
 		};
@@ -140,7 +140,7 @@ public final class GunFirstPerson {
 		MAG.put("wunderwaffe", new float[] {0.270F, 0.169F});
 	}
 
-	/** The working parts (mzguns:<id>_moving: a bolt handle, a pump, a cylinder): centre from the grip (ahead, up, right). */
+	/** The working parts (mzguns:<id>_moving: a bolt handle, a thrust-stroke, a cylinder): centre from the grip (ahead, up, right). */
 	private static final java.util.Map<String, float[]> MOVING = new java.util.HashMap<>();
 
 	static {
@@ -423,7 +423,7 @@ public final class GunFirstPerson {
 		float z = switch (style) {
 			case PISTOL, REVOLVER -> -0.6F;
 			case SMG -> -0.5F;
-			case RIFLE, BOLT, PUMP, DOUBLE -> -0.48F;
+			case RIFLE, BOLT, THRUST, DOUBLE -> -0.48F;
 			case LMG -> -0.52F;
 		};
 		return new Vector3f(0, -sight - 0.035F, z - 0.25F * Math.max(0, sight - 0.2F));
@@ -632,7 +632,7 @@ public final class GunFirstPerson {
 		PlayerModel model = (PlayerModel) (Object) renderer.getModel();
 
 		// ---- the gun: its grip at the hold's place, moved by the animations (recoil back and up; sprinting low and in;
-		// a reload lowers it; working a bolt or pump nods it), pointed at the crosshair and tilted
+		// a reload lowers it; working a bolt or thrust-stroke nods it), pointed at the crosshair and tilted
 		// aiming (sneaking): the gun comes in to the middle, its sights on the crosshair; it kicks less there
 		heldGun = GunAnim.gunId(stack);
 		updateAim(mc, p, sprint);
@@ -678,7 +678,7 @@ public final class GunFirstPerson {
 		Vector3f rn = new Vector3f(fn).cross(un).normalize();
 		// ---- the magazine: where it sits in the gun, and whether it's out of it (in the other hand) right now
 		float[] magData = gunId == null ? null : MAG.get(gunId);
-		boolean magGun = magData != null && rs != GunAnim.Style.BOLT && rs != GunAnim.Style.PUMP
+		boolean magGun = magData != null && rs != GunAnim.Style.BOLT && rs != GunAnim.Style.THRUST
 			&& rs != GunAnim.Style.DOUBLE && rs != GunAnim.Style.REVOLVER;
 		Vector3f magSeat = null;
 		if (magGun) {
@@ -701,10 +701,10 @@ public final class GunFirstPerson {
 		float[] hinge = gunId == null || style != GunAnim.Style.DOUBLE ? null : HINGE.get(gunId);
 		float brk = Math.max(e, work);
 		boolean broken = hinge != null && brk > 0.001F;
-		// the working part: a bolt drawn back (between shots, all through a reload, or in an inspect), a pump racked between
+		// the working part: a bolt drawn back (between shots, all through a reload, or in an inspect), a thrust-stroke racked between
 		// shots (or part way in an inspect), a revolver's cylinder swung out to the left (a reload, an inspect)
 		boolean works = gunId != null && MOVING.containsKey(gunId)
-			&& (style == GunAnim.Style.BOLT || style == GunAnim.Style.PUMP || style == GunAnim.Style.REVOLVER);
+			&& (style == GunAnim.Style.BOLT || style == GunAnim.Style.THRUST || style == GunAnim.Style.REVOLVER);
 		Vector3f workOff = null;
 		if (works) {
 			workOff = switch (style) {
@@ -715,7 +715,7 @@ public final class GunFirstPerson {
 					// up and back: the handle lifted, then drawn back
 					yield new Vector3f(fn).mul(-0.14F * Math.max(0, open - 0.2F) / 0.8F).add(new Vector3f(un).mul(0.025F * Math.min(1, open * 4)));
 				}
-				case PUMP -> new Vector3f(fn).mul(-0.14F * Math.max(c, work));
+				case THRUST -> new Vector3f(fn).mul(-0.14F * Math.max(c, work));
 				default -> new Vector3f(rn).mul(-side * 0.075F * Math.max(e, work)).add(new Vector3f(un).mul(-0.02F * Math.max(e, work)));
 			};
 			if (workOff.lengthSquared() < 1.0E-8F || magOut || magCheck != null) {
@@ -780,8 +780,8 @@ public final class GunFirstPerson {
 		float workHand = p < 0 ? look[GunInspect.WORK_HAND] : 0;
 		if (workHand > 0) {
 			float[] mv = gunId == null ? null : MOVING.get(gunId);
-			if (style == GunAnim.Style.PUMP) {
-				otherWant.add(new Vector3f(fn).mul(-0.12F * work)); // (the hand is on the pump: drawn back with it)
+			if (style == GunAnim.Style.THRUST) {
+				otherWant.add(new Vector3f(fn).mul(-0.12F * work)); // (the hand is on the thrust-stroke: drawn back with it)
 			} else if (style == GunAnim.Style.DOUBLE && swing != null) {
 				otherWant.sub(pin);
 				swing.transform(otherWant);

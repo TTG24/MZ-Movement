@@ -22,7 +22,7 @@ import java.util.Map;
  * (the elbow or knee bends to get the hand or foot exactly there), drawn with the player's skin on limbs that bend smoothly
  * at the joint instead of being one stiff box each.
  *
- * <p>The body rides on an ordinary entity (a {@code CutsceneClone}, for the skin, light and culling); its normal model is
+ * <p>The body bounces on an ordinary entity (a {@code CutsceneClone}, for the skin, light and culling); its normal model is
  * swapped for this one (see {@code BodyRigRenderMixin}).
  */
 public final class BodyRig {
@@ -453,7 +453,7 @@ public final class BodyRig {
 	 */
 	public static PartMesh.Heights meshShape;
 	/** How far out (pixels) each layer of the torso mesh is drawn: the skin's outer layer, pants, a shirt. */
-	public static final float JACKET_OFFSET = 0.25F, PANTS_OFFSET = 0.5F, SHIRT_OFFSET = 0.75F;
+	public static final float JACKET_OFFSET = 0.06F, PANTS_OFFSET = 0.06F, SHIRT_OFFSET = 0.12F;
 	/**
 	 * A part's meshes and what each was last built from: rebuilt only when the human flag or the heights' version change (the
 	 * figure's bounce bumps the version while it moves), so a frame's several layers share one build. A part with heights
@@ -532,6 +532,12 @@ public final class BodyRig {
 		return m;
 	}
 
+	/** The torso's bottom cap takes the painted seat below its front face (PartMesh.bottomOnFront); no other part's. */
+	private static PartMesh seatCap(PartMesh m) {
+		m.bottomOnFront = true;
+		return m;
+	}
+
 	/** The torso (its bottom row a seam onto the legs' tops), the head, each arm (its corners against the torso sharp at the
 	 * shoulder) and each leg (on the torso's 0.25 grid, so its top ring lands point for point on the torso's bottom ring). */
 	/**
@@ -550,7 +556,7 @@ public final class BodyRig {
 		return new Slot[] {make.apply(HIGH), make.apply(MEDIUM), make.apply(LOW)};
 	}
 
-	private static final Slot[] TORSO = levels(l -> new Slot(() -> sealed(new PartMesh(8, 4, 12, BODY_STEP[l], BODY_ROWS[l]), false, true), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(false),
+	private static final Slot[] TORSO = levels(l -> new Slot(() -> seatCap(sealed(new PartMesh(8, 4, 12, BODY_STEP[l], BODY_ROWS[l]), false, true)), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(false),
 		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.torso(true), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.Male::torso));
 	private static final Slot[] HEAD = levels(l -> new Slot(() -> new PartMesh(8, 8, 8, LIMB_STEP[l]), com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(false),
 		com.mzcod.tacticalmovement.client.cosmetics.physics.BodyProfile.head(true)));
@@ -585,12 +591,61 @@ public final class BodyRig {
 	/**
 	 * One layer of the torso mesh (offset pixels out), mapped onto the posed torso's sections (SectionMapper: smooth through a
 	 * bend or a lean). v0: the texture's torso origin row (16; the skin's outer layer 32). bottomCap: the torso's underside
-	 * (under the joined legs only a safety net: their tops cover it).
+	 * (under the joined legs only a safety net: their tops cover it). heights: the mesh to build the layer from (null: the
+	 * figure's own, the skin's; the outer layers pass the fitted variant, FigureSurface.fitHeights).
 	 */
 	private static void meshTorso(Out o, Joints j, float offset, boolean bottomCap, float v0) {
-		PartMesh torso = TORSO[detail].get(meshShape);
-		hipSeam(torso, hipSeamMirrorLeft);
+		meshTorso(o, j, offset, bottomCap, v0, meshShape);
+	}
+
+	private static void meshTorso(Out o, Joints j, float offset, boolean bottomCap, float v0, PartMesh.Heights heights) {
+		PartMesh torso = TORSO[detail].get(heights);
+		if (heights == meshShape) {
+			hipSeam(torso, hipSeamMirrorLeft);
+		} else {
+			// a fitted layer's bottom ring is pushed by the garment's own heights: its seam averages with the fitted legs'
+			// tops, not the skin's
+			hipSeamFit(torso, hipSeamMirrorLeft);
+		}
 		emitMapped(o, torso(j), torso, offset, true, bottomCap, 16, v0, 8, false);
+	}
+
+	// ---- the outer layers' fitted heights ----
+	/**
+	 * The outer layers' fitted heights for the torso, the legs and the arm being drawn this frame: the figure's own push
+	 * scaled by FigureSurface.FIT_BUST / FIT_SEAT plus the garment's own smoothed domes (FigureSurface.fitHeights and
+	 * friends), so a jacket reads as bulk over the bust and the pants' seat runs on over the thighs a touch softer than
+	 * the skin's, instead of every layer being the same mesh pushed out a fixed amount. One set per figure shape: rebuilt
+	 * only when the shape changes (the Slots cache one mesh per variant, and the fit reads the figure's sizes live, so
+	 * the bounce and a resize need no rebuild here).
+	 */
+	private static PartMesh.Heights fitTorso, fitLegR, fitLegL, fitLegLMirrored, fitArm;
+	private static PartMesh.Heights fitSrc, fitArmSrc;
+
+	private static void ensureFit() {
+		if (meshShape == null) {
+			fitTorso = null;
+			fitLegR = null;
+			fitLegL = null;
+			fitLegLMirrored = null;
+			fitSrc = null;
+			return;
+		}
+		if (fitSrc != meshShape) {
+			fitSrc = meshShape;
+			com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.Sizes sizes = meshShape
+				instanceof com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape f ? f : null;
+			fitTorso = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.fitHeights(meshShape, sizes, true);
+			fitLegR = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.fitLegHeights(legShape(true), sizes, true);
+			fitLegL = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.fitLegHeights(legShape(false), sizes, false);
+			fitLegLMirrored = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.fitLegHeightsMirrored(
+					legShapeMirrored(), sizes);
+		}
+		PartMesh.Heights arm = maleArm();
+		if (fitArmSrc != arm) {
+			fitArmSrc = arm;
+			fitArm = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.fitArmHeights(arm);
+		}
 	}
 
 	/** Whether this draw's left leg is a mirrored right-leg mesh (old skins and the armour layout), so the hip seam maps
@@ -606,13 +661,32 @@ public final class BodyRig {
 			com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET * hipWidth(), leftMirrored);
 	}
 
+	/** The same for a fitted layer: the torso's and both legs' meshes built from the figure's fitted heights. */
+	private static void hipSeamFit(PartMesh torsoMesh, boolean leftMirrored) {
+		PartMesh legR = (LEG_R)[detail].get(fitLegR);
+		PartMesh legL = leftMirrored ? (LEG_LM)[detail].get(fitLegLMirrored) : (LEG_L)[detail].get(fitLegL);
+		HipSeam.apply(torsoMesh, legR, legL,
+			com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET * hipWidth(), leftMirrored);
+	}
+
 	/** One layer of a leg's mesh: the figure's legs carry the seat on down from the torso. mirror: the right leg's texture
-	 * and mesh mirrored onto the left leg (the armour layout and old skins paint one leg for both). */
+	 * and mesh mirrored onto the left leg (the armour layout and old skins paint one leg for both). heights: the layer's
+	 * mesh's heights (null: the figure's own, the skin's; the pants' legs pass the fitted variant). */
 	private static void meshLeg(Out o, Joints j, boolean right, float offset, boolean capTop, float u0, float v0, boolean mirror) {
+		meshLeg(o, j, right, offset, capTop, u0, v0, mirror, null);
+	}
+
+	private static void meshLeg(Out o, Joints j, boolean right, float offset, boolean capTop, float u0, float v0, boolean mirror,
+		PartMesh.Heights heights) {
 		// a mirrored leg (the left one wearing the right one's texture) is LEG_LM drawn mirrored: the left leg's own shape
-		PartMesh mesh = mirror ? (right ? LEG_L : LEG_LM)[detail].get(right ? legShape(false) : legShapeMirrored())
-			: (right ? LEG_R : LEG_L)[detail].get(legShape(right));
-		hipSeam(TORSO[detail].get(meshShape), mirror && !right);
+		PartMesh mesh = mirror ? (right ? LEG_L : LEG_LM)[detail].get(heights != null ? heights
+			: (right ? legShape(false) : legShapeMirrored())) : (right ? LEG_R : LEG_L)[detail].get(heights != null ? heights : legShape(right));
+		// the seam shades against the torso layer this leg's pants hang from: the fitted torso with the fitted legs
+		if (heights == null) {
+			hipSeam(TORSO[detail].get(meshShape), mirror && !right);
+		} else {
+			hipSeamFit(TORSO[detail].get(fitTorso), mirror && !right);
+		}
 		if (!joinLimbs || j.pR == null) {
 			emitMapped(o, legSections(j, right), mesh, offset, capTop, true, u0, v0, 4, mirror);
 			return;
@@ -676,218 +750,23 @@ public final class BodyRig {
 	}
 	private static final float[] BODY_FRAME = new float[12];
 
-	// ---- the crotch web ----
-	/** How far down (pixels below the torso's bottom row) the web bridges onto the thighs, how far its rim side drops
-	 * per pixel of that bridge (the rest of the drop is the lerp onto the thighs' own front-top edges), and how far
-	 * its top edge stands proud of the torso's bottom rim (in front of the legs' top ring's front edge, so neither
-	 * pokes through the stitch). */
-	private static final float WEB_BRIDGE = 2.5F, WEB_HANG = 0.55F, WEB_TUCK = 0.3F;
-	/** How far up the torso's front the web's top row overlaps it (pixels above the bottom rim), so the stitch hides
-	 * under the torso and the vulva's paint runs on over the web instead of breaking at the rim. */
-	private static final float WEB_UP = 0.8F;
-	/** The web's grid: across the torso's bottom front edge (its ring's front points) and down the bridge. */
-	private static final int WEB_COLS = 33, WEB_ROWS = 8;
-	private static final float[] WEB_POS = new float[WEB_COLS * WEB_ROWS * 3], WEB_NOR = new float[WEB_COLS * WEB_ROWS * 3];
-	private static final float[] WEB_EDGE = new float[6], WEB_TH = new float[6], WEB_TH2 = new float[6], WEB_CX = new float[WEB_COLS];
-	/** One thigh's hip blend for the web, set up exactly as meshLeg sets the drawn leg's (the pelvis frame at its
-	 * socket, the thigh's own posed sections), so the web's lower rows meet the thigh's front-top edge where the leg
-	 * mesh's are. */
-	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend WEB_R = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend();
-	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend WEB_L = new com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend();
-
-	/**
-	 * The crotch web: a bridge of skin under the pelvis front where the torso's sealed flat bottom
-	 * used to show its rim against the thighs' tops with a gap behind it. Its top edge runs along the torso's bottom
-	 * front edge (the torso's flat front carried on down past row 12 -- no 3D vulva on main, the painted band is the
-	 * only vulva), its lower rows meet the thighs' front-top edges
-	 * through the same hip blend the legs are drawn with: from below and in front the
-	 * skin runs on from the torso over the crotch onto the inner thighs instead of breaking at the cap's rim. Emitted
-	 * after the legs, in the pelvis frame; the torso's flat bottom cap stays behind it as the underside's safety net.
-	 */
-	private static void crotchWeb(Out o, Joints j) {
-		if (meshShape == null || !joinLimbs || j.pR == null || j.hipR == null || j.hipL == null) {
-			return;
-		}
-		PartMesh torso = TORSO[detail].get(meshShape);
-		Section[] secs = torso(j);
-		MAPPER.set(sectionFloats(secs), secs.length);
-		int ring = torso.ringSize(), br = (torso.rows() - 1) * ring;
-		// the torso's front face is a third of the ring (w 8, d 4), its corners included: the web's columns are its
-		// bottom ring's front points, so the web's top edge lands on the torso's bottom rim point for point
-		int cols = ring / 3 + 1;
-		Vec3[] pf = pelvisFrame(j);
-		Vec3 pR = pf[0], pU = pf[1], pF = pf[2];
-		float off = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET * hipWidth();
-		webBlend(WEB_R, j, true, pf);
-		webBlend(WEB_L, j, false, pf);
-		float hw = 4F * hipWidth();
-		for (int c = 0; c < cols; c++) {
-			float mx = torso.x(br + c), mz = torso.z(br + c);
-			float hV0 = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.vulvaWeb(mx,
-				com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.TORSO_ROWS, 0F);
-			// the torso's own bottom front edge (its heights and corner rounding included), placed through the torso's
-			// sections: the web hangs from it
-			MAPPER.map(mx, com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.TORSO_ROWS, mz, torso.nx(br + c),
-					torso.ny(br + c), torso.nz(br + c), WEB_EDGE);
-			WEB_CX[c] = mx;
-			float ex = WEB_EDGE[0], ey = WEB_EDGE[1], ez = WEB_EDGE[2];
-			boolean right = mx >= 0F;
-			com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend lb = right ? WEB_R : WEB_L;
-			com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend other = right ? WEB_L : WEB_R;
-			float lx = right ? mx - off : mx + off;
-			// near the crotch's centre line the two thighs' inner edges meet: the web's lower rows take the other
-			// thigh's edge too there, so the bridge's bottom edge runs on smooth instead of stepping at the middle
-			float mix = Math.max(0F, 1F - Math.abs(mx) / 0.75F) * 0.5F;
-			for (int r = 0; r < WEB_ROWS; r++) {
-				float t = -WEB_UP + (WEB_BRIDGE + WEB_UP) * r / (WEB_ROWS - 1);
-				float w = smooth01(t / WEB_BRIDGE);
-				// the thigh side: the thigh's front-top edge at row t through the hip blend (the crotch web is flat here:
-				// no 3D vulva on main, the painted band is the only vulva)
-				float hV = com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.vulvaWeb(mx,
-					com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.TORSO_ROWS + t, t);
-				lb.map(lx, t, -2F, 0F, 0F, -1F, WEB_TH);
-				float hp = hV / 16F;
-				float tx = WEB_TH[0] + WEB_TH[3] * hp, ty = WEB_TH[1] + WEB_TH[4] * hp, tz = WEB_TH[2] + WEB_TH[5] * hp;
-				if (mix > 0F) {
-					other.map(right ? mx + off : mx - off, t, -2F, 0F, 0F, -1F, WEB_TH2);
-					float ox = WEB_TH2[0] + WEB_TH2[3] * hp, oy = WEB_TH2[1] + WEB_TH2[4] * hp, oz = WEB_TH2[2] + WEB_TH2[5] * hp;
-					tx += (ox - tx) * mix;
-					ty += (oy - ty) * mix;
-					tz += (oz - tz) * mix;
-				}
-				// the rim side: the torso's bottom edge carried on down the bridge, standing a touch proud of it over and
-				// above the ones the mesh already carries
-				float dF = (hV - hV0) / 16F + WEB_TUCK / 16F, hang = -t * WEB_HANG / 16F;				float rx = (float) (ex + pF.x * dF + pU.x * hang), ry = (float) (ey + pF.y * dF + pU.y * hang),
-						rz = (float) (ez + pF.z * dF + pU.z * hang);
-				int i = (r * cols + c) * 3;
-				WEB_POS[i] = rx + (tx - rx) * w;
-				WEB_POS[i + 1] = ry + (ty - ry) * w;
-				WEB_POS[i + 2] = rz + (tz - rz) * w;
-			}
-		}
-		// normals: central differences round the grid, oriented down and forward (away from the body), the top rows
-		// leaned further down so the shading runs on from the torso's bottom (whose rim HipSeam has averaged with the
-		// legs' tops) instead of breaking at the stitch
-		for (int r = 0; r < WEB_ROWS; r++) {
-			// leaned down only below the rim (above it the web lies on the torso's front, whose own normal stands)
-			float tr = -WEB_UP + (WEB_BRIDGE + WEB_UP) * r / (WEB_ROWS - 1);
-			float lean = 0.9F * smooth01(tr / WEB_BRIDGE);
-			for (int c = 0; c < cols; c++) {
-				int i = (r * cols + c) * 3;
-				int c0 = r * cols * 3 + Math.max(0, c - 1) * 3, c1 = r * cols * 3 + Math.min(cols - 1, c + 1) * 3;
-				int r0 = Math.max(0, r - 1) * cols * 3 + c * 3, r1 = Math.min(WEB_ROWS - 1, r + 1) * cols * 3 + c * 3;
-				float ax = WEB_POS[c1] - WEB_POS[c0], ay = WEB_POS[c1 + 1] - WEB_POS[c0 + 1], az = WEB_POS[c1 + 2] - WEB_POS[c0 + 2];
-				float bx = WEB_POS[r1] - WEB_POS[r0], by = WEB_POS[r1 + 1] - WEB_POS[r0 + 1], bz = WEB_POS[r1 + 2] - WEB_POS[r0 + 2];
-				float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-				float l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-				if (!(l > 1e-9F)) {
-					nx = (float) pF.x;
-					ny = (float) pF.y;
-					nz = (float) pF.z;
-					l = 1;
-				}
-				nx /= l;
-				ny /= l;
-				nz /= l;
-				if (nx * (pF.x - pU.x) + ny * (pF.y - pU.y) + nz * (pF.z - pU.z) < 0) {
-					nx = -nx;
-					ny = -ny;
-					nz = -nz;
-				}
-				nx += (float) (-pU.x * lean);
-				ny += (float) (-pU.y * lean);
-				nz += (float) (-pU.z * lean);
-				l = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-				WEB_NOR[i] = nx / l;
-				WEB_NOR[i + 1] = ny / l;
-				WEB_NOR[i + 2] = nz / l;
-			}
-		}
-		// the quads: u across like the torso's front face (it is emitted at u0 16, d 4, tw 8), v on down past the front
-		// face into the skin's seat-and-vulva band (v 32 .. 36), the bridge's rows spread over it. The winding (which side
-		// of a quad faces out) follows the grid's normals, worked out on the first quad: the thighs hanging and raised
-		// (the floor-sit pose's) tilt the bridge the other way, and the game culls the winding's back side
-		float uBase = 20F, vBase = 32F;
-		float vSpan = 4F / (WEB_BRIDGE + WEB_UP);
-		int a = 0, b = cols * 3, c2 = (cols + 1) * 3;
-		float wx = WEB_POS[b] - WEB_POS[a], wy = WEB_POS[b + 1] - WEB_POS[a + 1], wz = WEB_POS[b + 2] - WEB_POS[a + 2];
-		float vx = WEB_POS[c2] - WEB_POS[a], vy = WEB_POS[c2 + 1] - WEB_POS[a + 1], vz = WEB_POS[c2 + 2] - WEB_POS[a + 2];
-		float gx = wy * vz - wz * vy, gy = wz * vx - wx * vz, gz = wx * vy - wy * vx;
-		boolean flip = gx * WEB_NOR[a] + gy * WEB_NOR[a + 1] + gz * WEB_NOR[a + 2] < 0F;
-		for (int r = 0; r + 1 < WEB_ROWS; r++) {
-			float ta = -WEB_UP + (WEB_BRIDGE + WEB_UP) * r / (WEB_ROWS - 1);
-			float tb = -WEB_UP + (WEB_BRIDGE + WEB_UP) * (r + 1) / (WEB_ROWS - 1);
-			float va = vBase + ta * vSpan, vb = vBase + tb * vSpan;
-			for (int c = 0; c + 1 < cols; c++) {
-				float x0 = WEB_CX[c], x1 = WEB_CX[c + 1];
-				int i00 = (r * cols + c) * 3, i01 = ((r + 1) * cols + c) * 3, i10 = (r * cols + c + 1) * 3,
-					i11 = ((r + 1) * cols + c + 1) * 3;
-				float ua = uBase + (hw - x0), ub = uBase + (hw - x1);
-				if (flip) {
-					webVertex(o, i00, ua, va);
-					webVertex(o, i10, ub, va);
-					webVertex(o, i11, ub, vb);
-					webVertex(o, i01, ua, vb);
-				} else {
-					webVertex(o, i00, ua, va);
-					webVertex(o, i01, ua, vb);
-					webVertex(o, i11, ub, vb);
-					webVertex(o, i10, ub, va);
-				}
-			}
-		}
-	}
-
-	/** One web grid point into the buffer, in the joints' space with its soft-skin colour and the game's lights. */
-	private static void webVertex(Out o, int i, float u, float v) {
-		VIEW_IN[0] = WEB_POS[i];
-		VIEW_IN[1] = WEB_POS[i + 1];
-		VIEW_IN[2] = WEB_POS[i + 2];
-		VIEW_IN[3] = WEB_NOR[i];
-		VIEW_IN[4] = WEB_NOR[i + 1];
-		VIEW_IN[5] = WEB_NOR[i + 2];
-		int c = o.view(VIEW_IN, VIEW_OUT);
-		o.emit(VIEW_OUT[0], VIEW_OUT[1], VIEW_OUT[2], u, v, VIEW_OUT[3], VIEW_OUT[4], VIEW_OUT[5], c);
-	}
-
-	/** One thigh's blend for the crotch web (see WEB_R / WEB_L). */
-	private static void webBlend(com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend lb, Joints j, boolean right,
-		Vec3[] pf) {
-		Section[] leg = shapeLimb(
-				right ? limb(j.hipR, j.kneeR, j.footR, j.kneePoleR) : limb(j.hipL, j.kneeL, j.footL, j.kneePoleL), true);
-		Vec3 socket = j.pelvis
-				.add(pf[0].scale((right ? 1 : -1) * com.mzcod.tacticalmovement.client.cosmetics.physics.FigureSurface.LEG_OFFSET
-						* hipWidth() / 16.0));
-		BODY_FRAME[0] = (float) socket.x;
-		BODY_FRAME[1] = (float) socket.y;
-		BODY_FRAME[2] = (float) socket.z;
-		BODY_FRAME[3] = (float) pf[0].x;
-		BODY_FRAME[4] = (float) pf[0].y;
-		BODY_FRAME[5] = (float) pf[0].z;
-		BODY_FRAME[6] = (float) pf[1].x;
-		BODY_FRAME[7] = (float) pf[1].y;
-		BODY_FRAME[8] = (float) pf[1].z;
-		BODY_FRAME[9] = (float) pf[2].x;
-		BODY_FRAME[10] = (float) pf[2].y;
-		BODY_FRAME[11] = (float) pf[2].z;
-		lb.set(BODY_FRAME, sectionFloats(leg), leg.length, 2 * legDepth(0));
-	}
-
-	private static float smooth01(float x) {
-		float e = x < 0F ? 0F : (x > 1F ? 1F : x);
-		return e * e * (3F - 2F * e);
-	}
-
 	/** The blend emitPlaced maps through (a joined leg's or arm's), or null for MAPPER. */
 	private static com.mzcod.tacticalmovement.client.cosmetics.physics.LimbBlend blend;
 
-	/** One layer of an arm's mesh (aw: the arm's width, 3 for slim arms; tw: the texture's width across its front). */
+	/** One layer of an arm's mesh (aw: the arm's width, 3 for slim arms; tw: the texture's width across its front).
+	 * heights: the layer's mesh's heights (null: the figure's own -- the male body's arm heights; the sleeves pass the
+	 * fitted variant, FigureSurface.fitArmHeights). */
 	private static void meshArm(Out o, Joints j, Section[] s, boolean right, float aw, float offset, float u0, float v0, float tw,
 		boolean mirror) {
+		meshArm(o, j, s, right, aw, offset, u0, v0, tw, mirror, null);
+	}
+
+	private static void meshArm(Out o, Joints j, Section[] s, boolean right, float aw, float offset, float u0, float v0, float tw,
+		boolean mirror, PartMesh.Heights heights) {
 		boolean meshRight = mirror ? !right : right;
 		Slot slot = (aw < 4 ? (meshRight ? ARM3_R : ARM3_L) : (meshRight ? ARM4_R : ARM4_L))[detail];
 		// the male body's arms carry its biceps and triceps (its own heights: one mesh per male player)
-		PartMesh mesh = slot.get(maleArm());
+		PartMesh mesh = slot.get(heights != null ? heights : maleArm());
 		if (!joinLimbs || j.cR == null) {
 			emitMapped(o, s, mesh, offset, true, true, u0, v0, tw, mirror);
 			return;
@@ -948,6 +827,21 @@ public final class BodyRig {
 		}
 	}
 
+	/** The first-person sleeve layer (FirstPersonFigureArm): in 3D with the skin's painted texels `mask` (SkinAlpha), else
+	 * the flat shell at JACKET_OFFSET. */
+	public static void drawFirstPersonSleeve(PoseStack.Pose pose, VertexConsumer vc, Vec3 shoulder, Vec3 elbow, Vec3 hand, Vec3 front,
+		float aw, boolean right, float u0, float v0, int light, boolean human,
+		com.mzcod.tacticalmovement.client.cosmetics.physics.Figure.Shape figure, long[] mask) {
+		long[] was = skinMask;
+		skinMask = mask;
+		try {
+			outerLayer(VOXEL_BODY, true, JACKET_OFFSET, off -> drawFirstPersonArm(pose, vc, shoulder, elbow, hand, front, aw, right, off,
+				u0, v0, aw, false, light, 64, human, figure));
+		} finally {
+			skinMask = was;
+		}
+	}
+
 	/** No chest frame (cR null): meshArm then maps the first-person arm on its own sections. */
 	private static final Joints FP_JOINTS = new Joints();
 
@@ -956,7 +850,7 @@ public final class BodyRig {
 
 	private static final com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper MAPPER = new com.mzcod.tacticalmovement.client.cosmetics.physics.SectionMapper();
 	/** The hat layer stands this far out (pixels), as Minecraft's own. */
-	public static final float HAT_OFFSET = 0.5F;
+	public static final float HAT_OFFSET = 0.12F;
 	private static final float[] MAPPED = new float[6];
 	private static float[] sectionFloats = new float[13 * 16];
 	/** A quad's four vertices, held to emit a mirrored quad in reverse order (mirroring flips its winding). */
@@ -1015,12 +909,55 @@ public final class BodyRig {
 		try {
 			if (!mirror) {
 				mesh.emitPlaced(offset, capTop, capBottom, u0, v0, tw, VIEW, VIEW_SINK);
+				if (voxelWalls) {
+					mesh.emitVoxelWalls(VOXEL_IN, offset, u0, v0, tw, SKIN_OPACITY, VIEW, VIEW_SINK);
+				}
 				return;
 			}
 			quadVerts = 0;
 			mesh.emitPlaced(offset, capTop, capBottom, u0, v0, tw, VIEW, MIRRORED_SINK);
+			if (voxelWalls) {
+				mesh.emitVoxelWalls(VOXEL_IN, offset, u0, v0, tw, SKIN_OPACITY, VIEW, MIRRORED_SINK);
+			}
 		} finally {
 			VIEW.o = null;
+		}
+	}
+
+	// ---- the skin's outer layer in 3D ----
+	/**
+	 * The painted texels of the skin being drawn (SkinAlpha), set by PlayerRig around a figure player's draw; null: unknown,
+	 * and the outer layer stays the flat shell at JACKET_OFFSET / HAT_OFFSET. Known, the outer layer is drawn as voxels
+	 * like the skin's pixels standing off the body: its shell VOXEL_BODY (the hat VOXEL_HAT) out, and the sides of every
+	 * painted pixel next to an unpainted one walled in from just under the skin (PartMesh.emitVoxelWalls).
+	 */
+	public static long[] skinMask;
+	/** Whether the jacket and sleeves / the pants may be drawn in 3D: off under a cloth shirt / pants (PlayerRig), where a
+	 * thick layer would poke through the cloth hugging the body. */
+	public static boolean voxelTorso = true, voxelLegs = true;
+	/** The 3D outer layer's thickness (pixels off the skin) on the body and limbs, and on the head; walls start VOXEL_IN
+	 * (just under the skin, so no seam shows where a pixel's side meets the body). */
+	public static final float VOXEL_BODY = 0.3F, VOXEL_HAT = 0.45F, VOXEL_IN = -0.05F;
+	/** Whether emitPlaced adds the voxel walls to the layer it draws (on around a 3D outer layer). */
+	private static boolean voxelWalls;
+	private static final PartMesh.Opacity SKIN_OPACITY = (u, v) -> SkinAlpha.opaque(skinMask, u, v);
+
+	private interface LayerDraw {
+		void at(float offset);
+	}
+
+	/** One piece of the outer layer: in 3D at `voxel` pixels out when the skin's texels are known and `allowed`, else the
+	 * flat shell at `flat`. */
+	private static void outerLayer(float voxel, boolean allowed, float flat, LayerDraw draw) {
+		if (skinMask == null || !allowed) {
+			draw.at(flat);
+			return;
+		}
+		voxelWalls = true;
+		try {
+			draw.at(voxel);
+		} finally {
+			voxelWalls = false;
 		}
 	}
 
@@ -1094,8 +1031,9 @@ public final class BodyRig {
 		int overlay, int color) {
 		uprightNormals = true;
 		hipSeamMirrorLeft = false;
+		ensureFit();
 		try {
-			meshTorso(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, offset, bottomCap, 16);
+			meshTorso(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, offset, bottomCap, 16, fitTorso);
 		} finally {
 			uprightNormals = false;
 		}
@@ -1106,8 +1044,11 @@ public final class BodyRig {
 	public static void drawMeshLeg(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean right, float offset, int light, int overlay,
 		int color) {
 		uprightNormals = true;
+		ensureFit();
 		try {
-			meshLeg(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, right, offset, !joinLimbs, 0, 16, !right);
+			// the left leg wears the right one's mesh mirrored (the armour layout): its fit reflected the same way
+			meshLeg(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, right, offset, !joinLimbs, 0, 16, !right,
+					!right ? fitLegLMirrored : fitLegR);
 		} finally {
 			uprightNormals = false;
 		}
@@ -1118,8 +1059,10 @@ public final class BodyRig {
 	public static void drawMeshSleeve(PoseStack.Pose pose, VertexConsumer vc, Joints j, boolean right, float offset, int light, int overlay,
 		int color) {
 		uprightNormals = true;
+		ensureFit();
 		try {
-			meshArm(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, armSections(j, right), right, j.armWidth, offset, 40, 16, 4, !right);
+			meshArm(new Out(pose, vc, Vec3.ZERO, light, overlay, color, 32), j, armSections(j, right), right, j.armWidth, offset, 40, 16, 4, !right,
+					fitArm);
 		} finally {
 			uprightNormals = false;
 		}
@@ -1362,14 +1305,18 @@ public final class BodyRig {
 	private static void draw(Out o, Joints j, Pose p, Look s) {
 		float aw = j.armWidth;
 		hipSeamMirrorLeft = s.mirrorLeft();
+		ensureFit();
 		Section[] torso = torso(j);
 		// the torso's bottom joins the legs when the limbs are joined: no cap there
 		if (!p.hideBody) {
 			if (meshShape != null) {
-				// the figure's torso: one mesh for the skin and every layer over it (PartMesh)
+				// the figure's torso: one mesh for the skin and every layer over it (PartMesh); the jacket's own
+				// silhouette (its fitted heights: the figure's push scaled plus the garment's domes), not the skin's
 				meshTorso(o, j, 0, true, 16);
 				if (s.jacket()) {
-					meshTorso(o, j, JACKET_OFFSET, true, 32);
+					// no bottom cap on the jacket when the legs are joined: the pants layer carries on from its bottom edge, and
+					// the cap stood out between the torso and the thighs as a flat plate
+					outerLayer(VOXEL_BODY, voxelTorso, JACKET_OFFSET, off -> meshTorso(o, j, off, !joinLimbs, 32, fitTorso));
 				}
 			} else {
 				box(o, torso, 8, 8, 4, 16, 16, -torsoInset, true, !joinLimbs);
@@ -1381,9 +1328,10 @@ public final class BodyRig {
 		if (!p.hideHead) {
 			Section[] head = {new Section(j.neck.add(j.hU.scale(0.5)), j.hR, j.hU, j.hF, 0), new Section(j.neck, j.hR, j.hU, j.hF, 8)};
 			if (meshShape != null) {
-				emitMapped(o, head, HEAD[detail].get(null), 0, true, true, 0, 0, 8, false);
+				PartMesh headMesh = HEAD[detail].get(null);
+				emitMapped(o, head, headMesh, 0, true, true, 0, 0, 8, false);
 				if (s.hat()) {
-					emitMapped(o, head, HEAD[detail].get(null), HAT_OFFSET, true, true, 32, 0, 8, false);
+					outerLayer(VOXEL_HAT, true, HAT_OFFSET, off -> emitMapped(o, head, headMesh, off, true, true, 32, 0, 8, false));
 				}
 			} else {
 				box(o, head, 8, 8, 8, 0, 0, 0, true, true);
@@ -1402,13 +1350,13 @@ public final class BodyRig {
 			if (!p.hideArmR) {
 				meshArm(o, j, armR, true, aw, 0, 40, 16, aw, false);
 				if (s.sleeveR()) {
-					meshArm(o, j, armR, true, aw, JACKET_OFFSET, 40, 32, aw, false);
+					outerLayer(VOXEL_BODY, voxelTorso, JACKET_OFFSET, off -> meshArm(o, j, armR, true, aw, off, 40, 32, aw, false, fitArm));
 				}
 			}
 			if (!p.hideArmL) {
 				meshArm(o, j, armL, false, aw, 0, mirror ? 40 : 32, mirror ? 16 : 48, aw, mirror);
 				if (s.sleeveL() && !mirror) {
-					meshArm(o, j, armL, false, aw, JACKET_OFFSET, 48, 48, aw, false);
+					outerLayer(VOXEL_BODY, voxelTorso, JACKET_OFFSET, off -> meshArm(o, j, armL, false, aw, off, 48, 48, aw, false, fitArm));
 				}
 			}
 		} else {
@@ -1439,16 +1387,15 @@ public final class BodyRig {
 			if (!p.hideLegR) {
 				meshLeg(o, j, true, -legInset, legTop, 0, 16, false);
 				if (s.pantsR() && legInset == 0) {
-					meshLeg(o, j, true, JACKET_OFFSET, legTop, 0, 32, false);
+					outerLayer(VOXEL_BODY, voxelLegs, JACKET_OFFSET, off -> meshLeg(o, j, true, off, legTop, 0, 32, false, fitLegR));
 				}
 			}
 			if (!p.hideLegL) {
 				meshLeg(o, j, false, -legInset, legTop, mirror ? 0 : 16, mirror ? 16 : 48, mirror);
 				if (s.pantsL() && legInset == 0 && !mirror) {
-					meshLeg(o, j, false, JACKET_OFFSET, legTop, 0, 48, false);
+					outerLayer(VOXEL_BODY, voxelLegs, JACKET_OFFSET, off -> meshLeg(o, j, false, off, legTop, 0, 48, false, fitLegL));
 				}
 			}
-			crotchWeb(o, j);
 			return;
 		}
 		if (!p.hideLegR) {

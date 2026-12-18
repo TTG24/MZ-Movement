@@ -18,7 +18,7 @@ import org.joml.Vector3f;
  * - the feet stay planted: each leg is re-solved (thigh pitch and splay, knee bend; the pose's yaw kept) so its foot
  *   stays where the pose put it, whatever the hips do (moving the whole root, as before, lifted the feet off the floor);
  * - the hands stay on the thighs: each arm is solved (shoulder and elbow, elbows out) onto a point on top of its thigh
- *   above the knee, so the hands ride the thighs instead of hanging free;
+ *   above the knee, so the hands bounce the thighs instead of hanging free;
  * - the head takes back the pelvis tip, so the gaze stays level.
  *
  * The phase comes from the render state's (interpolated) age in ticks, so every draw of the player in a frame shows the

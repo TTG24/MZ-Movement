@@ -27,9 +27,9 @@ Blend weights come from the vanilla walk data: `move = smooth(speed / 0.15)`,
 - Head drop 0.18, rolls against the body (`-roll*0.7 + 0.10`).
 - In Blockbench: two steps, 2.1 s at speed 0.45.
 
-**Sprint** - leaned far forward, arms pumping, long strides.
+**Sprint** - leaned far forward, arms thrust-stroking, long strides.
 - Lean 0.62, roll `s*0.06`, twist `c*0.12`.
-- Arms pump opposite each other: `-0.35 -/+ c*1.55`, flared out (z +/-0.30), elbows bent more.
+- Arms thrust-stroke opposite each other: `-0.35 -/+ c*1.55`, flared out (z +/-0.30), elbows bent more.
 - Legs both `1.35x`, knee lift 0.45. Head up (-0.30) to look at the target.
 - In Blockbench: two steps, 1.05 s at speed 0.90.
 

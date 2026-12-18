@@ -7,8 +7,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Ordinary zombies in the world on the bending body, with the same Call of Duty-style body language as {@link ZombieAnim}
- * (idle hunched and swaying, a lurching shamble with a dragged leg, a bent-over sprint with pumping arms, a rearing claw
- * attack), now with knees and elbows: knees lift through each step, the arms bend as they pump and claw.
+ * (idle hunched and swaying, a lurching shamble with a dragged leg, a bent-over sprint with thrust-stroking arms, a rearing claw
+ * attack), now with knees and elbows: knees lift through each step, the arms bend as they thrust-stroke and claw.
  *
  * <p>Worked out from the render state each frame (nothing kept between frames), from vanilla's walk data.
  */
@@ -43,12 +43,12 @@ public final class ZombieRig {
 		float roll = Mth.sin(t * 0.06F) * 0.05F * idle + sn * 0.13F * walkW + sn * 0.06F * sprint;
 		float twist = Mth.sin(pos * 0.3331F) * 0.10F * walkW + c * 0.12F * sprint;
 
-		// Arms (model angles: 0 hanging, -pi/2 out ahead, -pi straight up): dangling idle, reaching walking, pumping sprinting
+		// Arms (model angles: 0 hanging, -pi/2 out ahead, -pi straight up): dangling idle, reaching walking, thrust-stroking sprinting
 		float rArm = Mth.lerp(sprint, Mth.lerp(move, -0.30F + Mth.sin(t * 0.07F) * 0.06F, -1.40F + c * 0.28F * spd), -0.35F - c * 1.55F);
 		float lArm = Mth.lerp(sprint, Mth.lerp(move, -0.18F + Mth.sin(t * 0.07F + 1.7F) * 0.06F, -1.10F - c * 0.34F * spd), -0.35F + c * 1.55F);
 		float rOut = Mth.lerp(sprint, Mth.lerp(move, 0.10F, 0.05F), 0.30F), lOut = Mth.lerp(sprint, Mth.lerp(move, 0.14F, 0.05F), 0.30F);
 		float rIn = 0.15F * walkW, lIn = 0.18F * walkW;
-		float bendArms = 0.1F + 0.25F * sprint; // elbows bend as it pumps
+		float bendArms = 0.1F + 0.25F * sprint; // elbows bend as it thrust-strokes
 
 		// Head: hanging and tilted idle, up at you when it is bent right over
 		float twitch = Mth.sin(t * 0.9F) * smooth((Mth.sin(t * 0.045F) - 0.92F) * 12.0F) * 0.25F;

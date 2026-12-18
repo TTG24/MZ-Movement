@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * The gun handling sounds (the guns pack's mzguns:handling.*), played in time with the animations (GunAnim): a magazine
- * out and in, a bolt worked, a pump racked, shells pushed in, a break-action or a revolver's cylinder opened and closed.
+ * out and in, a bolt worked, a thrust-stroke racked, shells pushed in, a break-action or a revolver's cylinder opened and closed.
  * Each is heard where the gun's holder is. Each gun has its own (mzguns:handling.<gun>.<sound>); a pack without them
  * gives the shared ones (mzguns:handling.<sound>).
  */
@@ -55,7 +55,7 @@ public final class GunSounds {
 					at(payload.entityId(), ticks * 0.32F, "bolt_open");
 					at(payload.entityId(), ticks * 0.8F, "bolt_close");
 				}
-				case PUMP -> at(payload.entityId(), ticks * 0.35F, "pump");
+				case THRUST -> at(payload.entityId(), ticks * 0.35F, "pump");
 				default -> {
 				}
 			}
@@ -70,7 +70,7 @@ public final class GunSounds {
 			at(id, ticks * 0.3F, "inspect");
 			at(id, ticks * 0.7F, switch (style) {
 				case BOLT -> "bolt_close";
-				case PUMP -> "pump";
+				case THRUST -> "pump";
 				case DOUBLE -> "break_close";
 				case REVOLVER -> "cyl_close";
 				default -> "charge";
@@ -98,7 +98,7 @@ public final class GunSounds {
 				for (float p : new float[] {0.125F, 0.375F, 0.625F, 0.875F}) at(id, ticks * p, "shell");
 				at(id, ticks * 0.95F, "bolt_close");
 			}
-			case PUMP -> {
+			case THRUST -> {
 				for (float p : new float[] {0.125F, 0.375F, 0.625F, 0.875F}) at(id, ticks * p, "shell");
 				at(id, ticks * 0.94F, "pump");
 			}

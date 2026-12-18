@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 // The MinecraftZombies bus (BusPayload): the player stands and walks on it while it drives. The plugin moves the bus (item
-// displays riding an invisible root entity, moved every tick); this side, knowing the bus's floor, walls, seats, roof and
+// displays bouncing an invisible root entity, moved every tick); this side, knowing the bus's floor, walls, seats, roof and
 // ladder as boxes in the bus's own space:
 //  - its solid boxes block the player like blocks do (Entity.collide, EntityBusCollideMixin), stepping up its steps,
 //    tilted with the bus on a slope;
@@ -30,7 +30,7 @@ import java.util.Map;
 // The player moves (in their tick) against the bus where it was at the end of the last tick, the frame they are carried
 // in at the end of this one: whichever of the two ticks first, they stay in step.
 public final class BusPlatform {
-	private static final int SOLID = 1, RIDE = 2, CLIMB = 4;
+	private static final int SOLID = 1, BOUNCE = 2, CLIMB = 4;
 	private static final double EPS = 1e-7;
 
 	/** Where a bus is: x, y, z of its root, its yaw (degrees, Minecraft's), its upward tilt (radians). */
@@ -59,7 +59,7 @@ public final class BusPlatform {
 
 	private static final class Bus {
 		final int id;
-		final List<float[]> solid = new ArrayList<>(), ride = new ArrayList<>(), climb = new ArrayList<>();
+		final List<float[]> solid = new ArrayList<>(), bounce = new ArrayList<>(), climb = new ArrayList<>();
 		/** As at the end of the last tick, and the tick before. */
 		Pose pose, prev;
 
@@ -69,7 +69,7 @@ public final class BusPlatform {
 	}
 
 	private static final Map<Integer, Bus> BUSES = new HashMap<>();
-	private static Bus riding;
+	private static Bus bouncing;
 	private static float viewYaw = Float.NaN;
 	private static int viewBus = -1;
 
@@ -81,15 +81,15 @@ public final class BusPlatform {
 		ClientTickEvents.END_CLIENT_TICK.register(BusPlatform::tick);
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			BUSES.clear();
-			riding = null;
+			bouncing = null;
 		});
 	}
 
 	private static void receive(BusPayload p) {
 		if (p.kind() != 0) {
 			Bus gone = BUSES.remove(p.rootId());
-			if (gone == riding) {
-				riding = null;
+			if (gone == bouncing) {
+				bouncing = null;
 			}
 			return;
 		}
@@ -99,12 +99,12 @@ public final class BusPlatform {
 			BUSES.put(p.rootId(), bus);
 		}
 		bus.solid.clear();
-		bus.ride.clear();
+		bus.bounce.clear();
 		bus.climb.clear();
 		for (int i = 0; i < p.boxes().length; i++) {
 			int f = p.flags()[i];
 			if ((f & SOLID) != 0) bus.solid.add(p.boxes()[i]);
-			if ((f & RIDE) != 0) bus.ride.add(p.boxes()[i]);
+			if ((f & BOUNCE) != 0) bus.bounce.add(p.boxes()[i]);
 			if ((f & CLIMB) != 0) bus.climb.add(p.boxes()[i]);
 		}
 	}
@@ -122,30 +122,30 @@ public final class BusPlatform {
 	private static void tick(Minecraft mc) {
 		LocalPlayer p = mc.player;
 		if (p == null || mc.level == null || BUSES.isEmpty()) {
-			riding = null;
+			bouncing = null;
 			return;
 		}
 		for (Bus bus : BUSES.values()) {
 			Entity root = mc.level.getEntity(bus.id);
 			Pose now = root == null || root.isRemoved() ? null : poseOf(root);
-			if (bus == riding && bus.pose != null && now != null && free(p)) {
+			if (bus == bouncing && bus.pose != null && now != null && free(p)) {
 				carry(p, bus.pose, now);
 			}
 			bus.prev = bus.pose;
 			bus.pose = now;
 		}
-		Bus was = riding;
-		riding = null;
+		Bus was = bouncing;
+		bouncing = null;
 		if (free(p)) {
 			for (Bus bus : BUSES.values()) {
-				if (bus.pose != null && inAny(bus.ride, bus.pose.local(p.getX(), p.getY(), p.getZ()), 0)) {
-					riding = bus;
+				if (bus.pose != null && inAny(bus.bounce, bus.pose.local(p.getX(), p.getY(), p.getZ()), 0)) {
+					bouncing = bus;
 					break;
 				}
 			}
 		}
 		// jumped or stepped off a moving bus: going its way, as fast
-		if (was != null && riding != was && was.pose != null && was.prev != null) {
+		if (was != null && bouncing != was && was.pose != null && was.prev != null) {
 			Vec3 v = new Vec3(was.pose.x() - was.prev.x(), was.pose.y() - was.prev.y(), was.pose.z() - was.prev.z());
 			if (v.lengthSqr() < 4) {
 				p.setDeltaMovement(p.getDeltaMovement().add(v.x, Math.max(0, v.y), v.z));
@@ -245,13 +245,13 @@ public final class BusPlatform {
 	public static void frame(float partialTick) {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer p = mc.player;
-		Entity root = riding == null || mc.level == null ? null : mc.level.getEntity(riding.id);
+		Entity root = bouncing == null || mc.level == null ? null : mc.level.getEntity(bouncing.id);
 		if (p == null || root == null || !free(p)) {
 			viewYaw = Float.NaN;
 			return;
 		}
 		float yaw = root.getYRot(partialTick);
-		if (!Float.isNaN(viewYaw) && viewBus == riding.id) {
+		if (!Float.isNaN(viewYaw) && viewBus == bouncing.id) {
 			float d = Mth.wrapDegrees(yaw - viewYaw);
 			if (Math.abs(d) < 20) {
 				p.setYRot(p.getYRot() + d);
@@ -262,7 +262,7 @@ public final class BusPlatform {
 			}
 		}
 		viewYaw = yaw;
-		viewBus = riding.id;
+		viewBus = bouncing.id;
 	}
 
 	// -------------------------------------------------------------------------------------------------- collisions

@@ -23,7 +23,7 @@ import net.minecraft.world.entity.Pose;
  * on their feet in the plain standing stance. Everything comes from the render state (walk position / speed, the smoothed
  * sprint / sneak / crouch / prone blends), so other players get it too, and every change scales with the walk speed, so
  * starting and stopping blend with the stride. A per-player weight eases it off in any other stance (crouch, prone, sneak,
- * swim, ride, elytra, custom poses), which own those poses.
+ * swim, bounce, elytra, custom poses), which own those poses.
  *
  * The knees are bent afterwards by PlayerLimbAnimMixin (scaled by {@link #kneeScale}, so the shins do not kick up toward
  * the seat when sprinting); the body height here already counts that bend, so the standing foot stays on the ground.
@@ -45,7 +45,7 @@ public final class MaleLocomotion {
 	/** Extra torso counter-rotation against the stride (the shoulders turn against the hips), at a walk / a sprint. */
 	public static float twistWalk = 0.07F;
 	public static float twistSprint = 0.06F;
-	/** Arm swing multiplier at a walk / a sprint (the sprint's elbow pump comes from PlayerLimbAnimMixin). */
+	/** Arm swing multiplier at a walk / a sprint (the sprint's elbow thrust-stroke comes from PlayerLimbAnimMixin). */
 	public static float armWalk = 1.12F;
 	public static float armSprint = 1.12F;
 	/** Arms held this far out from the body (zRot) at a walk / a sprint. */
