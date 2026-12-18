@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class KnifeEditChatMixin {
 	@Inject(method = "sendCommand", at = @At("HEAD"))
 	private void tacticalMovement$knifeCommand(String command, CallbackInfo ci) {
-		KnifeEditor.command(command);
+		if (KnifeEditor.command(command)) ci.cancel();
 	}
 }
