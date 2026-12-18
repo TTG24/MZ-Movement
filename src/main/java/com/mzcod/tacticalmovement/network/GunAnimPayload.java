@@ -18,15 +18,30 @@ public record GunAnimPayload(int entityId, byte kind, short ticks, String gun) i
 			buf.writeInt(p.entityId);
 			buf.writeByte(p.kind);
 			buf.writeShort(p.ticks);
-			buf.writeUtf(p.gun() == null ? "" : p.gun());
+			byte[] g = p.gun() == null ? new byte[0] : p.gun().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+			buf.writeShort(g.length);
+			buf.writeBytes(g);
 		},
 		buf -> {
 			int entityId = buf.readInt();
 			byte kind = buf.readByte();
 			short ticks = buf.readShort();
-			// servers before the gun field sent no more: the gun is then worked out from what the entity holds
-			String gun = buf.readableBytes() >= 2 ? buf.readUtf() : null;
-			return new GunAnimPayload(entityId, kind, ticks, gun != null && !gun.isEmpty() ? gun : null);
+			// the gun is the plugin's own framing: a short length then that many UTF-8 bytes (NOT a VarInt-prefixed
+			// string, which is what readUtf expects). Servers before the gun field sent nothing more, and the gun is
+			// then worked out from what the entity holds.
+			String gun = null;
+			if (buf.readableBytes() >= 2) {
+				int len = buf.readShort() & 0xFFFF;
+				if (len > 0 && buf.readableBytes() >= len) {
+					byte[] g = new byte[len];
+					buf.readBytes(g);
+					gun = new String(g, java.nio.charset.StandardCharsets.UTF_8);
+					if (gun.isEmpty()) {
+						gun = null;
+					}
+				}
+			}
+			return new GunAnimPayload(entityId, kind, ticks, gun);
 		}
 	);
 

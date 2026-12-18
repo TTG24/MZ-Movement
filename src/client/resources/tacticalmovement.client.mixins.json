@@ -3,6 +3,7 @@
 	"package": "com.mzcod.tacticalmovement.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"PacketDecoderDiagMixin",
 		"AvatarRenderStateMixin",
 		"SkinAlphaCaptureMixin",
 		"ChatScreenFancyMixin",
