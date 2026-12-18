@@ -77,7 +77,7 @@ public final class KnifeEditor {
 
 	private static void copy(Minecraft mc) {
 		String j = String.format(
-			"{\"firstperson_righthand\":{\"rotation\":[%.1f,%.1f,%.1f],\"translation\":[%.3f,%.3f,%.3f],\"scale\":[%.3f,%.3f,%.3f]}}",
+			"{\"firstperson_righthand\":{\"rotation\":[%.3f,%.3f,%.3f],\"translation\":[%.3f,%.3f,%.3f],\"scale\":[%.3f,%.3f,%.3f]}}",
 			pitch, yaw, roll, tx, ty, tz, scale, scale, scale);
 		try {
 			java.awt.datatransfer.Clipboard cb = java.awt.Toolkit.getDefaultToolkit().getSystemClipboard();
