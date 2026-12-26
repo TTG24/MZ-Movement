@@ -1,3 +1,19 @@
+# MZ-Movement 1.11.21
+
+Fabric mod for Minecraft 26.4 and 26.4.1. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.30,
+MZMovementPlugin 0.4.17 and Cosmetics 1.4.0.
+
+Screen effects work on 26.4 again, and gun animations stay with their own gun.
+
+## New since 1.11.8
+
+- **Reloads and inspects stop when you switch weapons.** A reload, inspect, pickup look-over, recoil or bolt animation
+  no longer carries on with the weapon you switched to, for you and for the players around you. Its leftover sounds
+  stop too.
+- **Fixed: screen effects on Minecraft 26.4.** Fog, snow, sand, fire, water, dust, scratches and bile failed to load
+  when a game started, which could drop you from the server.
+- **Fixed: thick smoke through windows.** The normal sky no longer shows through glass in areas full of smoke.
+
 # MZ-Movement 1.11.8
 
 Fabric mod for Minecraft 26.4. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.27,
