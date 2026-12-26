@@ -273,7 +273,6 @@ public final class TacticalMovementClient implements ClientModInitializer {
 	}
 
 	private static void tickInput(Minecraft client) {
-		com.mzcod.tacticalmovement.client.KnifeEditor.tick(client);
 		keepSwapHeld(client);
 		if (!textureRegistered && client.getTextureManager() != null) {
 			textureRegistered = true;

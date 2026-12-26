@@ -18,11 +18,4 @@ public abstract class MouseScrollWeaponsMixin {
 		int next = GameHud.nextWeaponSlot(wheel, current);
 		return next >= 0 ? next : original.call(wheel, current, limit);
 	}
-
-	@org.spongepowered.asm.mixin.injection.Inject(method = "onScroll", at = @org.spongepowered.asm.mixin.injection.At("HEAD"))
-	private void tacticalMovement$knifeScale(long handle, double xoffset, double yoffset, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-		if (com.mzcod.tacticalmovement.client.KnifeEditor.active) {
-			com.mzcod.tacticalmovement.client.KnifeEditor.addScale((float) yoffset * 0.05f);
-		}
-	}
 }
