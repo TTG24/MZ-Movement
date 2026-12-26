@@ -1,3 +1,12 @@
+# MZ-Movement 1.11.22
+
+Fabric mod for Minecraft 26.4 and 26.4.1. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.30,
+MZMovementPlugin 0.4.17 and Cosmetics 1.4.0.
+
+## New since 1.11.21
+
+- **Cleaner game log.** The mod no longer writes a `[diag]` line to your log for every message the server sends it.
+
 # MZ-Movement 1.11.21
 
 Fabric mod for Minecraft 26.4 and 26.4.1. Install it with Fabric API. Goes with the server's MinecraftZombies 1.14.30,
